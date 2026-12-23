@@ -1,0 +1,29 @@
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# Rust and Tauri
+target/
+src-tauri/gen/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Model weights. *.onnx is not ignored because OCR data files may be bundled.
+*.gguf
+*.safetensors
+
+# Local agent notes
+.audit/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp

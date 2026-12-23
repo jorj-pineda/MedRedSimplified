@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is at the design stage. Everything below describes the agreed design, not existing code.
+The project is in Phase 0. The code is only a Tauri and React app that opens an empty window. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -84,40 +84,60 @@ Every contributor and every coding agent must follow these rules:
 3. **Keep PHI out of issues, pull requests, commit messages, and logs.**
 4. **Never push output from a real document.** This rule covers screenshots, logs, and extracted text.
 
-## Project layout (planned)
+## Project layout
+
+Items marked "planned" do not exist yet.
 
 ```text
 .
 ├── src-tauri/
-│   ├── src/              Tauri commands and app setup
-│   ├── crates/           Extraction, value locking, rewriting, checklist, storage
-│   └── resources/        OCR data files and glossary (no language model weights)
+│   ├── src/              Rust app entry point
+│   ├── icons/            Placeholder icon: icon.svg and the files generated from it
+│   ├── tauri.conf.json   Window, bundle, and content security policy settings
+│   ├── crates/           Planned: extraction, value locking, rewriting, checklist, storage
+│   └── resources/        Planned: OCR data files and glossary (no language model weights)
 ├── src/                  React frontend
-│   ├── components/       UI components
-│   └── views/            Import, results, and checklist views
+│   ├── components/       Planned: UI components
+│   └── views/            Planned: import, results, and checklist views
 ├── tests/
-│   └── fixtures/         Synthetic discharge papers and lab reports
+│   └── fixtures/         Planned: synthetic discharge papers and lab reports
+├── index.html            Frontend entry page
+├── package.json          Frontend dependencies and npm scripts
 ├── AGENTS.md             This file
 ├── roadmap.md            Phased development plan
 └── README.md             Project overview
 ```
 
-## Building and testing (planned)
+## Building and testing
 
-> These commands do not work yet. The project has not been scaffolded.
+These commands work on an Apple Silicon Mac. Nobody has tested them on Windows yet.
+
+Install these tools first:
+
+- Node.js 22.13 or later in the 22 series, or Node.js 24 or later
+- Rust 1.92 or later, with `rustfmt` and `clippy`
+- The [Tauri system dependencies](https://v2.tauri.app/start/prerequisites/) for your platform. On macOS, install the Xcode Command Line Tools.
+
+Run these commands from the repository root:
 
 ```bash
-# Install frontend dependencies
-cd src/ && npm install
+npm ci                             # Install frontend dependencies
+npm run tauri dev                  # Run the app with hot reload
+npm run tauri build -- --no-bundle # Build the release binary without an installer
 
-# Run in dev mode (once Tauri is set up)
-cd .. && cargo tauri dev
+npm run typecheck                  # Check types
+npm run lint                       # Run ESLint and fail on any warning
+npm run format                     # Format files with Prettier
+npm run format:check               # Check formatting
+npm run build                      # Check types and build the frontend
+```
 
-# Run Rust tests
-cargo test
+Run these commands from `src-tauri/`:
 
-# Run frontend type-check
-cd src/ && npm run build
+```bash
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 ```
 
 Mark a command as working only after the pull request that makes it work lands.
@@ -134,7 +154,7 @@ Development machines are an M1 Mac with 16 GB of RAM and a Windows PC with 32 GB
 ## Code style and pull requests
 
 - **Rust.** Run `cargo fmt` and `cargo clippy` before each commit. Prefer plain structs, enums, and functions over macros, complex generics, and lifetimes. Explain non-obvious Rust in the pull request.
-- **TypeScript.** Use the project's formatter and linter once they are configured. Prettier and ESLint are expected.
+- **TypeScript.** Run `npm run format` and `npm run lint` before each commit.
 - **Commits.** Make one logical change per commit. Write a short imperative subject line, such as "Add PDF text-layer extraction". Add a body when the change is not obvious.
 - **Pull requests.** Describe what changed and why. Call out any change to value locking, rewriting, validation, the glossary, or the disclaimer.
 - **Tests.** Test all new behavior. For health content, include at least one test that checks clinical values in each affected output language.

@@ -41,7 +41,11 @@ Version 0.1 will support Windows and Macs with Apple Silicon. Linux and mobile w
 
 ## Current status
 
-The project is at the design stage. This repository contains planning documents and no application code. See [roadmap.md](roadmap.md) for the development plan.
+The project is in its setup phase. The app opens an empty window and has no features yet. See [roadmap.md](roadmap.md) for the development plan.
+
+## Development
+
+See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the prerequisites and commands.
 
 ## Planned stack
 
@@ -68,7 +72,7 @@ The project is at the design stage. This repository contains planning documents 
 
 ## Contributing
 
-Contributions are welcome once the project is scaffolded. See [AGENTS.md](AGENTS.md) for safety rules, privacy rules, and code conventions. See [roadmap.md](roadmap.md) for what needs building.
+Contributions are welcome. See [AGENTS.md](AGENTS.md) for safety rules, privacy rules, and code conventions. See [roadmap.md](roadmap.md) for what needs building.
 
 **Important:** never commit real patient documents or any Protected Health Information. Use synthetic test data only.
 
