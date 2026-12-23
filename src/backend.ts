@@ -1,6 +1,5 @@
 // The only file that talks to the Rust backend. See src-tauri/src/document.rs.
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type OpenError =
   | "moreThanOneFile"
@@ -23,12 +22,14 @@ export type OpenDocument = {
   pages: Page[];
 };
 
-export type FileDrag = "over" | "left" | "dropped";
+export type FileDrag =
+  { stage: "over" } | { stage: "left" } | { stage: "dropped"; drop: number };
 
 // These two calls reject with an OpenError.
 export const chooseDocument = () =>
   invoke<OpenDocument | null>("choose_document");
-export const openDropped = () => invoke<OpenDocument>("open_dropped");
+export const openDropped = (drop: number) =>
+  invoke<OpenDocument>("open_dropped", { drop });
 
 export const closeDocument = () => invoke<void>("close_document");
 
@@ -38,7 +39,10 @@ export async function pageImage(document: number, page: number): Promise<Blob> {
 }
 
 // Returns a function that stops listening.
-export function onFileDrag(handle: (stage: FileDrag) => void): () => void {
-  const stop = listen<FileDrag>("file-drag", (event) => handle(event.payload));
-  return () => void stop.then((unlisten) => unlisten());
+export function onFileDrag(handle: (drag: FileDrag) => void): () => void {
+  const channel = new Channel<FileDrag>(handle);
+  void invoke("watch_file_drags", { channel });
+  return () => {
+    channel.onmessage = () => {};
+  };
 }

@@ -49,7 +49,7 @@ export const strings: Record<Language, Strings> = {
     hiddenText:
       "This PDF has hidden text on this page. It is not included here, because it may not match what you see.",
     unknownCharacter:
-      "The symbol � marks a character that the app could not read. Check the original page.",
+      "The symbol � marks a place where the app could not read the text or left out hidden text. Check the original page.",
     errors: {
       moreThanOneFile: "Open one file at a time.",
       cannotReadFile: "The app could not open this file.",
@@ -88,7 +88,7 @@ export const strings: Record<Language, Strings> = {
     hiddenText:
       "Este PDF tiene texto oculto en esta página. No se incluye aquí porque puede no coincidir con lo que usted ve.",
     unknownCharacter:
-      "El símbolo � marca un carácter que la aplicación no pudo leer. Revise la página original.",
+      "El símbolo � marca un lugar donde la aplicación no pudo leer el texto o dejó fuera texto oculto. Revise la página original.",
     errors: {
       moreThanOneFile: "Abra un solo archivo a la vez.",
       cannotReadFile: "La aplicación no pudo abrir este archivo.",

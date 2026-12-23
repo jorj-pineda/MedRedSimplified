@@ -250,11 +250,14 @@ fn draws_a_rotated_page_the_way_a_reader_sees_it() {
 }
 
 #[test]
-fn keeps_the_image_of_a_very_long_page_small() {
+fn draws_very_long_and_very_wide_pages_in_a_small_image() {
     let page = String::from_utf8(small_pdf("")).unwrap();
-    let long_page = page.replace("[0 0 612 792]", "[0 0 100 14000]");
-    let image = READER.draw(long_page.as_bytes(), 0).unwrap();
-    assert!(image.width <= 1600 && image.height <= 2400);
+    for size in ["100 14000", "1 14000", "14000 1"] {
+        let page = page.replace("[0 0 612 792]", &format!("[0 0 {size}]"));
+        let image = READER.draw(page.as_bytes(), 0).unwrap();
+        assert!((1..=1600).contains(&image.width), "{size}");
+        assert!((1..=2400).contains(&image.height), "{size}");
+    }
 }
 
 #[test]

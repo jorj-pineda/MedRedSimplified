@@ -9,7 +9,7 @@ const english =
 const spanish =
   "Esto no es un consejo médico. Siga siempre las instrucciones de su médico y comuníquese con su proveedor de atención médica si tiene preguntas.";
 
-beforeEach(() => mockIPC(() => null, { shouldMockEvents: true }));
+beforeEach(() => mockIPC(() => null));
 
 afterEach(() => {
   cleanup();
