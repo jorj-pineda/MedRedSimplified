@@ -1,22 +1,33 @@
 import { useEffect, useState } from "react";
 import { languageFromLocale, strings, type Language } from "./strings";
 
+const storageKey = "language";
+
 // Each language keeps its own name, so that readers can find it from either interface.
 const languageNames: [Language, string][] = [
   ["en", "English"],
   ["es", "Español"],
 ];
 
+function startingLanguage(): Language {
+  const saved = localStorage.getItem(storageKey);
+  if (saved === "en" || saved === "es") return saved;
+  return languageFromLocale(navigator.language);
+}
+
 export function App() {
-  const [language, setLanguage] = useState(() =>
-    languageFromLocale(navigator.language),
-  );
+  const [language, setLanguage] = useState(startingLanguage);
   const text = strings[language];
 
   // Screen readers use this attribute to choose a voice.
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  function chooseLanguage(choice: Language) {
+    localStorage.setItem(storageKey, choice);
+    setLanguage(choice);
+  }
 
   return (
     <>
@@ -30,7 +41,7 @@ export function App() {
                 type="radio"
                 name="language"
                 checked={language === code}
-                onChange={() => setLanguage(code)}
+                onChange={() => chooseLanguage(code)}
               />
               {name}
             </label>

@@ -10,6 +10,7 @@ const spanish =
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -24,6 +25,43 @@ test.each([
   render(<App />);
   expect(screen.getByText(disclaimer)).toBeDefined();
   expect(document.documentElement.lang).toBe(language);
+});
+
+test("the app remembers a chosen language over the computer's language", () => {
+  const locale = vi
+    .spyOn(navigator, "language", "get")
+    .mockReturnValue("en-US");
+  render(<App />);
+  fireEvent.click(screen.getByLabelText("Español"));
+  cleanup();
+
+  render(<App />);
+  expect(screen.getByText(spanish)).toBeDefined();
+  fireEvent.click(screen.getByLabelText("English"));
+  cleanup();
+
+  locale.mockReturnValue("es-MX");
+  render(<App />);
+  expect(screen.getByText(english)).toBeDefined();
+});
+
+test("the app follows the computer's language until the reader chooses one", () => {
+  const locale = vi
+    .spyOn(navigator, "language", "get")
+    .mockReturnValue("es-MX");
+  render(<App />);
+  cleanup();
+
+  locale.mockReturnValue("en-US");
+  render(<App />);
+  expect(screen.getByText(english)).toBeDefined();
+});
+
+test("the app ignores a saved language it does not support", () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("es-MX");
+  localStorage.setItem("language", "fr");
+  render(<App />);
+  expect(screen.getByText(spanish)).toBeDefined();
 });
 
 test("the reader can switch language in both directions", () => {
