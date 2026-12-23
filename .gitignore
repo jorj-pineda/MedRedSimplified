@@ -27,3 +27,6 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# PDFium library from scripts/fetch-pdfium.js
+src-tauri/pdfium/

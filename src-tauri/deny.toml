@@ -8,6 +8,7 @@ targets = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 allow = [
     "Apache-2.0",
     "BSD-3-Clause",
+    "ISC",
     "MIT",
     "MPL-2.0",
     "Unicode-3.0",
