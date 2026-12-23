@@ -8,7 +8,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 
 - [x] Create the repository and add initial documentation
 - [x] Choose an open-source license (Apache-2.0)
-- [ ] Add the Apache-2.0 `LICENSE` file
+- [x] Add the Apache-2.0 `LICENSE` file
 - [ ] Scaffold a Tauri v2 project with a Rust backend and a React frontend
 - [ ] Set up `rustfmt`, `clippy`, Prettier, and ESLint
 - [ ] Set up English and Spanish interface strings
