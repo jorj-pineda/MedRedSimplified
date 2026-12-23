@@ -54,8 +54,9 @@ This plan covers the work from an empty repository to a desktop release, followe
 
 > Goal: the app is useful without a language model, in English and Spanish.
 
-- [ ] Detect and lock doses, frequencies, dates, numbers, units, lab values, and drug names
-- [ ] Reword risky phrases by code, such as "hold" when it means "do not take"
+- [x] Detect and lock doses, frequencies, dates, numbers, units, lab values, and common drug names
+  - The drug list has about 230 names. The model can still change a name that is not on it.
+- [x] Reword risky phrases by code, such as "hold" when it means "do not take"
 - [ ] Build an English and Spanish glossary of medical terms and abbreviations
 - [ ] Highlight locked values, dates, and instructions, with the image crop beside values from OCR
 - [ ] Label the order of numeric dates, or flag them as ambiguous
@@ -83,7 +84,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Add "Import model from file" with the same verification
 - [ ] Offer basic mode when the model is missing or the device has too little memory
 - [ ] Rewrite one segment at a time with locked values as placeholders
-- [ ] Validate placeholders, new numbers, and negations in both languages
+- [x] Validate placeholders, new numbers, and negations in both languages
 - [ ] Retry a failed segment once, then show the original with a note
 - [ ] Show each verified segment as soon as it is ready
 - [ ] Use the model to suggest checklist items that the rules miss, with a required link to the original text
