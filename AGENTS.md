@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 0. The code is only a Tauri and React app with a language switch and the disclaimer. Everything else below describes the agreed design, not existing code.
+The project is in Phase 1. The app has a language switch and the disclaimer. The `extraction` crate reads text from PDFs, but the app does not use it yet. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -96,7 +96,10 @@ Items marked "planned" do not exist yet.
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── deny.toml         Allowed licenses and blocked networking crates
-│   ├── crates/           Planned: extraction, value locking, rewriting, checklist, storage
+│   ├── crates/
+│   │   └── extraction/   Reads text and its position from PDFs
+│   │                     Planned crates: value locking, rewriting, checklist, storage
+│   ├── pdfium/           Downloaded PDFium library, not committed
 │   └── resources/        Planned: OCR data files and glossary (no language model weights)
 ├── src/                  React frontend
 │   ├── strings.ts        English and Spanish interface text
@@ -104,7 +107,7 @@ Items marked "planned" do not exist yet.
 │   └── views/            Planned: import, results, and checklist views
 ├── tests/
 │   └── fixtures/         Synthetic discharge summary and lab report, with expected values
-├── scripts/              CI checks and the test document generator
+├── scripts/              CI checks, the PDFium download, and the test document generator
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
@@ -128,6 +131,7 @@ Run these commands from the repository root:
 
 ```bash
 npm ci                             # Install frontend dependencies
+node scripts/fetch-pdfium.js       # Download the pinned PDFium library and check it
 npm run tauri dev                  # Run the app with hot reload
 npm run tauri build -- --no-bundle # Build the release binary without an installer
 
@@ -142,16 +146,16 @@ npm run build                      # Check types and build the frontend
 Run these commands from `src-tauri/`:
 
 ```bash
-cargo fmt --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked # Needs the PDFium library
 ```
 
 Pull requests also run a dependency check. To run it locally, install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and use these commands:
 
 ```bash
-cargo deny --manifest-path src-tauri/Cargo.toml check # Rust licenses, networking crates, and advisories
-node scripts/check-npm-licenses.js                    # Licenses of npm packages that ship in the app
+cargo deny --manifest-path src-tauri/Cargo.toml --workspace check # Rust licenses, networking crates, and advisories
+node scripts/check-npm-licenses.js                                # Licenses of npm packages that ship in the app
 ```
 
 `src-tauri/deny.toml` blocks common networking crates. Do not remove an entry to make a check pass. The model download is the only feature that may need an exception.

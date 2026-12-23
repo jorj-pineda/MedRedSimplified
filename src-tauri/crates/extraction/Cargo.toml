@@ -1,0 +1,16 @@
+[package]
+name = "extraction"
+version = "0.1.0"
+description = "Reads text and its position from documents"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+# The pdfium feature must match the release in scripts/fetch-pdfium.js.
+# The exact version matters: src/lib.rs corrects an inverted result in 0.9.8.
+pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_8179", "thread_safe"] }
+
+[dev-dependencies]
+serde_json = "1"

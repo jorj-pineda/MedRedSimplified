@@ -29,7 +29,11 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Add drag-and-drop and a file picker for PDF, PNG, JPEG, and HEIC files
   - Check HEIC decoder licensing before choosing a library
 - [ ] Detect file types by content, and limit file size and page count
-- [ ] Extract text and positions from PDF text layers
+- [x] Extract text and positions from PDF text layers
+- [ ] Rebuild the reading order from positions
+  - PDFium returns text in drawing order, so a table that is drawn by column loses its rows
+  - A raised fraction can move to its own line, which separates `1 1/2` into `1` and `1/2`
+- [ ] Decide how to treat hidden text, which can differ from what the page shows
 - [ ] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos
   - Rank them by wrong digits, decimal points, and units, not by overall accuracy alone
   - Consider Apple Vision as a reference result on macOS
@@ -133,6 +137,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Choose how to sign the Windows app
 - [ ] Build a `.dmg` for Apple Silicon Macs
 - [ ] Build an `.msi` or `.exe` installer for Windows
+- [ ] Include the PDFium license files in the installers
 - [ ] Publish installers from a GitHub Actions release workflow
 - [ ] Choose where to host the model file, and check the host's file size limit
 - [ ] Complete the README with installation steps, screenshots, and a usage guide
