@@ -80,7 +80,7 @@ Every contributor and every coding agent must follow these rules:
 ## Privacy rules for development
 
 1. **Keep real patient data out of the repo.** Never commit a document, screenshot, or fixture that contains Protected Health Information (PHI).
-2. **Use synthetic fixtures.** Invent the names, dates, and medical content. Store the files in `tests/fixtures/` once that directory exists.
+2. **Use synthetic fixtures.** Invent the names, dates, and medical content. Store the files in `tests/fixtures/`, and generate them with `scripts/make-fixtures.py`.
 3. **Keep PHI out of issues, pull requests, commit messages, and logs.**
 4. **Never push output from a real document.** This rule covers screenshots, logs, and extracted text.
 
@@ -102,8 +102,8 @@ Items marked "planned" do not exist yet.
 │   ├── components/       Planned: UI components
 │   └── views/            Planned: import, results, and checklist views
 ├── tests/
-│   └── fixtures/         Planned: synthetic discharge papers and lab reports
-├── scripts/              Checks that CI runs
+│   └── fixtures/         Synthetic discharge summary and lab report, with expected values
+├── scripts/              CI checks and the test document generator
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
@@ -153,6 +153,12 @@ node scripts/check-npm-licenses.js                    # Licenses of npm packages
 ```
 
 `src-tauri/deny.toml` blocks common networking crates. Do not remove an entry to make a check pass. The model download is the only feature that may need an exception.
+
+To change the test documents, edit `scripts/make-fixtures.py`, then run it with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv run scripts/make-fixtures.py # Write the PDFs, expected text, and expected values
+```
 
 Mark a command as working only after the pull request that makes it work lands.
 

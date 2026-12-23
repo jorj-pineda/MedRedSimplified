@@ -1,0 +1,32 @@
+Synthetic test document. The patient and all details are invented.
+Example Valley Hospital: Discharge Summary
+Patient: Jane Doe    DOB: 02/05/1958    MRN: TEST-0001
+Admitted: 03/04/2026    Discharged: 03/07/2026
+Reason for your stay
+Community-acquired pneumonia. History of atrial fibrillation (AF) and restless legs syndrome.
+At discharge: BP 128/76 mmHg, HR 72 bpm, SpO2 96% on room air.
+Medications
+NEW: Amoxicillin 500 mg capsule. Take 1 capsule PO TID for 7 days.
+CHANGED: Metoprolol tartrate 25 mg tablet. Take 1/2 tablet (12.5 mg) PO BID.
+CONTINUE: Apixaban 5 mg tablet. Take 1 tablet PO BID.
+Do not stop taking apixaban unless your doctor tells you to. Stopping it
+suddenly can raise your risk of a stroke.
+CONTINUE: Digoxin 0.125 mg tablet. Take 1 tablet by mouth once daily.
+CONTINUE: Ropinirole 0.5 mg tablet. Take 1 tablet PO QHS.
+AS NEEDED: Acetaminophen 500 mg tablet. Take 1 tablet every 6 hours as needed for pain.
+Do not take more than 3,000 mg of acetaminophen in 24 hours.
+STOP: Ibuprofen 200 mg. It can cause bleeding when taken with apixaban.
+Follow-up
+Dr. Alex Sample, primary care: 03/16/2026 at 10:30 AM. Phone: 555-0142.
+Repeat chest X-ray in 6 weeks.
+Blood test for potassium in 2 weeks. No fasting is needed.
+Activity
+Do not lift more than 10 lb for 1 week.
+Do not drive for 48 hours.
+Walk for 10 to 15 minutes, twice a day, as you are able.
+Call your doctor if you have
+A temperature of 100.4°F (38.0°C) or higher.
+A cough that is not better after 3 days.
+Black stools, or bleeding that does not stop after 10 minutes.
+Call 911 if you have
+Chest pain, severe trouble breathing, or sudden weakness on one side.

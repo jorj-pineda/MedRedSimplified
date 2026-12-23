@@ -1,0 +1,571 @@
+{
+  "date_order": "month_first",
+  "values": [
+    {
+      "kind": "date",
+      "text": "02/05/1958",
+      "page": 1,
+      "line": 3,
+      "start": 26
+    },
+    {
+      "kind": "identifier",
+      "text": "TEST-0001",
+      "page": 1,
+      "line": 3,
+      "start": 45
+    },
+    {
+      "kind": "date",
+      "text": "03/04/2026",
+      "page": 1,
+      "line": 4,
+      "start": 10
+    },
+    {
+      "kind": "date",
+      "text": "03/07/2026",
+      "page": 1,
+      "line": 4,
+      "start": 36
+    },
+    {
+      "kind": "vital_sign",
+      "text": "128/76 mmHg",
+      "page": 1,
+      "line": 7,
+      "start": 17
+    },
+    {
+      "kind": "vital_sign",
+      "text": "72 bpm",
+      "page": 1,
+      "line": 7,
+      "start": 33
+    },
+    {
+      "kind": "test_name",
+      "text": "SpO2",
+      "page": 1,
+      "line": 7,
+      "start": 41
+    },
+    {
+      "kind": "vital_sign",
+      "text": "96%",
+      "page": 1,
+      "line": 7,
+      "start": 46
+    },
+    {
+      "kind": "drug",
+      "text": "Amoxicillin",
+      "page": 1,
+      "line": 9,
+      "start": 5
+    },
+    {
+      "kind": "dose",
+      "text": "500 mg",
+      "page": 1,
+      "line": 9,
+      "start": 17
+    },
+    {
+      "kind": "dose",
+      "text": "1 capsule",
+      "page": 1,
+      "line": 9,
+      "start": 38
+    },
+    {
+      "kind": "frequency",
+      "text": "TID",
+      "page": 1,
+      "line": 9,
+      "start": 51
+    },
+    {
+      "kind": "duration",
+      "text": "7 days",
+      "page": 1,
+      "line": 9,
+      "start": 59
+    },
+    {
+      "kind": "drug",
+      "text": "Metoprolol tartrate",
+      "page": 1,
+      "line": 10,
+      "start": 9
+    },
+    {
+      "kind": "dose",
+      "text": "25 mg",
+      "page": 1,
+      "line": 10,
+      "start": 29
+    },
+    {
+      "kind": "dose",
+      "text": "1/2 tablet",
+      "page": 1,
+      "line": 10,
+      "start": 48
+    },
+    {
+      "kind": "dose",
+      "text": "12.5 mg",
+      "page": 1,
+      "line": 10,
+      "start": 60
+    },
+    {
+      "kind": "frequency",
+      "text": "BID",
+      "page": 1,
+      "line": 10,
+      "start": 72
+    },
+    {
+      "kind": "drug",
+      "text": "Apixaban",
+      "page": 1,
+      "line": 11,
+      "start": 10
+    },
+    {
+      "kind": "dose",
+      "text": "5 mg",
+      "page": 1,
+      "line": 11,
+      "start": 19
+    },
+    {
+      "kind": "dose",
+      "text": "1 tablet",
+      "page": 1,
+      "line": 11,
+      "start": 37
+    },
+    {
+      "kind": "frequency",
+      "text": "BID",
+      "page": 1,
+      "line": 11,
+      "start": 49
+    },
+    {
+      "kind": "negation",
+      "text": "Do not",
+      "page": 1,
+      "line": 12,
+      "start": 0
+    },
+    {
+      "kind": "drug",
+      "text": "apixaban",
+      "page": 1,
+      "line": 12,
+      "start": 19
+    },
+    {
+      "kind": "negation",
+      "text": "unless",
+      "page": 1,
+      "line": 12,
+      "start": 28
+    },
+    {
+      "kind": "drug",
+      "text": "Digoxin",
+      "page": 1,
+      "line": 14,
+      "start": 10
+    },
+    {
+      "kind": "dose",
+      "text": "0.125 mg",
+      "page": 1,
+      "line": 14,
+      "start": 18
+    },
+    {
+      "kind": "dose",
+      "text": "1 tablet",
+      "page": 1,
+      "line": 14,
+      "start": 40
+    },
+    {
+      "kind": "frequency",
+      "text": "once daily",
+      "page": 1,
+      "line": 14,
+      "start": 58
+    },
+    {
+      "kind": "drug",
+      "text": "Ropinirole",
+      "page": 1,
+      "line": 15,
+      "start": 10
+    },
+    {
+      "kind": "dose",
+      "text": "0.5 mg",
+      "page": 1,
+      "line": 15,
+      "start": 21
+    },
+    {
+      "kind": "dose",
+      "text": "1 tablet",
+      "page": 1,
+      "line": 15,
+      "start": 41
+    },
+    {
+      "kind": "frequency",
+      "text": "QHS",
+      "page": 1,
+      "line": 15,
+      "start": 53
+    },
+    {
+      "kind": "drug",
+      "text": "Acetaminophen",
+      "page": 1,
+      "line": 16,
+      "start": 11
+    },
+    {
+      "kind": "dose",
+      "text": "500 mg",
+      "page": 1,
+      "line": 16,
+      "start": 25
+    },
+    {
+      "kind": "dose",
+      "text": "1 tablet",
+      "page": 1,
+      "line": 16,
+      "start": 45
+    },
+    {
+      "kind": "frequency",
+      "text": "every 6 hours as needed",
+      "page": 1,
+      "line": 16,
+      "start": 54
+    },
+    {
+      "kind": "negation",
+      "text": "Do not",
+      "page": 1,
+      "line": 17,
+      "start": 0
+    },
+    {
+      "kind": "dose",
+      "text": "3,000 mg",
+      "page": 1,
+      "line": 17,
+      "start": 22
+    },
+    {
+      "kind": "drug",
+      "text": "acetaminophen",
+      "page": 1,
+      "line": 17,
+      "start": 34
+    },
+    {
+      "kind": "duration",
+      "text": "24 hours",
+      "page": 1,
+      "line": 17,
+      "start": 51
+    },
+    {
+      "kind": "drug",
+      "text": "Ibuprofen",
+      "page": 1,
+      "line": 18,
+      "start": 6
+    },
+    {
+      "kind": "dose",
+      "text": "200 mg",
+      "page": 1,
+      "line": 18,
+      "start": 16
+    },
+    {
+      "kind": "drug",
+      "text": "apixaban",
+      "page": 1,
+      "line": 18,
+      "start": 62
+    },
+    {
+      "kind": "date",
+      "text": "03/16/2026",
+      "page": 1,
+      "line": 20,
+      "start": 31
+    },
+    {
+      "kind": "time",
+      "text": "10:30 AM",
+      "page": 1,
+      "line": 20,
+      "start": 45
+    },
+    {
+      "kind": "phone",
+      "text": "555-0142",
+      "page": 1,
+      "line": 20,
+      "start": 62
+    },
+    {
+      "kind": "relative_date",
+      "text": "6 weeks",
+      "page": 1,
+      "line": 21,
+      "start": 22
+    },
+    {
+      "kind": "relative_date",
+      "text": "2 weeks",
+      "page": 1,
+      "line": 22,
+      "start": 28
+    },
+    {
+      "kind": "negation",
+      "text": "No",
+      "page": 1,
+      "line": 22,
+      "start": 37
+    },
+    {
+      "kind": "negation",
+      "text": "Do not",
+      "page": 2,
+      "line": 24,
+      "start": 0
+    },
+    {
+      "kind": "measurement",
+      "text": "10 lb",
+      "page": 2,
+      "line": 24,
+      "start": 22
+    },
+    {
+      "kind": "duration",
+      "text": "1 week",
+      "page": 2,
+      "line": 24,
+      "start": 32
+    },
+    {
+      "kind": "negation",
+      "text": "Do not",
+      "page": 2,
+      "line": 25,
+      "start": 0
+    },
+    {
+      "kind": "duration",
+      "text": "48 hours",
+      "page": 2,
+      "line": 25,
+      "start": 17
+    },
+    {
+      "kind": "duration",
+      "text": "10 to 15 minutes",
+      "page": 2,
+      "line": 26,
+      "start": 9
+    },
+    {
+      "kind": "frequency",
+      "text": "twice a day",
+      "page": 2,
+      "line": 26,
+      "start": 27
+    },
+    {
+      "kind": "measurement",
+      "text": "100.4°F",
+      "page": 2,
+      "line": 28,
+      "start": 17
+    },
+    {
+      "kind": "measurement",
+      "text": "38.0°C",
+      "page": 2,
+      "line": 28,
+      "start": 26
+    },
+    {
+      "kind": "negation",
+      "text": "not",
+      "page": 2,
+      "line": 29,
+      "start": 16
+    },
+    {
+      "kind": "duration",
+      "text": "3 days",
+      "page": 2,
+      "line": 29,
+      "start": 33
+    },
+    {
+      "kind": "negation",
+      "text": "not",
+      "page": 2,
+      "line": 30,
+      "start": 36
+    },
+    {
+      "kind": "duration",
+      "text": "10 minutes",
+      "page": 2,
+      "line": 30,
+      "start": 51
+    },
+    {
+      "kind": "phone",
+      "text": "911",
+      "page": 2,
+      "line": 31,
+      "start": 5
+    }
+  ],
+  "checklist": [
+    {
+      "category": "medication",
+      "lines": [
+        9
+      ]
+    },
+    {
+      "category": "medication",
+      "lines": [
+        10
+      ]
+    },
+    {
+      "category": "medication",
+      "lines": [
+        11
+      ]
+    },
+    {
+      "category": "precaution",
+      "lines": [
+        12,
+        13
+      ]
+    },
+    {
+      "category": "medication",
+      "lines": [
+        14
+      ]
+    },
+    {
+      "category": "medication",
+      "lines": [
+        15
+      ]
+    },
+    {
+      "category": "medication",
+      "lines": [
+        16
+      ]
+    },
+    {
+      "category": "precaution",
+      "lines": [
+        17
+      ]
+    },
+    {
+      "category": "medication",
+      "lines": [
+        18
+      ]
+    },
+    {
+      "category": "appointment",
+      "lines": [
+        20
+      ]
+    },
+    {
+      "category": "appointment",
+      "lines": [
+        21
+      ]
+    },
+    {
+      "category": "appointment",
+      "lines": [
+        22
+      ]
+    },
+    {
+      "category": "restriction",
+      "lines": [
+        24
+      ]
+    },
+    {
+      "category": "restriction",
+      "lines": [
+        25
+      ]
+    },
+    {
+      "category": "restriction",
+      "lines": [
+        26
+      ]
+    },
+    {
+      "category": "warning_sign",
+      "lines": [
+        28
+      ]
+    },
+    {
+      "category": "warning_sign",
+      "lines": [
+        29
+      ]
+    },
+    {
+      "category": "warning_sign",
+      "lines": [
+        30
+      ]
+    },
+    {
+      "category": "warning_sign",
+      "lines": [
+        32
+      ]
+    }
+  ],
+  "lab_results": []
+}

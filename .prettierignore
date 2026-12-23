@@ -3,3 +3,6 @@ package-lock.json
 dist/
 src-tauri/gen/
 src-tauri/target/
+
+# Written by scripts/make-fixtures.py
+tests/fixtures/
