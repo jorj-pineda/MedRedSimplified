@@ -1,0 +1,27 @@
+name: Network blocking experiment
+on:
+  push:
+    branches: [experiment/network-blocking]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked
+      - if: runner.os == 'macOS'
+        run: ./make-app-sandbox.sh && sw_vers
+      - if: runner.os == 'Windows'
+        run: cmd /c ver
+      - run: cargo run --release --locked -- --full
