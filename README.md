@@ -1,41 +1,54 @@
 # MedRed Simplified
 
-A local, open-source app that explains discharge papers and lab results in plain language and builds a follow-up checklist — all on your device.
+A local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish and builds a follow-up checklist. Your documents stay on your device.
 
 ## The problem
 
-Patients leave appointments with confusing discharge papers and lab results and no clear picture of what to do next. Medical jargon, dense formatting, and unfamiliar abbreviations make it hard to follow instructions correctly.
+Patients leave appointments with confusing discharge papers and lab results and no clear picture of what to do next. Medical jargon, dense formatting, and unfamiliar abbreviations make instructions hard to follow. They are harder still when the papers are in English and the patient reads Spanish.
 
-## What this app does
+## What this app will do
 
-Drop in a PDF or photo of a discharge summary or lab report. MedRed Simplified:
+Drop in a PDF or a clear photo of a printed discharge summary or lab report. MedRed Simplified will:
 
-1. **Extracts the text** using on-device OCR (or the PDF's embedded text layer).
-2. **Rewrites it in plain language** using a local language model — no cloud, no data leaving your machine.
-3. **Highlights instructions and dates** so you can see what matters at a glance.
-4. **Builds a checklist** of medications, follow-up appointments, and things to watch for.
+1. **Extract the text** from the PDF or with on-device OCR.
+2. **Rewrite it in plain English or Spanish** with a local language model.
+3. **Highlight instructions, dates, and values** beside the original page.
+4. **Build a checklist** of medications, follow-up appointments, and warning signs.
 
-You can view the simplified version side-by-side with the original, export or print the results, and check off items as you complete them.
+The app will not trust the language model to copy doses, dates, or lab values. Code will lock those values before the rewrite and restore them from the source afterward. If a rewrite fails its checks, you will see the original text instead.
 
-## Why local
+OCR can still misread a page, so always compare important values with the original.
 
-Personal health information is sensitive. MedRed Simplified processes everything on your device:
+## Privacy
 
-- No documents are uploaded anywhere.
-- No network calls are made during OCR, simplification, or checklist extraction.
-- The app works fully offline.
+- Documents, extracted text, and results never leave your device.
+- Document processing works offline.
+- The app has no telemetry or cloud sync.
+- The app discards documents when you close them, unless you choose to save them. Saved documents are encrypted.
+
+The language model is a separate download that you start yourself. You can also import the model from a file, so the app never has to connect to the internet.
+
+## Planned requirements
+
+| | Full mode | Basic mode |
+|---|---|---|
+| RAM | 8 GB | 4 GB (target) |
+| Dedicated GPU | Not required | Not required |
+| Text extraction, highlights, glossary, and checklist | Yes | Yes |
+| Plain-language rewriting and full Spanish translation | Yes | No |
+
+Version 0.1 will support Windows and Macs with Apple Silicon. Linux and mobile will come later.
 
 ## Current status
 
-**Early development.** The repository contains documentation and planning files. Application code has not been written yet. See [roadmap.md](roadmap.md) for the development plan.
+The project is at the design stage. This repository contains planning documents and no application code. See [roadmap.md](roadmap.md) for the development plan.
 
 ## Planned stack
 
-- **Rust** backend for OCR, model inference, and checklist extraction
-- **Tauri v2** desktop shell with a web-based frontend
-- **On-device OCR** (engine TBD — evaluating Tesseract and neural alternatives)
-- **Local language model** (model TBD — evaluating small quantised models that fit in ≤ 4 GB RAM)
-- **Desktop first** (macOS, Windows, Linux), then mobile via Tauri
+- Rust backend with a Tauri v2 and React desktop app
+- PDFium for PDFs, and either PP-OCRv5 or Tesseract for OCR
+- A small language model that runs through `llama.cpp`
+- Encrypted SQLite for saved documents
 
 ## Existing alternatives
 
@@ -46,12 +59,12 @@ Personal health information is sensitive. MedRed Simplified processes everything
 | Patiently AI | General | Partial (strips IDs locally, processes in cloud) | No | No |
 | Clara Health | Aftercare instructions | No (cloud) | Yes | No |
 | MyDischarge | Discharge papers | No (sends to external AI) | No | Yes (Android) |
-| **MedRed Simplified** | Discharge papers + lab reports | **Yes (fully on-device)** | **Yes** | **Yes** |
+| **MedRed Simplified (planned)** | Discharge papers + lab reports | **Yes (fully on-device)** | **Yes** | **Yes** |
 
 ## Related projects
 
-- [Patient Side Scribe](https://github.com/jorj-pineda/PatientSideScribe) — sister project: an on-device medical scribe.
-- [AutoSubs](https://github.com/tmoroney/auto-subs) — the Rust + Tauri project whose conventions this repo follows.
+- [Patient Side Scribe](https://github.com/jorj-pineda/PatientSideScribe) is a sister project, an on-device medical scribe.
+- [AutoSubs](https://github.com/tmoroney/auto-subs) is the Rust and Tauri project whose conventions this repo follows.
 
 ## Contributing
 
@@ -61,7 +74,7 @@ Contributions are welcome once the project is scaffolded. See [AGENTS.md](AGENTS
 
 ## License
 
-Not yet chosen. See the [open decisions table in roadmap.md](roadmap.md#open-decisions).
+MedRed Simplified uses the Apache-2.0 license. The `LICENSE` file will be added during project setup.
 
 ## Disclaimer
 

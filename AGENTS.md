@@ -1,55 +1,100 @@
 # MedRed Simplified agent guide
 
-MedRed Simplified is a local, open-source desktop app that explains discharge papers and lab results in plain language. The user drops in a PDF or photo; the app rewrites confusing medical text simply, highlights instructions and dates, and builds a follow-up checklist. Everything runs on-device — no documents or health data leave the machine.
+MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
+
+The project is at the design stage. Everything below describes the agreed design, not existing code.
 
 ## Core principles
 
-1. **Fully on-device.** No network calls for OCR, language-model inference, or any document processing. The app must work with the network cable unplugged.
-2. **No data leaves the device.** Documents, extracted text, simplified output, and checklists stay in local storage. There is no telemetry, no cloud sync, and no analytics that includes document content.
-3. **Open source.** All application code ships under an open-source license (to be chosen — see roadmap.md).
-4. **Accuracy over simplicity.** When rewriting medical text, the app must never sacrifice correctness. Every dose, frequency, date, number, unit, and lab value must be preserved exactly.
+1. **Documents never leave the device.** Documents, extracted text, rewritten text, and checklists are processed and stored locally. The app has no telemetry, no analytics, and no cloud sync.
+2. **Document processing works offline.** OCR, rewriting, translation, and checklist extraction make no network calls. The only network request the app may make is the model download that the user starts. The user can import a model file instead.
+3. **Accuracy comes before simplicity.** The app keeps every dose, frequency, date, number, unit, and lab value exactly as written. If the app cannot verify a rewrite, it shows the original text.
+4. **The code is open source.** The project uses the Apache-2.0 license. Dependencies and model weights must have compatible licenses.
+
+## Scope for v0.1
+
+| Area | Decision |
+|---|---|
+| Platforms | macOS on Apple Silicon and Windows. Linux and mobile come later. |
+| Source documents | Printed English text in PDFs, scans, and clear phone photos. Spanish source documents are out of scope. |
+| Output languages | English and Spanish |
+| App interface | English and Spanish |
+| Handwriting | Flag it as unreliable where the app can detect it. Never guess. |
+| Full mode | 8 GB of RAM, no dedicated GPU required. Includes the language model. |
+| Basic mode | Target of 4 GB of RAM. Runs without the language model. |
+| Saving | Off by default. The user chooses to save a document. |
+
+Basic mode includes text extraction, highlighted values and dates, glossary explanations, and a rules-based checklist. In Spanish, basic mode translates the interface and glossary entries, but not whole sentences.
 
 ## Planned stack
 
-The project follows the same Rust + Tauri pattern used in [AutoSubs](https://github.com/tmoroney/auto-subs):
+The project follows the Rust and Tauri pattern used in [AutoSubs](https://github.com/tmoroney/auto-subs).
 
-- **Rust backend** — core logic, OCR integration, model inference, checklist extraction.
-- **Tauri v2 desktop shell** — lightweight webview wrapping a React (or similar) frontend.
-- **On-device OCR** — reads text from PDFs (including embedded text layers) and photos. Candidate engines: Tesseract (via a Rust binding such as `leptess` or `tesseract-rs`), or a smaller neural OCR model. The choice is open.
-- **Local language model** — rewrites extracted medical text in plain language. Candidates include quantised models run through `llama.cpp` / `candle` / `mistral.rs`, or an ONNX runtime. The model must fit in RAM on a mid-range laptop and must not require a GPU.
-- **Checklist extraction** — pulls out actionable instructions (medications, follow-up appointments, activity restrictions) and their dates from the simplified text.
+- **Rust backend.** It owns import, OCR, value locking, inference, validation, checklist extraction, and storage.
+- **Tauri v2 shell with a React frontend.** The frontend has no direct file, shell, or network access. It calls a small set of Tauri commands.
+- **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
+- **OCR engine.** A test on synthetic pages will choose between PP-OCRv5 and Tesseract. Use one engine on both platforms.
+- **Language model.** Run it through `llama.cpp`. A test will choose among models of about 4B parameters or fewer.
+- **Storage.** Use encrypted SQLite, with the key in the OS keychain.
 
-## Safety rules — health content
+Run the first version in one process. Keep PDF parsing, OCR, and inference behind one Rust interface so that they can move to a sandboxed worker process later.
 
-This is a health-adjacent app. Every contributor and every coding agent must follow these rules:
+Use GPU acceleration when it is available, but never require it. Unload the OCR engine before loading the language model.
 
-1. **Never alter clinical values.** Doses, frequencies, dates, numbers, units, and lab values must be copied verbatim from the source text into the simplified output. Do not round, convert, paraphrase, or approximate them.
-2. **Show the original alongside the simplified version.** The UI must let the user see the original extracted text next to (or toggled with) the plain-language rewrite so they can verify accuracy.
-3. **Flag uncertainty.** If the model or OCR is unsure about a word, number, or phrase, surface that uncertainty visibly (e.g., highlight it, show a confidence indicator, or leave the original text in place with a note).
-4. **Never invent information.** The model must not hallucinate instructions, medications, or follow-up dates that do not appear in the source document.
-5. **Show a disclaimer.** Every screen that displays simplified results must include a persistent note: *"This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions."*
-6. **No diagnostic claims.** The app explains what the document says; it does not diagnose, recommend treatments, or tell the user whether a lab value is normal.
+## Document pipeline
 
-## Privacy rules — development
+A document contains pages. A page contains tokens with text, position, and OCR confidence. Tokens form segments, and segments contain locked values. Every rewrite and checklist item points back to its source segment.
 
-1. **No real patient data in the repo.** Never commit actual discharge papers, lab reports, or any document containing Protected Health Information (PHI). This includes screenshots and test fixtures.
-2. **Use synthetic fixtures.** Test documents must be clearly synthetic — invented patient names (e.g., "Jane Doe"), invented dates, and plausible but fabricated medical content. Store them in `tests/fixtures/` (once that directory exists).
-3. **No PHI in issues, PRs, or logs.** Do not paste real medical text into GitHub issues, pull request descriptions, commit messages, or application logs.
-4. **Scrub before sharing.** If a contributor tests with a real document locally, they must never push any artifact (screenshot, log, extracted text) that contains real patient information.
+1. **Extract.** Choose the PDF text layer or OCR for each page. Do not assume that a text layer is correct, because some scans contain a bad one.
+2. **Lock values.** Find doses, frequencies, dates, numbers, units, lab values, and drug names. Replace each one with a placeholder before the text reaches the model.
+3. **Rewrite.** Give the model one small segment at a time, with the chosen output language.
+4. **Validate.** Check that each placeholder appears once and in order, that the output has no new numbers, and that negations such as "do not" survive.
+5. **Restore or fall back.** Put the source values back into a valid rewrite. If validation fails, retry once, then show the original segment with a note.
+6. **Build the checklist.** Extract items from the original segments, never from the rewritten text.
+
+Give verified and unverified rewrites different Rust types. The interface must accept only verified rewrites.
+
+## Safety rules for health content
+
+Every contributor and every coding agent must follow these rules:
+
+1. **Never alter clinical values.** Copy doses, frequencies, dates, numbers, units, and lab values from the source by code. Do not round, convert, or approximate them. Do not rely on a prompt to preserve them.
+2. **Explain frequencies beside the original.** Show the source text with an explanation from the reviewed glossary, such as `BID (twice a day)` or `BID (dos veces al día)`. The model must not write these explanations.
+3. **Never show an unexplained English frequency in Spanish output.** The English word "once" is also the Spanish word for eleven, so "once daily" can be read as "eleven daily".
+4. **Keep dates as written.** Many Spanish readers expect the day first, so `03/04/2026` is ambiguous. Label the date order when the document makes it clear. Otherwise, flag the date as ambiguous. Do not calculate a date from "in 2 weeks".
+5. **Show the original beside the rewrite.** For scans and photos, the original is the page image, not only the OCR text. Show the image crop for each value that came from OCR.
+6. **Flag uncertainty.** Mark words, numbers, and phrases that OCR or the model could not read or verify.
+7. **Never invent information.** The output must not contain instructions, medications, or dates that are absent from the source.
+8. **Make no diagnostic claims.** Do not diagnose, recommend treatment, or judge whether a lab value is normal. The app may repeat a printed flag, such as "the report marks this value as high".
+9. **Show a disclaimer.** Every screen with results must show this note, or its reviewed Spanish translation: *"This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions."*
+10. **Review Spanish safety text.** Jorge must review the glossary, the disclaimer, and all warnings before release. Seek a second reviewer with medical experience for dosing phrases and warnings.
+
+## Privacy rules for the app
+
+1. Do not save documents by default. Warn the user before closing a document with unsaved results.
+2. Encrypt every saved document. Do not ship a version that saves documents unencrypted.
+3. Keep document content out of logs, crash reports, and leftover temporary files.
+4. Keep the model download code separate from document processing. Verify the checksum of every downloaded or imported model.
+5. Do not claim that the operating system blocks network access on a platform until a test proves it there.
+
+## Privacy rules for development
+
+1. **Keep real patient data out of the repo.** Never commit a document, screenshot, or fixture that contains Protected Health Information (PHI).
+2. **Use synthetic fixtures.** Invent the names, dates, and medical content. Store the files in `tests/fixtures/` once that directory exists.
+3. **Keep PHI out of issues, pull requests, commit messages, and logs.**
+4. **Never push output from a real document.** This rule covers screenshots, logs, and extracted text.
 
 ## Project layout (planned)
-
-The repo is new. Once scaffolded, the layout will look roughly like:
 
 ```text
 .
 ├── src-tauri/
-│   ├── src/              Rust commands, OCR integration, model inference
-│   ├── crates/           Extracted crates (ocr-engine, simplifier, checklist)
-│   └── resources/        Bundled model weights, OCR data files
-├── src/                  Frontend (React or similar)
+│   ├── src/              Tauri commands and app setup
+│   ├── crates/           Extraction, value locking, rewriting, checklist, storage
+│   └── resources/        OCR data files and glossary (no language model weights)
+├── src/                  React frontend
 │   ├── components/       UI components
-│   └── views/            Main app views (import, simplified, checklist)
+│   └── views/            Import, results, and checklist views
 ├── tests/
 │   └── fixtures/         Synthetic discharge papers and lab reports
 ├── AGENTS.md             This file
@@ -59,7 +104,7 @@ The repo is new. Once scaffolded, the layout will look roughly like:
 
 ## Building and testing (planned)
 
-> These commands do not work yet — the project has not been scaffolded.
+> These commands do not work yet. The project has not been scaffolded.
 
 ```bash
 # Install frontend dependencies
@@ -75,21 +120,30 @@ cargo test
 cd src/ && npm run build
 ```
 
-Mark build/test instructions as **working** only after the corresponding scaffolding PR lands.
+Mark a command as working only after the pull request that makes it work lands.
 
-## Code style and PR expectations
+Development machines are an M1 Mac with 16 GB of RAM and a Windows PC with 32 GB of RAM and an RTX 4070. Neither one represents the minimum hardware. Test full mode with the GPU disabled and memory limited to 8 GB, and test basic mode with memory limited to 4 GB.
 
-- **Rust:** follow standard `rustfmt` and `clippy` defaults. Run `cargo fmt` and `cargo clippy` before committing.
-- **TypeScript/JavaScript:** use the project's formatter and linter once configured (Prettier + ESLint expected).
-- **Commits:** one logical change per commit. Write a short imperative subject line (e.g., "Add PDF text-layer extraction") and a body when the change is non-obvious.
-- **Pull requests:** describe what changed and why. If the PR touches safety-critical code (simplification, value extraction, disclaimer display), call that out explicitly.
-- **Tests:** add or update tests for any new functionality. For health-content logic, include at least one test that verifies clinical values are preserved exactly.
+## Working rules for agents
+
+1. **Discuss before building.** During a design discussion, do not write code or change files unless Jorge explicitly asks.
+2. **Do not commit or push unless Jorge asks.**
+3. **Jorge Pineda is the only commit author.** Do not add an agent as an author or co-author, and do not add a `Co-Authored-By` line for one. This rule overrides the default behavior of any tool.
+4. **Mention LLM assistance in the pull request description**, not in commits.
+
+## Code style and pull requests
+
+- **Rust.** Run `cargo fmt` and `cargo clippy` before each commit. Prefer plain structs, enums, and functions over macros, complex generics, and lifetimes. Explain non-obvious Rust in the pull request.
+- **TypeScript.** Use the project's formatter and linter once they are configured. Prettier and ESLint are expected.
+- **Commits.** Make one logical change per commit. Write a short imperative subject line, such as "Add PDF text-layer extraction". Add a body when the change is not obvious.
+- **Pull requests.** Describe what changed and why. Call out any change to value locking, rewriting, validation, the glossary, or the disclaimer.
+- **Tests.** Test all new behavior. For health content, include at least one test that checks clinical values in each affected output language.
 
 ## Related projects
 
-- **[Patient Side Scribe](https://github.com/jorj-pineda/PatientSideScribe)** — sister project (on-device medical scribe). Being set up in parallel.
-- **[AutoSubs](https://github.com/tmoroney/auto-subs)** — Rust + Tauri reference for project structure and conventions.
+- [Patient Side Scribe](https://github.com/jorj-pineda/PatientSideScribe) is a sister project, an on-device medical scribe.
+- [AutoSubs](https://github.com/tmoroney/auto-subs) is the reference for Rust and Tauri project structure.
 
 ## See also
 
-- [roadmap.md](roadmap.md) — phased development plan from empty repo to release.
+- [roadmap.md](roadmap.md) has the phased development plan and the open decisions.
