@@ -1,0 +1,28 @@
+Synthetic test document. The patient and all details are invented.
+Example Valley Laboratory: Final Report
+Patient: Jane Doe    DOB: 02/05/1958    MRN: TEST-0001
+Collected: 03/04/2026 06:15    Reported: 03/04/2026 09:40
+Complete blood count
+Test Result Flag Units Reference range
+WBC 11.8 H 10^3/uL 4.0-11.0
+RBC 4.21 10^6/uL 3.80-5.10
+Hemoglobin 11.6 L g/dL 12.0-15.5
+Hematocrit 35.2 L % 36.0-46.0
+MCV 83.6 fL 80.0-100.0
+Platelets 245 10^3/uL 150-400
+Basic metabolic panel
+Test Result Flag Units Reference range
+Glucose 104 H mg/dL 70-99
+Sodium 139 mmol/L 135-145
+Potassium 3.4 L mmol/L 3.5-5.1
+Chloride 102 mmol/L 98-107
+CO2 25 mmol/L 22-29
+BUN 18 mg/dL 7-20
+Creatinine 0.90 mg/dL 0.50-1.10
+Calcium 9.2 mg/dL 8.5-10.2
+eGFR >60 mL/min/1.73 m2 >59
+Other
+Test Result Flag Units Reference range
+Troponin I <0.01 ng/mL <0.04
+Key
+H = above the reference range. L = below the reference range.

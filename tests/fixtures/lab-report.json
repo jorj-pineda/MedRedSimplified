@@ -1,0 +1,661 @@
+{
+  "date_order": "ambiguous",
+  "values": [
+    {
+      "kind": "date",
+      "text": "02/05/1958",
+      "page": 1,
+      "line": 3,
+      "start": 26
+    },
+    {
+      "kind": "identifier",
+      "text": "TEST-0001",
+      "page": 1,
+      "line": 3,
+      "start": 45
+    },
+    {
+      "kind": "date",
+      "text": "03/04/2026",
+      "page": 1,
+      "line": 4,
+      "start": 11
+    },
+    {
+      "kind": "time",
+      "text": "06:15",
+      "page": 1,
+      "line": 4,
+      "start": 22
+    },
+    {
+      "kind": "date",
+      "text": "03/04/2026",
+      "page": 1,
+      "line": 4,
+      "start": 41
+    },
+    {
+      "kind": "time",
+      "text": "09:40",
+      "page": 1,
+      "line": 4,
+      "start": 52
+    },
+    {
+      "kind": "test_name",
+      "text": "WBC",
+      "page": 1,
+      "line": 7,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "11.8",
+      "page": 1,
+      "line": 7,
+      "start": 4
+    },
+    {
+      "kind": "flag",
+      "text": "H",
+      "page": 1,
+      "line": 7,
+      "start": 9
+    },
+    {
+      "kind": "unit",
+      "text": "10^3/uL",
+      "page": 1,
+      "line": 7,
+      "start": 11
+    },
+    {
+      "kind": "reference_range",
+      "text": "4.0-11.0",
+      "page": 1,
+      "line": 7,
+      "start": 19
+    },
+    {
+      "kind": "test_name",
+      "text": "RBC",
+      "page": 1,
+      "line": 8,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "4.21",
+      "page": 1,
+      "line": 8,
+      "start": 4
+    },
+    {
+      "kind": "unit",
+      "text": "10^6/uL",
+      "page": 1,
+      "line": 8,
+      "start": 9
+    },
+    {
+      "kind": "reference_range",
+      "text": "3.80-5.10",
+      "page": 1,
+      "line": 8,
+      "start": 17
+    },
+    {
+      "kind": "test_name",
+      "text": "Hemoglobin",
+      "page": 1,
+      "line": 9,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "11.6",
+      "page": 1,
+      "line": 9,
+      "start": 11
+    },
+    {
+      "kind": "flag",
+      "text": "L",
+      "page": 1,
+      "line": 9,
+      "start": 16
+    },
+    {
+      "kind": "unit",
+      "text": "g/dL",
+      "page": 1,
+      "line": 9,
+      "start": 18
+    },
+    {
+      "kind": "reference_range",
+      "text": "12.0-15.5",
+      "page": 1,
+      "line": 9,
+      "start": 23
+    },
+    {
+      "kind": "test_name",
+      "text": "Hematocrit",
+      "page": 1,
+      "line": 10,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "35.2",
+      "page": 1,
+      "line": 10,
+      "start": 11
+    },
+    {
+      "kind": "flag",
+      "text": "L",
+      "page": 1,
+      "line": 10,
+      "start": 16
+    },
+    {
+      "kind": "unit",
+      "text": "%",
+      "page": 1,
+      "line": 10,
+      "start": 18
+    },
+    {
+      "kind": "reference_range",
+      "text": "36.0-46.0",
+      "page": 1,
+      "line": 10,
+      "start": 20
+    },
+    {
+      "kind": "test_name",
+      "text": "MCV",
+      "page": 1,
+      "line": 11,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "83.6",
+      "page": 1,
+      "line": 11,
+      "start": 4
+    },
+    {
+      "kind": "unit",
+      "text": "fL",
+      "page": 1,
+      "line": 11,
+      "start": 9
+    },
+    {
+      "kind": "reference_range",
+      "text": "80.0-100.0",
+      "page": 1,
+      "line": 11,
+      "start": 12
+    },
+    {
+      "kind": "test_name",
+      "text": "Platelets",
+      "page": 1,
+      "line": 12,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "245",
+      "page": 1,
+      "line": 12,
+      "start": 10
+    },
+    {
+      "kind": "unit",
+      "text": "10^3/uL",
+      "page": 1,
+      "line": 12,
+      "start": 14
+    },
+    {
+      "kind": "reference_range",
+      "text": "150-400",
+      "page": 1,
+      "line": 12,
+      "start": 22
+    },
+    {
+      "kind": "test_name",
+      "text": "Glucose",
+      "page": 1,
+      "line": 15,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "104",
+      "page": 1,
+      "line": 15,
+      "start": 8
+    },
+    {
+      "kind": "flag",
+      "text": "H",
+      "page": 1,
+      "line": 15,
+      "start": 12
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 15,
+      "start": 14
+    },
+    {
+      "kind": "reference_range",
+      "text": "70-99",
+      "page": 1,
+      "line": 15,
+      "start": 20
+    },
+    {
+      "kind": "test_name",
+      "text": "Sodium",
+      "page": 1,
+      "line": 16,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "139",
+      "page": 1,
+      "line": 16,
+      "start": 7
+    },
+    {
+      "kind": "unit",
+      "text": "mmol/L",
+      "page": 1,
+      "line": 16,
+      "start": 11
+    },
+    {
+      "kind": "reference_range",
+      "text": "135-145",
+      "page": 1,
+      "line": 16,
+      "start": 18
+    },
+    {
+      "kind": "test_name",
+      "text": "Potassium",
+      "page": 1,
+      "line": 17,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "3.4",
+      "page": 1,
+      "line": 17,
+      "start": 10
+    },
+    {
+      "kind": "flag",
+      "text": "L",
+      "page": 1,
+      "line": 17,
+      "start": 14
+    },
+    {
+      "kind": "unit",
+      "text": "mmol/L",
+      "page": 1,
+      "line": 17,
+      "start": 16
+    },
+    {
+      "kind": "reference_range",
+      "text": "3.5-5.1",
+      "page": 1,
+      "line": 17,
+      "start": 23
+    },
+    {
+      "kind": "test_name",
+      "text": "Chloride",
+      "page": 1,
+      "line": 18,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "102",
+      "page": 1,
+      "line": 18,
+      "start": 9
+    },
+    {
+      "kind": "unit",
+      "text": "mmol/L",
+      "page": 1,
+      "line": 18,
+      "start": 13
+    },
+    {
+      "kind": "reference_range",
+      "text": "98-107",
+      "page": 1,
+      "line": 18,
+      "start": 20
+    },
+    {
+      "kind": "test_name",
+      "text": "CO2",
+      "page": 1,
+      "line": 19,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "25",
+      "page": 1,
+      "line": 19,
+      "start": 4
+    },
+    {
+      "kind": "unit",
+      "text": "mmol/L",
+      "page": 1,
+      "line": 19,
+      "start": 7
+    },
+    {
+      "kind": "reference_range",
+      "text": "22-29",
+      "page": 1,
+      "line": 19,
+      "start": 14
+    },
+    {
+      "kind": "test_name",
+      "text": "BUN",
+      "page": 1,
+      "line": 20,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "18",
+      "page": 1,
+      "line": 20,
+      "start": 4
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 20,
+      "start": 7
+    },
+    {
+      "kind": "reference_range",
+      "text": "7-20",
+      "page": 1,
+      "line": 20,
+      "start": 13
+    },
+    {
+      "kind": "test_name",
+      "text": "Creatinine",
+      "page": 1,
+      "line": 21,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "0.90",
+      "page": 1,
+      "line": 21,
+      "start": 11
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 21,
+      "start": 16
+    },
+    {
+      "kind": "reference_range",
+      "text": "0.50-1.10",
+      "page": 1,
+      "line": 21,
+      "start": 22
+    },
+    {
+      "kind": "test_name",
+      "text": "Calcium",
+      "page": 1,
+      "line": 22,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "9.2",
+      "page": 1,
+      "line": 22,
+      "start": 8
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 22,
+      "start": 12
+    },
+    {
+      "kind": "reference_range",
+      "text": "8.5-10.2",
+      "page": 1,
+      "line": 22,
+      "start": 18
+    },
+    {
+      "kind": "test_name",
+      "text": "eGFR",
+      "page": 1,
+      "line": 23,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": ">60",
+      "page": 1,
+      "line": 23,
+      "start": 5
+    },
+    {
+      "kind": "unit",
+      "text": "mL/min/1.73 m2",
+      "page": 1,
+      "line": 23,
+      "start": 9
+    },
+    {
+      "kind": "reference_range",
+      "text": ">59",
+      "page": 1,
+      "line": 23,
+      "start": 24
+    },
+    {
+      "kind": "test_name",
+      "text": "Troponin I",
+      "page": 1,
+      "line": 26,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "<0.01",
+      "page": 1,
+      "line": 26,
+      "start": 11
+    },
+    {
+      "kind": "unit",
+      "text": "ng/mL",
+      "page": 1,
+      "line": 26,
+      "start": 17
+    },
+    {
+      "kind": "reference_range",
+      "text": "<0.04",
+      "page": 1,
+      "line": 26,
+      "start": 23
+    }
+  ],
+  "checklist": [],
+  "lab_results": [
+    {
+      "test": "WBC",
+      "value": "11.8",
+      "flag": "H",
+      "unit": "10^3/uL",
+      "reference_range": "4.0-11.0",
+      "line": 7
+    },
+    {
+      "test": "RBC",
+      "value": "4.21",
+      "flag": null,
+      "unit": "10^6/uL",
+      "reference_range": "3.80-5.10",
+      "line": 8
+    },
+    {
+      "test": "Hemoglobin",
+      "value": "11.6",
+      "flag": "L",
+      "unit": "g/dL",
+      "reference_range": "12.0-15.5",
+      "line": 9
+    },
+    {
+      "test": "Hematocrit",
+      "value": "35.2",
+      "flag": "L",
+      "unit": "%",
+      "reference_range": "36.0-46.0",
+      "line": 10
+    },
+    {
+      "test": "MCV",
+      "value": "83.6",
+      "flag": null,
+      "unit": "fL",
+      "reference_range": "80.0-100.0",
+      "line": 11
+    },
+    {
+      "test": "Platelets",
+      "value": "245",
+      "flag": null,
+      "unit": "10^3/uL",
+      "reference_range": "150-400",
+      "line": 12
+    },
+    {
+      "test": "Glucose",
+      "value": "104",
+      "flag": "H",
+      "unit": "mg/dL",
+      "reference_range": "70-99",
+      "line": 15
+    },
+    {
+      "test": "Sodium",
+      "value": "139",
+      "flag": null,
+      "unit": "mmol/L",
+      "reference_range": "135-145",
+      "line": 16
+    },
+    {
+      "test": "Potassium",
+      "value": "3.4",
+      "flag": "L",
+      "unit": "mmol/L",
+      "reference_range": "3.5-5.1",
+      "line": 17
+    },
+    {
+      "test": "Chloride",
+      "value": "102",
+      "flag": null,
+      "unit": "mmol/L",
+      "reference_range": "98-107",
+      "line": 18
+    },
+    {
+      "test": "CO2",
+      "value": "25",
+      "flag": null,
+      "unit": "mmol/L",
+      "reference_range": "22-29",
+      "line": 19
+    },
+    {
+      "test": "BUN",
+      "value": "18",
+      "flag": null,
+      "unit": "mg/dL",
+      "reference_range": "7-20",
+      "line": 20
+    },
+    {
+      "test": "Creatinine",
+      "value": "0.90",
+      "flag": null,
+      "unit": "mg/dL",
+      "reference_range": "0.50-1.10",
+      "line": 21
+    },
+    {
+      "test": "Calcium",
+      "value": "9.2",
+      "flag": null,
+      "unit": "mg/dL",
+      "reference_range": "8.5-10.2",
+      "line": 22
+    },
+    {
+      "test": "eGFR",
+      "value": ">60",
+      "flag": null,
+      "unit": "mL/min/1.73 m2",
+      "reference_range": ">59",
+      "line": 23
+    },
+    {
+      "test": "Troponin I",
+      "value": "<0.01",
+      "flag": null,
+      "unit": "ng/mL",
+      "reference_range": "<0.04",
+      "line": 26
+    }
+  ]
+}
