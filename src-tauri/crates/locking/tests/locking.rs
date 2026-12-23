@@ -86,16 +86,7 @@ fn hides_every_digit_in_the_test_documents_and_can_put_them_all_back() {
             // The model may translate the common words in a value, so only the rest is locked.
             let mut text = format!(" {text} ");
             for word in [
-                "capsule",
-                "tablet",
-                "days",
-                "weeks",
-                "week",
-                "hours",
-                "minutes",
-                "every",
-                "to",
-                "as needed",
+                "capsule", "tablet", "days", "weeks", "week", "hours", "minutes", "to",
             ] {
                 text = text.replace(&format!(" {word} "), " | ");
             }
@@ -399,6 +390,14 @@ fn accepts_different_ways_to_say_the_same_thing() {
         ("Take 1 capsule of 5 mg.", "Tome {1} cápsula de {2}."),
         ("Amoxicillin 500 mg capsule.", "Cápsula de {1} de {2}."),
         ("HR 72 bpm.", "Pulso: {1}."),
+        ("Call your doctor tomorrow.", "Llame a su médico mañana."),
+        ("Do not drive until tomorrow.", "No conduzca hasta mañana."),
+        (
+            "Take 1 tablet at the same time each day.",
+            "Tome {1} tableta a la misma hora {2}.",
+        ),
+        ("Mail to PO Box 15.", "Envíe a PO Box {1}."),
+        ("Do not take ibuprofen or aspirin.", "No tome {1} ni {2}."),
         ("Rest for 48 hr.", "Descanse por {1} horas."),
     ] {
         assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
@@ -464,8 +463,12 @@ fn leaves_the_original_when_a_rewording_could_be_wrong() {
     // Potassium is also a lab test, so it is not locked, but the "stop" must survive.
     let potassium = rejection("Stop: potassium chloride.", "Tome cloruro de potasio.");
     assert_eq!(potassium, Some(Rejection::Negation));
-    let culture = "Your culture and beliefs matter.";
-    assert_eq!(locked(culture).text_for_model(), culture);
+    for culture in [
+        "Your culture and beliefs matter.",
+        "Your culture is important.",
+    ] {
+        assert_eq!(locked(culture).text_for_model(), culture);
+    }
 }
 
 #[test]
@@ -484,4 +487,109 @@ fn locks_dates_with_a_month_name() {
 fn turns_line_breaks_into_spaces() {
     let text = locked("Take\r5 mg\u{2028}daily.");
     assert_eq!(text.text_for_model(), "Take {1} {2}.");
+}
+
+/// Rewrites that a reviewer got past the second version of the checks.
+#[test]
+fn rejects_instructions_that_move_or_disappear() {
+    for (source, rewrite) in [
+        (
+            "Take aspirin but do not take ibuprofen.",
+            "No tome {1} pero tome {2}.",
+        ),
+        (
+            "Take aspirin and stop warfarin.",
+            "Suspenda {1} y tome {2}.",
+        ),
+        (
+            "Take 1 tablet as needed for pain.",
+            "Tome {1} tableta para el dolor.",
+        ),
+        (
+            "Take 1 tablet every 12 hours.",
+            "Tome {1} tableta durante {2} horas.",
+        ),
+        (
+            "Take 1 tablet.",
+            "Tome {1} tableta y repita si es necesario.",
+        ),
+        (
+            "Take one by mouth now.",
+            "Tome un cuarto por vía oral ahora.",
+        ),
+        ("Take 1 tablet.", "Tome {1} tableta de hidroclorotiazida."),
+        ("Take 1 and 1/2 tablets.", "Tome {1} o {2} tabletas."),
+        ("Apply 1 patch.", "Aplique {1} spray."),
+        ("Do not take more than 2 tablets.", "No tome {1} tabletas."),
+        ("Do not drive until Friday.", "No conduzca."),
+        ("Come back on Monday.", "Regrese el martes."),
+        ("Take 2 (500 mg) tablets.", "Tome {1} {2} tabletas."),
+        (
+            "Take 5 mg in the morning and 10 mg at night.",
+            "Tome {1} y {2} por la mañana y por la noche.",
+        ),
+        ("Take 5 mg now.", "Tome {1} ahora.\u{061C}"),
+    ] {
+        assert!(rejection(source, rewrite).is_some(), "{source} {rewrite}");
+    }
+    let repeated =
+        locked("Take 1 tablet.").verify("Take {1} tablet and repeat as needed.", English);
+    assert_eq!(repeated.err(), Some(Rejection::NewFrequency));
+}
+
+#[test]
+fn explains_how_often_as_one_value() {
+    for (source, explained) in [
+        ("3 times weekly", "3 times weekly (3 veces a la semana)"),
+        ("2x weekly", "2x weekly (2 veces a la semana)"),
+        ("three times a day", "three times a day (tres veces al día)"),
+        (
+            "2 to 3 times daily",
+            "2 to 3 times daily (2 a 3 veces al día)",
+        ),
+        ("one time a day", "one time a day (una vez al día)"),
+        ("every 12 hours", "every 12 hours (cada 12 horas)"),
+        (
+            "every 4 to 6 hours",
+            "every 4 to 6 hours (cada 4 a 6 horas)",
+        ),
+        ("every two weeks", "every two weeks (cada dos semanas)"),
+        ("q3d", "q3d (cada 3 días)"),
+        ("weekly", "weekly (cada semana)"),
+        ("QPM", "QPM (cada tarde o noche)"),
+        (
+            "every 6 hours as needed",
+            "every 6 hours as needed (cada 6 horas, cuando lo necesite)",
+        ),
+    ] {
+        let source = format!("Take 5 mg {source}.");
+        assert_eq!(locked(&source).text_for_model(), "Take {1} {2}.");
+        let text = finish(&source, "Tome {1} {2}.", Spanish);
+        assert_eq!(text, format!("Tome 5 mg {explained}."));
+    }
+}
+
+#[test]
+fn leaves_the_original_when_a_value_cannot_be_explained() {
+    for source in [
+        "Take 5 mg every other week.",
+        "Take 5 mg q12.",
+        "Take 5 mg q week.",
+        "Take 5 mg M/W/F.",
+        "Take 5 mg 3x.",
+        "Take 5 mg once every 3 days.",
+        "Next visit: 5/6.",
+        "Next visit: 3/4.",
+        "Next visit: Apr 31st, 2026.",
+        "Next visit: February 29, 2025.",
+        "Hold the medicine for 30 seconds in your mouth before swallowing.",
+        "Take 1 and a half tablets.",
+    ] {
+        assert!(left_original(source).is_some(), "{source}");
+    }
+    assert_eq!(DateOrder::of_document("29/02/2025"), None);
+    assert_eq!(
+        DateOrder::of_document("29/02/2024"),
+        Some(DateOrder::DayFirst)
+    );
 }

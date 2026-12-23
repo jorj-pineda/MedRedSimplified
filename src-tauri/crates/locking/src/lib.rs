@@ -14,8 +14,9 @@ use regex::Captures;
 
 pub use checks::Rejection;
 use patterns::{
-    DATE_ORDER, HOLD_AFTER_NOT, MONTH_DATE, PLACEHOLDER, REWORDINGS, SAFE_HOLD, SHORT_DATE,
-    TERM_IN_RUN, TERMS, UNCLEAR, UNIT_NOUN_NEXT, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE,
+    COMMON_FRACTION, DATE_ORDER, HOLD_AFTER_NOT, HOLD_IN_PLACE, MONTH_DATE, NOT_AN_AMOUNT_NEXT,
+    PLACEHOLDER, REWORDINGS, SAFE_HOLD, SHORT_DATE, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH,
+    UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,7 +34,7 @@ pub enum LeaveOriginal {
     Braces,
     /// The text has a phrase or abbreviation with more than one meaning, such as "hold" or "AC".
     UnclearPhrase,
-    /// The text has a number or an amount that `lock` does not recognize.
+    /// The text has a number, a date, or an amount that `lock` does not recognize.
     UnknownNumber,
     /// The text has a frequency that the glossary does not explain.
     UnknownFrequency,
@@ -71,23 +72,29 @@ impl DateOrder {
     }
 }
 
-/// Accepts February 29 in every year, because the year can have two digits.
 fn is_real_date(date: &str, order: DateOrder) -> bool {
     let Some(numbers) = DATE_ORDER.captures(date) else {
         return false;
     };
-    let number = |index: usize| numbers[index].parse::<u8>().unwrap_or(0);
-    let (month, day) = match order {
-        DateOrder::MonthFirst => (number(1), number(2)),
-        DateOrder::DayFirst => (number(2), number(1)),
-    };
-    let days = match month {
-        2 => 29,
+    match order {
+        DateOrder::MonthFirst => is_real_day(&numbers[2], &numbers[1], &numbers[3]),
+        DateOrder::DayFirst => is_real_day(&numbers[1], &numbers[2], &numbers[3]),
+    }
+}
+
+/// The year can have two digits, such as 26 for 2026.
+fn is_real_day(day: &str, month: &str, year: &str) -> bool {
+    let number = |text: &str| text.parse::<u32>().unwrap_or(0);
+    let year = number(year);
+    let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match number(month) {
+        2 if is_leap => 29,
+        2 => 28,
         4 | 6 | 9 | 11 => 30,
         1..=12 => 31,
         _ => 0,
     };
-    (1..=days).contains(&day)
+    (1..=days).contains(&number(day))
 }
 
 /// A value copied from the source, with reviewed explanations. An explanation can be empty.
@@ -149,13 +156,19 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
         return Err(LeaveOriginal::Braces);
     }
     let reworded = reword(&source)?;
+    if let Some(problem) = VALUE
+        .captures_iter(&reworded)
+        .find_map(|value| problem(&value))
+    {
+        return Err(problem);
+    }
 
     let mut values = Vec::new();
     let masked = VALUE.replace_all(&reworded, |found: &Captures| {
         let end = found.get_match().end();
         // "One" can also mean "a certain", as in "on one side".
         let is_plain_one =
-            found[0].eq_ignore_ascii_case("one") && !UNIT_NOUN_NEXT.is_match(&reworded[end..]);
+            found[0].eq_ignore_ascii_case("one") && NOT_AN_AMOUNT_NEXT.is_match(&reworded[end..]);
         if found.name("po_box").is_some() || is_plain_one {
             return found[0].to_string();
         }
@@ -176,15 +189,40 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
     })
 }
 
+/// Finds values that look right but cannot be explained.
+fn problem(value: &Captures) -> Option<LeaveOriginal> {
+    let text = |group: &str| value.name(group).map(|found| found.as_str());
+    if let Some(date) = text("month_date")
+        && !is_real_month_date(date)
+    {
+        return Some(LeaveOriginal::UnknownNumber);
+    }
+    if let Some(number) = text("number") {
+        if UNCLEAR_SLASH.is_match(number) && !COMMON_FRACTION.is_match(number) {
+            return Some(LeaveOriginal::UnknownNumber);
+        }
+        // "3x" without "a day" or "a week".
+        if number.ends_with(['x', 'X']) {
+            return Some(LeaveOriginal::UnknownFrequency);
+        }
+    }
+    // "q12" without "h".
+    let is_frequency = text("word").is_some_and(|word| word.starts_with(['q', 'Q']));
+    is_frequency.then_some(LeaveOriginal::UnknownFrequency)
+}
+
 /// Characters that are unreadable, invisible, or able to change the order of the text on screen.
 fn is_unsafe_character(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{FFFD}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
+        || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{FFFD}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
 }
 
 fn reword(source: &str) -> Result<String, LeaveOriginal> {
     if HOLD_AFTER_NOT.is_match(source) || SHORT_DATE.is_match(source) {
+        return Err(LeaveOriginal::UnclearPhrase);
+    }
+    if HOLD_IN_PLACE.is_match(&SAFE_HOLD.replace_all(source, "")) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
     let mut text = source.to_string();
@@ -231,20 +269,57 @@ fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
     }
 }
 
+/// The day, the number of the month from 1 to 12, and the year of a date such as "March 4, 2026".
+fn month_date_parts(date: &str) -> (String, usize, Option<String>) {
+    let parts = MONTH_DATE.captures(date).expect("VALUE uses this pattern");
+    let part = |name: &str| parts.name(name).map(|part| part.as_str().to_string());
+    let month = part("month_a").or(part("month_b")).unwrap_or_default();
+    let index = glossary::MONTHS
+        .iter()
+        .position(|(start, _)| month.to_lowercase().starts_with(start));
+    (
+        part("day_a").or(part("day_b")).unwrap_or_default(),
+        index.map_or(0, |index| index + 1),
+        part("year_a").or(part("year_b")),
+    )
+}
+
+fn is_real_month_date(date: &str) -> bool {
+    let (day, month, year) = month_date_parts(date);
+    // Without a year, February 29 is possible.
+    is_real_day(&day, &month.to_string(), year.as_deref().unwrap_or("2024"))
+}
+
 /// "March 4, 2026" becomes "4 de marzo de 2026".
 fn spanish_date(date: &str) -> String {
-    let parts = MONTH_DATE.captures(date).expect("VALUE uses this pattern");
-    let part = |name: &str| parts.name(name).map(|part| part.as_str());
-    let month = part("month_a").or(part("month_b")).unwrap_or_default();
-    let day = part("day_a").or(part("day_b")).unwrap_or_default();
-    let name = glossary::MONTHS
-        .iter()
-        .find(|(start, _)| month.to_lowercase().starts_with(start))
-        .map_or("", |(_, spanish)| spanish);
-    match part("year_a").or(part("year_b")) {
+    let (day, month, year) = month_date_parts(date);
+    let Some((_, name)) = month
+        .checked_sub(1)
+        .and_then(|index| glossary::MONTHS.get(index))
+    else {
+        return String::new();
+    };
+    match year {
         Some(year) => format!("{day} de {name} de {year}"),
         None => format!("{day} de {name}"),
     }
+}
+
+/// "4 to 6" becomes "4 a 6", and "two" becomes "dos".
+fn spanish_count(count: &str) -> String {
+    let word = |word: &str| match word {
+        "to" => "a".to_string(),
+        "or" => "o".to_string(),
+        digits if digits.starts_with(|c: char| c.is_ascii_digit()) => digits.to_string(),
+        "-" | "–" | "—" => word.to_string(),
+        _ => word
+            .split('-')
+            .map(spanish_number)
+            .collect::<Vec<_>>()
+            .join("-"),
+    };
+    let lower = count.to_lowercase();
+    lower.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }
 
 fn spanish_number(words: &str) -> String {
@@ -269,13 +344,9 @@ fn explain_terms(run: &str) -> (String, String) {
     let mut english = Vec::new();
     let mut spanish = Vec::new();
     for found in TERM_IN_RUN.captures_iter(run) {
-        if let Some(hours) = found.name("hours") {
-            let (in_english, in_spanish) = match hours.as_str() {
-                "1" => glossary::EVERY_HOUR,
-                _ => glossary::EVERY_HOURS,
-            };
-            english.push(in_english.replace("{}", hours.as_str()));
-            spanish.push(in_spanish.replace("{}", hours.as_str()));
+        if let Some((in_english, in_spanish)) = explain_counted_term(&found) {
+            english.extend(in_english);
+            spanish.push(in_spanish);
             continue;
         }
         let index = TERMS.iter().position(|term| term.is_match(&found[0]));
@@ -286,6 +357,41 @@ fn explain_terms(run: &str) -> (String, String) {
         spanish.push(term.spanish.to_string());
     }
     (english.join(", "), spanish.join(", "))
+}
+
+/// Explains "every 6 hours", "q6h", "3 times a day", and "3x weekly".
+/// The English explanation is missing when the term is already plain English.
+fn explain_counted_term(found: &Captures) -> Option<(Option<String>, String)> {
+    let is_one = |count: &str| count == "1" || count.eq_ignore_ascii_case("one");
+    if let (Some(count), Some(period)) = (found.name("every"), found.name("period")) {
+        let count = count.as_str();
+        let period = glossary::PERIODS
+            .iter()
+            .find(|choice| is_word(period.as_str(), choice.pattern))?;
+        let (english, spanish) = if is_one(count) {
+            (
+                format!("every {}", period.english),
+                format!("cada {}", period.spanish_one),
+            )
+        } else {
+            (
+                format!("every {count} {}s", period.english),
+                format!("cada {} {}", spanish_count(count), period.spanish_many),
+            )
+        };
+        let is_short = found[0].starts_with(['q', 'Q']);
+        return Some((is_short.then_some(english), spanish));
+    }
+    let (count, per) = (found.name("times")?.as_str(), found.name("per")?.as_str());
+    let (_, per) = glossary::TIMES_PER
+        .iter()
+        .find(|(choices, _)| is_word(per, choices))?;
+    let spanish = if is_one(count) {
+        format!("una {} {per}", glossary::TIMES.0)
+    } else {
+        format!("{} {} {per}", spanish_count(count), glossary::TIMES.1)
+    };
+    Some((None, spanish))
 }
 
 impl LockedSegment {
