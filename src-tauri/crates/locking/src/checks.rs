@@ -78,7 +78,7 @@ static DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "sprays?|atomizaci\\w+|pulverizaci\\w+|rociad\\w+|rocíe",
         ),
         ("suppository|suppositories", "supositorios?"),
-        ("packets?|sachets?", "sobres?"),
+        ("packets?|sachets?", "sobres|sobrecitos?"),
         ("teaspoons?|tsp", "cucharaditas?"),
         ("tablespoons?|tbsp", "cucharadas?"),
         ("units?", "unidad|unidades"),
@@ -89,6 +89,7 @@ static DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
         ("milliliters?|ml|cc", "mililitros?|ml|cc"),
         ("pounds?|lbs?", "libras?|lbs?"),
         ("minutes?|mins?", "minutos?"),
+        ("once", "una (?:sola )?vez"),
         // "HR" is heart rate.
         ("hours?|hrs|(?-i:hr)", "horas?"),
         ("days?", "días?"),
@@ -139,18 +140,41 @@ static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "menos|menor|menores|inferior|debajo|baj[oa]",
         ),
         ("at least", "al menos|por lo menos|como mínimo|mínimo"),
-        ("up to|at most|maximum", "hasta|como máximo|máximo|más"),
+        ("up to|at most|maximum", "hasta|máximo"),
         ("until", "hasta"),
-        (
-            "unless",
-            "a menos que|a no ser que|salvo|excepto|solo si|sin que",
-        ),
-        ("if", "si|en caso|aunque|cuando"),
-        ("only", "solo|sólo|solamente|únicamente"),
+        ("if", "si|en caso|cuando"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
     .into()
 });
+
+/// If one side has one of these, the other side must have it too.
+static SHARED_CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
+        ("unless", "a menos que|a no ser que|salvo|excepto"),
+        ("only", "solo|sólo|solamente|únicamente"),
+        (
+            "even if|even though|although",
+            "aunque|incluso si|aun si|aun cuando|incluso cuando",
+        ),
+        (
+            "than|over|above|below|under|at least|at most|up to|until|maximum|limit|exceed",
+            "(?:más|menos) de|(?:mayor|menor|superior|inferior) (?:de|a|que)|al menos|por lo menos|(?:como )?(?:máximo|mínimo)|hasta|encima|debajo",
+        ),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+static EVEN_IF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\beven if\b").unwrap());
+
+/// Verbs and words that can end a "do not take" or a "stop" that covers two medicines.
+static TAKE: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        r"tak\w+|us[ei]\w*|continu\w*|keep\w*|resum\w*|start\w*|restart\w*|but|instead",
+        r"tom[ae]\w*|us[ae]\w*|contin\w+|sig[au]\w*|reanud\w*|empie\w*|comien\w*|pero|sino",
+    )
+});
+static OR: LazyLock<Idea> = LazyLock::new(|| Idea::new("or|nor", "o|u|ni"));
 
 /// The source and the rewrite must not say opposite things.
 static OPPOSITES: LazyLock<[(Idea, Idea); 2]> = LazyLock::new(|| {
@@ -211,7 +235,7 @@ static NUMBER_WORD: LazyLock<Idea> = LazyLock::new(|| {
 /// The first pattern must be in the source to allow the second one in the rewrite.
 static FREQUENCY: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
-        r"every|each|per|an? (?:hour|day|week|month)|times?|again|instead",
+        r"every|each|per|an? (?:hour|day|week|month)|times?|once|again|instead",
         r"cada|vez|veces|diari\w*|semanal\w*|mensual\w*|(?:al|por|a la) (?:día|semana|mes|hora)|todos los días|todas las (?:noches|mañanas)",
     )
 });
@@ -306,7 +330,8 @@ pub(crate) fn check(
     }
     if details(segment, source, Language::English) != details(segment, rewrite, language)
         || tied_details(source, Language::English) != tied_details(rewrite, language)
-        || loses_a_condition(source, &written, language)
+        || changes_a_condition(source, &written, language)
+        || changes_a_link(source, rewrite, language)
         || says_the_opposite(source, &written, language)
     {
         return Err(Rejection::ChangedDetail);
@@ -451,10 +476,39 @@ fn tied_details(text: &str, language: Language) -> Vec<Vec<usize>> {
     PLACEHOLDER.split(text).map(details_in).collect()
 }
 
-fn loses_a_condition(source: &str, written: &str, language: Language) -> bool {
-    CONDITIONS
+fn changes_a_condition(source: &str, written: &str, language: Language) -> bool {
+    let english = Language::English;
+    let without_even_if = EVEN_IF.replace_all(source, "");
+    let is_lost = CONDITIONS
         .iter()
-        .any(|idea| idea.is_in(source, Language::English) && !idea.is_in(written, language))
+        .any(|idea| idea.is_in(&without_even_if, english) && !idea.is_in(written, language));
+    is_lost || differs(&SHARED_CONDITIONS, source, written, language)
+}
+
+fn differs(ideas: &[Idea], source: &str, written: &str, language: Language) -> bool {
+    ideas
+        .iter()
+        .any(|idea| idea.is_in(source, Language::English) != idea.is_in(written, language))
+}
+
+/// Between two values, "or" must stay "or", and "do not take A or B" must not become "do not take A
+/// but take B".
+fn changes_a_link(source: &str, rewrite: &str, language: Language) -> bool {
+    let english = Language::English;
+    let can_end = NOT.is_in(source, english) || STOP.is_in(source, english);
+    let source: Vec<&str> = PLACEHOLDER.split(source).collect();
+    let rewrite: Vec<&str> = PLACEHOLDER.split(rewrite).collect();
+    let last = source.len() - 1;
+    source
+        .iter()
+        .zip(&rewrite)
+        .enumerate()
+        .skip(1)
+        .any(|(index, (source, written))| {
+            let changes_or =
+                index < last && OR.is_in(source, english) != OR.is_in(written, language);
+            changes_or || (can_end && TAKE.is_in(written, language) && !TAKE.is_in(source, english))
+        })
 }
 
 /// Compares each stretch of text between two values, so that "take aspirin but do not take
