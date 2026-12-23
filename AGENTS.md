@@ -94,6 +94,7 @@ Items marked "planned" do not exist yet.
 │   ├── src/              Rust app entry point
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
+│   ├── deny.toml         Allowed licenses and blocked networking crates
 │   ├── crates/           Planned: extraction, value locking, rewriting, checklist, storage
 │   └── resources/        Planned: OCR data files and glossary (no language model weights)
 ├── src/                  React frontend
@@ -101,6 +102,8 @@ Items marked "planned" do not exist yet.
 │   └── views/            Planned: import, results, and checklist views
 ├── tests/
 │   └── fixtures/         Planned: synthetic discharge papers and lab reports
+├── scripts/              Checks that CI runs
+├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
 ├── AGENTS.md             This file
@@ -139,6 +142,15 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
+
+Pull requests also run a dependency check. To run it locally, install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and use these commands:
+
+```bash
+cargo deny --manifest-path src-tauri/Cargo.toml check # Rust licenses, networking crates, and advisories
+node scripts/check-npm-licenses.js                    # Licenses of npm packages that ship in the app
+```
+
+`src-tauri/deny.toml` blocks common networking crates. Do not remove an entry to make a check pass. The model download is the only feature that may need an exception.
 
 Mark a command as working only after the pull request that makes it work lands.
 
