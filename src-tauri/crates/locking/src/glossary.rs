@@ -40,27 +40,18 @@ pub const TERMS: &[Term] = &[
     ),
     term(r"Q\.D\b\.?|QD\b", "once a day", "una vez al día"),
     term(r"QAM\b", "every morning", "cada mañana"),
-    term(r"QPM\b", "every evening", "cada noche"),
+    term(r"QPM\b", "every afternoon or evening", "cada tarde o noche"),
     term(r"P\.R\.N\b\.?|PRN\b", "as needed", "cuando lo necesite"),
+    term(r"(?:as|if|when) needed\b", "", "cuando lo necesite"),
     term(r"once[ -](?:daily|a day|per day)\b", "", "una vez al día"),
     term(
         r"twice[ -](?:daily|a day|per day)\b",
         "",
         "dos veces al día",
     ),
-    term(
-        r"(?:three|3) times (?:daily|a day|per day)\b",
-        "",
-        "tres veces al día",
-    ),
-    term(
-        r"(?:four|4) times (?:daily|a day|per day)\b",
-        "",
-        "cuatro veces al día",
-    ),
     term(r"every other day\b", "", "un día sí y un día no"),
     term(
-        r"(?:once[ -](?:weekly|a week|per week)|weekly)\b",
+        r"once[ -](?:weekly|a week|per week)\b",
         "",
         "una vez a la semana",
     ),
@@ -70,13 +61,21 @@ pub const TERMS: &[Term] = &[
         "dos veces a la semana",
     ),
     term(
-        r"(?:once[ -](?:monthly|a month|per month)|monthly)\b",
+        r"once[ -](?:monthly|a month|per month)\b",
         "",
         "una vez al mes",
     ),
-    term(r"(?:every day|daily)\b", "", "todos los días"),
-    term(r"every morning\b", "", "cada mañana"),
-    term(r"(?:every night|nightly)\b", "", "cada noche"),
+    // Not "una vez a la semana", because "3 doses weekly" is also common.
+    term(r"(?:(?:every|each) hour|hourly)\b", "", "cada hora"),
+    term(r"(?:(?:every|each) day|daily)\b", "", "todos los días"),
+    term(r"(?:(?:every|each) week|weekly)\b", "", "cada semana"),
+    term(r"(?:(?:every|each) month|monthly)\b", "", "cada mes"),
+    term(r"(?:every|each) morning\b", "", "cada mañana"),
+    term(
+        r"(?:(?:every|each) (?:night|evening)|nightly)\b",
+        "",
+        "cada noche",
+    ),
     term(r"at bedtime\b", "", "a la hora de dormir"),
     term(
         r"NSAIDs?\b",
@@ -85,9 +84,43 @@ pub const TERMS: &[Term] = &[
     ),
 ];
 
-/// "Every 6 hours", for terms such as q6h and q4-6h.
-pub const EVERY_HOURS: (&str, &str) = ("every {} hours", "cada {} horas");
-pub const EVERY_HOUR: (&str, &str) = ("every hour", "cada hora");
+/// A unit of time for "every 6 hours" and "q6h", which become "cada 6 horas".
+pub struct Period {
+    pub pattern: &'static str,
+    pub english: &'static str,
+    pub spanish_one: &'static str,
+    pub spanish_many: &'static str,
+}
+
+const fn period(
+    pattern: &'static str,
+    english: &'static str,
+    spanish_one: &'static str,
+    spanish_many: &'static str,
+) -> Period {
+    Period {
+        pattern,
+        english,
+        spanish_one,
+        spanish_many,
+    }
+}
+
+pub const PERIODS: &[Period] = &[
+    period("h|hrs?|hours?", "hour", "hora", "horas"),
+    period("min|mins|minutes?", "minute", "minuto", "minutos"),
+    period("d|days?", "day", "día", "días"),
+    period("w|wks?|weeks?", "week", "semana", "semanas"),
+    period("months?", "month", "mes", "meses"),
+];
+
+/// "3 times a day" and "3x weekly" become "3 veces al día" and "3 veces a la semana".
+pub const TIMES: (&str, &str) = ("vez", "veces");
+pub const TIMES_PER: &[(&str, &str)] = &[
+    ("day|daily", "al día"),
+    ("week|weekly", "a la semana"),
+    ("month|monthly", "al mes"),
+];
 
 pub const MONTH_FIRST: (&str, &str) = ("", "mes/día/año");
 pub const DAY_FIRST: (&str, &str) = ("day/month/year", "día/mes/año");
@@ -149,7 +182,7 @@ pub const REWORDINGS: &[(&str, &str)] = &[
     ),
     (r"\byour echo\b", "your echocardiogram"),
     (
-        r"\byour culture (came|was|is|grew|showed|shows|results?)\b",
+        r"\byour culture (came back|was (?:positive|negative)|is (?:positive|negative)|grew|showed|shows|results?)\b",
         "your lab culture test $1",
     ),
     (r"\byour PCP\b", "your primary care doctor"),
@@ -158,6 +191,9 @@ pub const REWORDINGS: &[(&str, &str)] = &[
 /// Uses of "hold" that do not mean "do not take".
 pub const SAFE_HOLDS: &str = r"\bhold (?:firm |steady )?(?:pressure (?:on|over|for|to|until)|your breath|(?:on to |onto )?(?:the|a) (?:hand)?rail(?:ing)?)\b";
 
+/// Uses of "hold" that keep something in place, such as a medicine in the mouth.
+pub const HOLD_IN_PLACE: &str = r"\bhold\b[^.;]*\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|seconds?|minutes?|still|upright|in place|against)\b";
+
 /// If one of these is still in the text after the rewording, only the original is safe to show.
 /// "D/C" can mean "discharge" or "discontinue". "AC" can mean "before meals" or a joint in the
 /// shoulder. "OD" can mean "right eye", "once a day", or "overdose".
@@ -165,4 +201,4 @@ pub const UNCLEAR_PHRASES: &str =
     r"\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
-pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:hourly|biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every)|twice|thrice|q ?\w*[dhw])\b|\bx ?daily\b";
+pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\bx ?daily\b";

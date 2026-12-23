@@ -67,8 +67,18 @@ static DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "pastillas?|tabletas?|comprimidos?|píldoras?",
         ),
         ("caps?|capsules?", "cápsulas?"),
-        ("puffs?", "inhalación|inhalaciones|soplos?|disparos?"),
+        (
+            "puffs?|inhalations?",
+            "inhalación|inhalaciones|soplos?|disparos?",
+        ),
         ("drops?", "gotas?"),
+        ("patch|patches", "parches?"),
+        (
+            "sprays?",
+            "sprays?|atomizaci\\w+|pulverizaci\\w+|rociad\\w+|rocíe",
+        ),
+        ("suppository|suppositories", "supositorios?"),
+        ("packets?|sachets?", "sobres?"),
         ("teaspoons?|tsp", "cucharaditas?"),
         ("tablespoons?|tbsp", "cucharadas?"),
         ("units?", "unidad|unidades"),
@@ -85,12 +95,58 @@ static DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
         ("weeks?|wks?", "semanas?"),
         ("months?", "mes|meses"),
         ("years?", "años?"),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+
+/// These must also stay between the same two values, so that a time stays with its dose.
+static TIED_DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
         ("before|prior to", "antes"),
         ("after", "después|luego de|tras"),
-        ("mornings?", "mañanas?"),
+        // "Mañana" means both.
+        ("mornings?|tomorrow", "mañanas?"),
         ("nights?|evenings?|tonight", "noches?|tardes?"),
         ("left", "izquierd[oa]s?"),
         ("right", "derech[oa]s?"),
+        ("mondays?", "lunes"),
+        ("tuesdays?", "martes"),
+        ("wednesdays?", "miércoles"),
+        ("thursdays?", "jueves"),
+        ("fridays?", "viernes"),
+        ("saturdays?", "sábados?"),
+        ("sundays?", "domingos?"),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+
+/// "Hora" is not an amount of time in these phrases.
+static NOT_AN_HOUR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:(?:misma|qué|cualquier) hora|horas? de (?:dormir|acostarse))\b").unwrap()
+});
+
+/// If the source has one of these limits or conditions, the rewrite must have it too.
+static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
+        (
+            "more than|or more|over|above|higher|greater",
+            "más|mayor|mayores|superior|encima|arriba|sobre",
+        ),
+        (
+            "less than|or less|below|under|lower|fewer",
+            "menos|menor|menores|inferior|debajo|baj[oa]",
+        ),
+        ("at least", "al menos|por lo menos|como mínimo|mínimo"),
+        ("up to|at most|maximum", "hasta|como máximo|máximo|más"),
+        ("until", "hasta"),
+        (
+            "unless",
+            "a menos que|a no ser que|salvo|excepto|solo si|sin que",
+        ),
+        ("if", "si|en caso|aunque|cuando"),
+        ("only", "solo|sólo|solamente|únicamente"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
     .into()
@@ -132,6 +188,7 @@ static NOT: LazyLock<Idea> = LazyLock::new(|| {
         r"no|nunca|jamás|ni|tampoco|evit[ae]n?|evitar|absténgase|prohibido|ningun[oa]?|ningún",
     )
 });
+static NOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:ni|nor)\b").unwrap());
 static WITHOUT: LazyLock<Idea> = LazyLock::new(|| Idea::new("without", "sin"));
 
 const STOP_ENGLISH: &str = r"stop\w*|discontinu\w*|skip\w*|miss(?:es|ed)?";
@@ -146,8 +203,8 @@ static NOT_STOP: LazyLock<Idea> = LazyLock::new(|| {
 
 static NUMBER_WORD: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
-        r"two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|half|double|triple|twice",
-        r"dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veint\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|mil|docena|medi[oa]s?|mitad|doble|triple",
+        r"two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|half|double|triple|twice|quarters?",
+        r"dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veint\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|mil|docena|medi[oa]s?|mitad|doble|triple|un cuarto|cuartos|tercios?",
     )
 });
 
@@ -158,15 +215,26 @@ static FREQUENCY: LazyLock<Idea> = LazyLock::new(|| {
         r"cada|vez|veces|diari\w*|semanal\w*|mensual\w*|(?:al|por|a la) (?:día|semana|mes|hora)|todos los días|todas las (?:noches|mañanas)",
     )
 });
+static REPEAT: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        r"repeat\w*|again|another|resum\w*|return\w*|come back|need\w*|necessary",
+        r"repit\w*|repet\w*|otra vez|de nuevo|otra dosis|(?:cuando|si|según) (?:lo |la )?(?:sea |es )?neces\w+|según necesidad",
+    )
+});
+static ENGLISH_REPEAT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:repeat\w*|again|another|as necessary|if necessary)\b").unwrap()
+});
 static ENGLISH_FREQUENCY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:every|each|per|an? (?:hour|day|week|month)|times|once|daily|hourly|weekly|monthly)\b").unwrap()
 });
+
+static PO_BOX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bP\.?O\.? Box\b").unwrap());
 
 /// Medicine names in a form that is the same in English and Spanish, such as "amoxicilin".
 static MEDICINES: LazyLock<HashSet<String>> = LazyLock::new(|| {
     include_str!("drugs.txt")
         .split_whitespace()
-        .chain(["paracetamol"])
+        .chain(["paracetamol", "salbutamol", "litio"])
         .map(shared_spelling)
         .collect()
 });
@@ -187,6 +255,7 @@ fn shared_spelling(name: &str) -> String {
     let mut letters: Vec<char> = plain
         .replace("ph", "f")
         .replace("th", "t")
+        .replace("ch", "c")
         .chars()
         .collect();
     letters.dedup();
@@ -215,12 +284,19 @@ pub(crate) fn check(
     if written.contains(char::is_numeric) || NUMBER_WORD.is_in(&written, language) {
         return Err(Rejection::NewNumber);
     }
-    let has_frequency = match language {
-        Language::English => ENGLISH_FREQUENCY.is_match(&written),
-        Language::Spanish => FREQUENCY.is_in(&written, language),
+    let (has_frequency, has_repeat) = match language {
+        Language::English => (
+            ENGLISH_FREQUENCY.is_match(&written),
+            ENGLISH_REPEAT.is_match(&written),
+        ),
+        Language::Spanish => (
+            FREQUENCY.is_in(&written, language),
+            REPEAT.is_in(&written, language),
+        ),
     };
-    if TERM_IN_RUN.is_match(&written)
+    if TERM_IN_RUN.is_match(&PO_BOX.replace_all(&written, ""))
         || (has_frequency && !FREQUENCY.is_in(source, Language::English))
+        || (has_repeat && !REPEAT.is_in(source, Language::English))
     {
         return Err(Rejection::NewFrequency);
     }
@@ -229,11 +305,13 @@ pub(crate) fn check(
         return Err(Rejection::NewMedicine);
     }
     if details(segment, source, Language::English) != details(segment, rewrite, language)
+        || tied_details(source, Language::English) != tied_details(rewrite, language)
+        || loses_a_condition(source, &written, language)
         || says_the_opposite(source, &written, language)
     {
         return Err(Rejection::ChangedDetail);
     }
-    if changes_a_negation(source, &written, language) {
+    if changes_a_negation(source, rewrite, language) {
         return Err(Rejection::Negation);
     }
     Ok(())
@@ -279,10 +357,12 @@ fn check_placeholders(segment: &LockedSegment, rewrite: &str) -> Result<(), Reje
         };
         let has_word = |text: &str| text.contains(char::is_alphabetic);
         let numbers = segment.values[index].is_number && segment.values[index + 1].is_number;
-        if numbers
-            && !has_word(&rewrite[here.end()..next_here.start()])
-            && has_word(&source[there.end()..next_there.start()])
-        {
+        let written_between = &rewrite[here.end()..next_here.start()];
+        let source_between = &source[there.end()..next_there.start()];
+        let lost_word = !has_word(written_between) && has_word(source_between);
+        // "2 (500 mg)" must not become "2 500 mg".
+        let lost_mark = written_between.trim().is_empty() && !source_between.trim().is_empty();
+        if numbers && (lost_word || lost_mark) {
             return Err(Rejection::Placeholders);
         }
     }
@@ -304,6 +384,7 @@ fn check_placeholders(segment: &LockedSegment, rewrite: &str) -> Result<(), Reje
 
 /// Every detail and placeholder in order, such as "{1}, tablet, {2}, day".
 fn details(segment: &LockedSegment, text: &str, language: Language) -> Vec<String> {
+    let text = &NOT_AN_HOUR.replace_all(text, "");
     let mut found: Vec<(usize, String)> = PLACEHOLDER
         .find_iter(text)
         .map(|placeholder| (placeholder.start(), placeholder.as_str().to_string()))
@@ -356,18 +437,45 @@ fn says_the_opposite(source: &str, written: &str, language: Language) -> bool {
     })
 }
 
-fn changes_a_negation(source: &str, written: &str, language: Language) -> bool {
-    let english = Language::English;
-    let source_nots = NOT.count(source, english);
-    let nots = NOT.count(written, language);
-    let lost = nots < source_nots;
-    let invented = source_nots == 0 && nots > 0;
+/// The tied details in each stretch of text between two values.
+fn tied_details(text: &str, language: Language) -> Vec<Vec<usize>> {
+    let details_in = |stretch: &str| {
+        let mut found: Vec<(usize, usize)> = Vec::new();
+        for (index, idea) in TIED_DETAILS.iter().enumerate() {
+            let places = idea.pattern(language).find_iter(stretch);
+            found.extend(places.map(|place| (place.start(), index)));
+        }
+        found.sort();
+        found.into_iter().map(|(_, index)| index).collect()
+    };
+    PLACEHOLDER.split(text).map(details_in).collect()
+}
 
-    let without = WITHOUT.is_in(source, english) != WITHOUT.is_in(written, language);
+fn loses_a_condition(source: &str, written: &str, language: Language) -> bool {
+    CONDITIONS
+        .iter()
+        .any(|idea| idea.is_in(source, Language::English) && !idea.is_in(written, language))
+}
 
-    let source_not_stop = NOT_STOP.count(source, english);
-    let not_stop = NOT_STOP.count(written, language);
-    let source_stop = STOP.count(source, english) > source_not_stop;
-    let stop = STOP.count(written, language) > not_stop;
-    lost || invented || without || (source_not_stop > 0) != (not_stop > 0) || source_stop != stop
+/// Compares each stretch of text between two values, so that "take aspirin but do not take
+/// ibuprofen" cannot become "do not take aspirin but take ibuprofen".
+fn changes_a_negation(source: &str, rewrite: &str, language: Language) -> bool {
+    // "Do not take A or B" can become "No tome A ni B", so "ni" may appear after a "not".
+    let without_nor = NOR.replace_all(rewrite, "");
+    let kinds = |stretch: &str, language: Language| {
+        let not_stop = NOT_STOP.count(stretch, language);
+        [
+            NOT.is_in(stretch, language),
+            WITHOUT.is_in(stretch, language),
+            not_stop > 0,
+            STOP.count(stretch, language) > not_stop,
+        ]
+    };
+    let same = PLACEHOLDER
+        .split(source)
+        .map(|stretch| kinds(stretch, Language::English))
+        .eq(PLACEHOLDER
+            .split(&without_nor)
+            .map(|stretch| kinds(stretch, language)));
+    !same || NOT.count(rewrite, language) < NOT.count(source, Language::English)
 }
