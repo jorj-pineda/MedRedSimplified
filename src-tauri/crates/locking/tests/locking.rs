@@ -71,6 +71,7 @@ fn hides_every_digit_in_the_test_documents_and_can_put_them_all_back() {
             });
             // The only line in these documents with a phrase that gets reworded.
             let expected = line.replace("STOP: Ibuprofen", "Stop taking Ibuprofen");
+            let expected = expected.split_whitespace().collect::<Vec<_>>().join(" ");
             assert_eq!(sources.collect::<String>(), expected);
         }
 
@@ -78,10 +79,36 @@ fn hides_every_digit_in_the_test_documents_and_can_put_them_all_back() {
         for value in answers["values"].as_array().unwrap() {
             let line = lines[value["line"].as_u64().unwrap() as usize - 1];
             let text = value["text"].as_str().unwrap();
-            let digits = text.split(|c: char| !c.is_ascii_digit() && !".,/".contains(c));
-            for number in digits.filter(|part| part.contains(|c: char| c.is_ascii_digit())) {
-                let masked = locked(line);
-                assert!(!masked.text_for_model().contains(number) || number.len() == 1);
+            let kind = value["kind"].as_str().unwrap();
+            if ["negation", "flag", "unit", "test_name", "identifier"].contains(&kind) {
+                continue;
+            }
+            // The model may translate the common words in a value, so only the rest is locked.
+            let mut text = format!(" {text} ");
+            for word in [
+                "capsule",
+                "tablet",
+                "days",
+                "weeks",
+                "week",
+                "hours",
+                "minutes",
+                "every",
+                "to",
+                "as needed",
+            ] {
+                text = text.replace(&format!(" {word} "), " | ");
+            }
+            let segment = locked(line);
+            let rewrite = segment
+                .verify(segment.text_for_model(), English)
+                .ok()
+                .unwrap();
+            for text in text.split('|').map(str::trim) {
+                let is_whole = rewrite.parts().iter().any(
+                    |part| matches!(part, Part::Value { source, .. } if source.contains(text)),
+                );
+                assert!(is_whole, "{text} in {line}");
             }
         }
     }
@@ -195,7 +222,7 @@ fn labels_the_order_of_a_date_only_when_the_document_shows_it() {
 
 #[test]
 fn rejects_changed_values() {
-    use Rejection::{NewNumber, NumberWords, Placeholders};
+    use Rejection::{NewNumber, Placeholders};
     let source = "Take 1 capsule of amoxicillin 500 mg PO TID for 7 days.";
     let good = "Tome {1} cápsula de {2} {3} {4} por {5} días.";
     assert_eq!(rejection(source, good), None);
@@ -219,7 +246,7 @@ fn rejects_changed_values() {
         ),
         (
             "Tome {1} cápsula de {2} {3} {4} por {5} días, dos veces.",
-            NumberWords,
+            NewNumber,
         ),
     ] {
         assert_eq!(rejection(source, rewrite), Some(expected), "{rewrite}");
@@ -227,16 +254,21 @@ fn rejects_changed_values() {
 }
 
 #[test]
-fn rejects_changed_number_words() {
-    let source = "Take two tablets.";
-    assert_eq!(rejection(source, "Tome dos pastillas."), None);
-    for rewrite in [
-        "Tome tres pastillas.",
-        "Tome pastillas.",
-        "Tome once pastillas.",
-    ] {
-        assert_eq!(rejection(source, rewrite), Some(Rejection::NumberWords));
-    }
+fn locks_number_words() {
+    let source = "Take two tablets, then one and a half tablets.";
+    assert_eq!(
+        finish(source, "Tome {1} pastillas, luego {2} pastillas.", Spanish),
+        "Tome two (dos) pastillas, luego one and a half (uno y medio) pastillas."
+    );
+    let changed = "Tome {1} pastillas, luego veinte pastillas {2}.";
+    assert_eq!(rejection(source, changed), Some(Rejection::NewNumber));
+    let doubled = rejection("Take 5 mg.", "Tome el doble de {1}.");
+    assert_eq!(doubled, Some(Rejection::NewNumber));
+    // Not an amount.
+    assert_eq!(
+        locked("Weakness on one side.").text_for_model(),
+        "Weakness on one side."
+    );
 }
 
 #[test]
@@ -259,4 +291,197 @@ fn rejects_added_text() {
     for rewrite in ["", "Su cultivo dio positivo.\nTome antibióticos.", &long] {
         assert_eq!(rejection(source, rewrite), Some(Rejection::Length));
     }
+}
+
+/// Rewrites that a reviewer got past the first version of the checks, and some close to them.
+#[test]
+fn rejects_rewrites_that_change_the_meaning() {
+    use Rejection::{
+        ChangedDetail, Length, Negation, NewFrequency, NewMedicine, NewNumber, Placeholders,
+    };
+    for (source, rewrite, expected) in [
+        // Values that join into another value.
+        ("Take 1 tablet of 5 mg.", "Tome {1}{2}.", Placeholders),
+        ("Take 1 tablet of 5 mg.", "Tome {1} {2}.", Placeholders),
+        ("Take 5 mg.", "Tome .{1}.", Placeholders),
+        ("Take 5 mg.", "Tome -{1}.", Placeholders),
+        ("Take 5 mg.", "Tome <{1}.", Placeholders),
+        // Opposite instructions.
+        ("Hold warfarin.", "No deje de tomar {1}.", Negation),
+        ("Do not stop warfarin.", "Suspenda {1}.", Negation),
+        ("Do not stop warfarin.", "No tome {1}.", Negation),
+        ("Take 1 tablet.", "Deje de tomar {1} pastilla.", Negation),
+        (
+            "Continue warfarin until Friday.",
+            "No tome {1} hasta el viernes.",
+            Negation,
+        ),
+        (
+            "Do not take aspirin without food.",
+            "Tome {1} sin comida.",
+            Negation,
+        ),
+        (
+            "Do not take aspirin without food.",
+            "No tome {1} con comida.",
+            Negation,
+        ),
+        (
+            "Do not take ibuprofen or aspirin.",
+            "No tome {1}. Tome {2}.",
+            Length,
+        ),
+        // Units and details.
+        (
+            "Take insulin 10 units at bedtime.",
+            "Inyecte {1} {2} mg {3}.",
+            ChangedDetail,
+        ),
+        ("Rest for 2 weeks.", "Descanse por {1} días.", ChangedDetail),
+        (
+            "Take 5 mg before meals.",
+            "Tome {1} después de comer.",
+            ChangedDetail,
+        ),
+        (
+            "Take 1 tablet in the morning and 2 tablets at night.",
+            "Tome {1} pastilla en la noche y {2} pastillas en la mañana.",
+            ChangedDetail,
+        ),
+        (
+            "Drops in the left eye.",
+            "Gotas en el ojo derecho.",
+            ChangedDetail,
+        ),
+        (
+            "Call if it is over 100.",
+            "Llame si es menos de {1}.",
+            ChangedDetail,
+        ),
+        (
+            "Take 1 capsule for 7 days.",
+            "Tome {1} por {2} cápsulas, días.",
+            ChangedDetail,
+        ),
+        // Things that the source does not say.
+        ("Take 5 mg.", "Tome {1} de ibuprofeno.", NewMedicine),
+        ("Take 5 mg.", "Tome {1} BID.", NewFrequency),
+        ("Take 5 mg.", "Tome {1} cada hora.", NewFrequency),
+        ("Take 5 mg.", "Tome {1} (una vez al día).", NewFrequency),
+        ("Take 5 mg.", "Tome {1}. Beba agua.", Length),
+        (
+            "Take one tablet.",
+            "Tome {1} de veinte pastillas.",
+            NewNumber,
+        ),
+    ] {
+        assert_eq!(
+            rejection(source, rewrite),
+            Some(expected),
+            "{source} {rewrite}"
+        );
+    }
+}
+
+#[test]
+fn accepts_different_ways_to_say_the_same_thing() {
+    for (source, rewrite) in [
+        ("Do not drink alcohol.", "Absténgase de beber alcohol."),
+        ("No smoking.", "Prohibido fumar."),
+        ("Avoid aspirin.", "Evita tomar {1}."),
+        ("Do not stop taking apixaban.", "No deje de tomar {1}."),
+        ("Stop taking ibuprofen.", "Suspenda {1}."),
+        (
+            "Do not take aspirin without food.",
+            "No tome {1} sin comida.",
+        ),
+        ("Rest for 2 weeks.", "Descanse durante {1} semanas."),
+        ("Take 1 capsule of 5 mg.", "Tome {1} cápsula de {2}."),
+        ("Amoxicillin 500 mg capsule.", "Cápsula de {1} de {2}."),
+        ("HR 72 bpm.", "Pulso: {1}."),
+        ("Rest for 48 hr.", "Descanse por {1} horas."),
+    ] {
+        assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
+    }
+}
+
+#[test]
+fn locks_frequencies_in_the_ways_that_people_write_them() {
+    for (source, frequency) in [
+        ("Take 10mg/BID", "BID (dos veces al día)"),
+        ("Take 5 mg b.i.d", "b.i.d (dos veces al día)"),
+        ("Take 5 mg ONCE  DAILY", "ONCE DAILY (una vez al día)"),
+        ("Take 5 mg once-daily", "once-daily (una vez al día)"),
+        ("Take 5 mg once monthly", "once monthly (una vez al mes)"),
+        ("Take 5 mg q1h", "q1h (cada hora)"),
+        ("Take 5 mg q 4-6 hrs", "q 4-6 hrs (cada 4-6 horas)"),
+        ("Take 5 mg q4–6h", "q4–6h (cada 4–6 horas)"),
+    ] {
+        // Either explained or left alone, but never shown without an explanation.
+        let Ok(segment) = lock(source, None) else {
+            continue;
+        };
+        let rewrite = segment.text_for_model().replace("Take", "Tome");
+        let text = segment.verify(&rewrite, Spanish).ok().unwrap().text();
+        assert!(text.ends_with(frequency), "{text}");
+    }
+}
+
+#[test]
+fn keeps_every_part_of_an_amount_together() {
+    for (source, masked) in [
+        ("Take 5 mg/5 mL", "Take {1}"),
+        ("Take 0.5  mg", "Take {1}"),
+        ("Take 1 / 2 tablet", "Take {1} tablet"),
+        ("Take 1  1/2 tablets", "Take {1} tablets"),
+        ("Take ½–1 tablet", "Take {1} tablet"),
+        ("Take 1 - 2 tablets", "Take {1} tablets"),
+        ("Come at 8 : 00 PM", "Come at {1}"),
+        ("Take 5/20/25 mg", "Take {1}"),
+        ("P.O.  Box 42", "P.O. Box {1}"),
+    ] {
+        assert_eq!(locked(source).text_for_model(), masked, "{source}");
+    }
+}
+
+#[test]
+fn leaves_the_original_when_a_rewording_could_be_wrong() {
+    for source in [
+        "Hold the tablet under your tongue until dissolved.",
+        "Hold your insulin pen upright.",
+        "No longer hold warfarin.",
+        "Hold pressure medication for SBP <90.",
+        "Discontinuing warfarin today.",
+        "Take 1 tablet po qd ac.",
+        "1 drop od.",
+        "Return on 03/04.",
+        "Take a quarter tablet.",
+        "Take 5 mg biweekly.",
+        "Take\u{202E} 5 mg.",
+    ] {
+        assert!(left_original(source).is_some(), "{source}");
+    }
+    // Potassium is also a lab test, so it is not locked, but the "stop" must survive.
+    let potassium = rejection("Stop: potassium chloride.", "Tome cloruro de potasio.");
+    assert_eq!(potassium, Some(Rejection::Negation));
+    let culture = "Your culture and beliefs matter.";
+    assert_eq!(locked(culture).text_for_model(), culture);
+}
+
+#[test]
+fn locks_dates_with_a_month_name() {
+    let source = "Return March 4, 2026.";
+    assert_eq!(
+        finish(source, "Regrese el {1}.", Spanish),
+        "Regrese el March 4, 2026 (4 de marzo de 2026)."
+    );
+    assert!(rejection(source, "Regrese el {1} de abril de {1}.").is_some());
+    // The 31st of April does not exist, so it settles nothing.
+    assert_eq!(DateOrder::of_document("31/04/2026"), None);
+}
+
+#[test]
+fn turns_line_breaks_into_spaces() {
+    let text = locked("Take\r5 mg\u{2028}daily.");
+    assert_eq!(text.text_for_model(), "Take {1} {2}.");
 }
