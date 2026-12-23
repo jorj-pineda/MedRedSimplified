@@ -3,39 +3,26 @@
 
 mod document;
 
-use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
-
 use document::Documents;
 use extraction::PdfReader;
-use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let library = format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}");
-            let library = app.path().resource_dir()?.join(library);
+            let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
             app.manage(Documents::new(PdfReader::load(&library).ok()));
             Ok(())
         })
         .on_window_event(|window, event| {
-            let WindowEvent::DragDrop(event) = event else {
-                return;
-            };
-            let stage = match event {
-                DragDropEvent::Enter { .. } => "over",
-                DragDropEvent::Drop { paths, .. } => {
-                    window.state::<Documents>().remember_dropped(paths.clone());
-                    "dropped"
-                }
-                DragDropEvent::Leave => "left",
-                _ => return,
-            };
-            // The interface learns that a file was dropped, but not where the file is.
-            let _ = window.emit("file-drag", stage);
+            if let WindowEvent::DragDrop(event) = event {
+                window.state::<Documents>().handle_drag(event);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             document::choose_document,
+            document::watch_file_drags,
             document::open_dropped,
             document::page_image,
             document::close_document,

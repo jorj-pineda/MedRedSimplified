@@ -3,15 +3,20 @@
 //! The interface receives text and page images. It never receives a file path or sends one.
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use extraction::{Page, PageImage, PdfError, PdfReader};
+use extraction::{Page, PageImage, PdfError, PdfReader, UNKNOWN_CHARACTER};
 use serde::Serialize;
-use tauri::ipc::Response;
-use tauri::{State, WebviewWindow};
+use tauri::ipc::{Channel, Response};
+use tauri::{DragDropEvent, State, WebviewWindow};
+
+pub fn library_name() -> String {
+    format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")
+}
 
 const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
@@ -52,7 +57,8 @@ pub struct DocumentView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PageView {
-    /// Only text that the page shows.
+    /// Text that the page shows. `UNKNOWN_CHARACTER` stands where hidden text was, because hidden
+    /// text can split a value: without a mark, "10 mg" could become "1 0 mg".
     lines: Vec<String>,
     /// The PDF contains text that the page does not show, and `lines` leaves it out.
     has_hidden_text: bool,
@@ -60,18 +66,38 @@ struct PageView {
 
 impl From<Page> for PageView {
     fn from(mut page: Page) -> Self {
-        let mut has_hidden_text = false;
-        for line in &mut page.lines {
-            let count = line.tokens.len();
-            line.tokens.retain(|token| !token.hidden);
-            has_hidden_text |= line.tokens.len() < count;
+        let mut hidden = page.lines.iter().flat_map(|line| &line.tokens);
+        let has_hidden_text = hidden.any(|token| token.hidden);
+        page.lines
+            .retain(|line| line.tokens.iter().any(|token| !token.hidden));
+        for token in page.lines.iter_mut().flat_map(|line| &mut line.tokens) {
+            if token.hidden {
+                token.text = UNKNOWN_CHARACTER.to_string();
+            }
         }
-        page.lines.retain(|line| !line.tokens.is_empty());
         PageView {
             lines: page.lines.iter().map(|line| line.text()).collect(),
             has_hidden_text,
         }
     }
+}
+
+/// What the interface learns when someone drags files over the window. It never includes a path,
+/// so the interface has no permission to listen to Tauri's own drag events, which do.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "stage")]
+pub enum FileDrag {
+    Over,
+    Left,
+    Dropped { drop: u32 },
+}
+
+#[derive(Default)]
+struct Drops {
+    channel: Option<Channel<FileDrag>>,
+    last: u32,
+    /// Files from each drop that the interface has not asked for yet.
+    waiting: Vec<(u32, Vec<PathBuf>)>,
 }
 
 struct OpenDocument {
@@ -81,7 +107,7 @@ struct OpenDocument {
 
 pub struct Documents {
     reader: Option<PdfReader>,
-    dropped: Mutex<Vec<PathBuf>>,
+    drops: Mutex<Drops>,
     open: Mutex<Option<OpenDocument>>,
     last_id: Mutex<u32>,
 }
@@ -90,14 +116,33 @@ impl Documents {
     pub fn new(reader: Option<PdfReader>) -> Self {
         Self {
             reader,
-            dropped: Mutex::default(),
+            drops: Mutex::default(),
             open: Mutex::default(),
             last_id: Mutex::default(),
         }
     }
 
-    pub fn remember_dropped(&self, paths: Vec<PathBuf>) {
-        *self.dropped.lock().unwrap() = paths;
+    pub fn handle_drag(&self, event: &DragDropEvent) {
+        let stage = match event {
+            DragDropEvent::Enter { .. } => FileDrag::Over,
+            DragDropEvent::Leave => FileDrag::Left,
+            DragDropEvent::Drop { paths, .. } => FileDrag::Dropped {
+                drop: self.remember_dropped(paths.clone()),
+            },
+            _ => return,
+        };
+        if let Some(channel) = &self.drops.lock().unwrap().channel {
+            // This fails only when the window is closing.
+            let _ = channel.send(stage);
+        }
+    }
+
+    fn remember_dropped(&self, paths: Vec<PathBuf>) -> u32 {
+        let mut drops = self.drops.lock().unwrap();
+        drops.last += 1;
+        let id = drops.last;
+        drops.waiting.push((id, paths));
+        id
     }
 
     /// Replaces the open document. If this fails, no document is open.
@@ -124,12 +169,18 @@ impl Documents {
         })
     }
 
-    fn open_dropped(&self) -> Result<DocumentView, OpenError> {
-        let paths = std::mem::take(&mut *self.dropped.lock().unwrap());
-        match paths.as_slice() {
-            [path] => self.open(path),
-            [] => Err(OpenError::CannotReadFile),
-            _ => Err(OpenError::MoreThanOneFile),
+    /// Opens the files from one drop, and forgets that drop and every earlier one.
+    fn open_dropped(&self, drop: u32) -> Result<DocumentView, OpenError> {
+        self.close();
+        let mut drops = self.drops.lock().unwrap();
+        let found = drops.waiting.iter().position(|(id, _)| *id == drop);
+        let paths = found.map(|index| drops.waiting.swap_remove(index).1);
+        drops.waiting.retain(|(id, _)| *id > drop);
+        std::mem::drop(drops);
+        match paths.as_deref() {
+            Some([path]) => self.open(path),
+            Some([_, _, ..]) => Err(OpenError::MoreThanOneFile),
+            _ => Err(OpenError::CannotReadFile),
         }
     }
 
@@ -182,9 +233,15 @@ pub async fn choose_document(
     file.map(|file| documents.open(file.path())).transpose()
 }
 
+/// Starts sending drag news to the interface. A second call replaces the first.
+#[tauri::command]
+pub fn watch_file_drags(documents: State<Documents>, channel: Channel<FileDrag>) {
+    documents.drops.lock().unwrap().channel = Some(channel);
+}
+
 #[tauri::command(async)]
-pub fn open_dropped(documents: State<Documents>) -> Result<DocumentView, OpenError> {
-    documents.open_dropped()
+pub fn open_dropped(documents: State<Documents>, drop: u32) -> Result<DocumentView, OpenError> {
+    documents.open_dropped(drop)
 }
 
 /// Returns the page as a PNG file.
@@ -209,12 +266,9 @@ mod tests {
     use std::sync::LazyLock;
 
     static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
-        let library = if cfg!(windows) {
-            "pdfium/bin/pdfium.dll"
-        } else {
-            "pdfium/lib/libpdfium.dylib"
-        };
-        let library = Path::new(env!("CARGO_MANIFEST_DIR")).join(library);
+        // The build puts the copy that ships with the app two folders above the test program.
+        let program = std::env::current_exe().unwrap();
+        let library = program.ancestors().nth(2).unwrap().join(library_name());
         Mutex::new(Documents::new(Some(PdfReader::load(&library).unwrap())))
     });
 
@@ -248,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn leaves_out_hidden_text_and_says_so() {
+    fn marks_where_hidden_text_was_instead_of_joining_the_rest() {
         let token = |text: &str, hidden| Token {
             text: text.to_string(),
             bounds: Bounds {
@@ -271,7 +325,7 @@ mod tests {
                 },
             ],
         });
-        assert_eq!(view.lines, ["5 mg"]);
+        assert_eq!(view.lines, [format!("5 {UNKNOWN_CHARACTER} mg")]);
         assert!(view.has_hidden_text);
     }
 
@@ -312,15 +366,34 @@ mod tests {
     }
 
     #[test]
-    fn opens_a_dropped_file_once_and_only_one_at_a_time() {
+    fn opens_the_files_from_the_drop_that_was_asked_for() {
         let documents = DOCUMENTS.lock().unwrap();
-        documents.remember_dropped(vec![fixture("lab-report.pdf")]);
-        assert!(documents.open_dropped().is_ok());
-        let again = documents.open_dropped().err();
+        let first = documents.remember_dropped(vec![fixture("lab-report.pdf")]);
+        let second = documents.remember_dropped(vec![fixture("discharge-summary.pdf")]);
+        let view = documents.open_dropped(first).unwrap();
+        assert_eq!(view.name, "lab-report.pdf");
+        let view = documents.open_dropped(second).unwrap();
+        assert_eq!(view.name, "discharge-summary.pdf");
+        assert!(documents.drops.lock().unwrap().waiting.is_empty());
+        let again = documents.open_dropped(second).err();
         assert_eq!(again, Some(OpenError::CannotReadFile));
+    }
 
-        documents.remember_dropped(vec![fixture("a.pdf"), fixture("b.pdf")]);
-        let several = documents.open_dropped().err();
-        assert_eq!(several, Some(OpenError::MoreThanOneFile));
+    #[test]
+    fn a_drop_of_several_files_closes_the_open_document() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let open = documents.open(&fixture("lab-report.pdf")).unwrap();
+        let drop = documents.remember_dropped(vec![fixture("a.pdf"), fixture("b.pdf")]);
+        let result = documents.open_dropped(drop).err();
+        assert_eq!(result, Some(OpenError::MoreThanOneFile));
+        assert!(documents.page_image(open.id, 0).is_err());
+    }
+
+    #[test]
+    fn tells_the_interface_about_a_drop_without_its_path() {
+        let news = serde_json::to_value(FileDrag::Dropped { drop: 7 }).unwrap();
+        assert_eq!(news, serde_json::json!({ "stage": "dropped", "drop": 7 }));
+        let news = serde_json::to_value(FileDrag::Over).unwrap();
+        assert_eq!(news, serde_json::json!({ "stage": "over" }));
     }
 }

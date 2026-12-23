@@ -16,8 +16,8 @@ const LINE_END_HYPHEN: char = '\u{2}';
 pub const MAX_PAGES: usize = 200;
 
 /// Page images fit in this box, in pixels. A US Letter page is drawn at about 190 pixels per inch.
-const MAX_IMAGE_WIDTH: i32 = 1600;
-const MAX_IMAGE_HEIGHT: i32 = 2400;
+const MAX_IMAGE_WIDTH: f32 = 1600.0;
+const MAX_IMAGE_HEIGHT: f32 = 2400.0;
 
 pub struct Page {
     /// Size in points. One point is 1/72 inch.
@@ -133,10 +133,12 @@ impl PdfReader {
 }
 
 fn draw_page(pages: &PdfPages, index: PdfPageIndex) -> Result<PageImage, PdfiumError> {
-    let size = PdfRenderConfig::new()
-        .set_target_width(MAX_IMAGE_WIDTH)
-        .set_maximum_height(MAX_IMAGE_HEIGHT);
     let page = pages.get(index)?;
+    let (width, height) = (page.width().value, page.height().value);
+    let scale = (MAX_IMAGE_WIDTH / width).min(MAX_IMAGE_HEIGHT / height);
+    // A very narrow page would otherwise round to a width of zero.
+    let pixels = |length: f32| (length * scale).round().max(1.0) as i32;
+    let size = PdfRenderConfig::new().set_fixed_size(pixels(width), pixels(height));
     let bitmap = page.render_with_config(&size)?;
     Ok(PageImage {
         width: bitmap.width() as u32,

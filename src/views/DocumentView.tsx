@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   chooseDocument,
   closeDocument,
@@ -21,9 +21,25 @@ export function DocumentView({ text }: { text: Strings }) {
   const [opening, setOpening] = useState(false);
   const [dragging, setDragging] = useState(false);
 
+  const busy = useRef(false);
+  // The latest drop that arrived while another document was opening.
+  const waitingDrop = useRef<number>(undefined);
+
   async function open(request: () => Promise<OpenDocument | null>) {
-    if (opening) return;
+    if (busy.current) return;
+    busy.current = true;
     setOpening(true);
+    await show(request);
+    while (waitingDrop.current !== undefined) {
+      const drop = waitingDrop.current;
+      waitingDrop.current = undefined;
+      await show(() => openDropped(drop));
+    }
+    busy.current = false;
+    setOpening(false);
+  }
+
+  async function show(request: () => Promise<OpenDocument | null>) {
     try {
       const document = await request();
       // The reader canceled the file picker, so nothing changes.
@@ -35,14 +51,15 @@ export function DocumentView({ text }: { text: Strings }) {
         error: known ? (error as OpenError) : "unreadable",
       });
     }
-    setOpening(false);
   }
 
-  const handleDrag = useEffectEvent((stage: FileDrag) => {
-    setDragging(stage === "over");
-    if (stage === "dropped") void open(openDropped);
+  const handleDrag = useEffectEvent((drag: FileDrag) => {
+    setDragging(drag.stage === "over");
+    if (drag.stage !== "dropped") return;
+    if (busy.current) waitingDrop.current = drag.drop;
+    else void open(() => openDropped(drag.drop));
   });
-  useEffect(() => onFileDrag((stage) => handleDrag(stage)), []);
+  useEffect(() => onFileDrag((drag) => handleDrag(drag)), []);
 
   function close() {
     setView({ status: "empty" });

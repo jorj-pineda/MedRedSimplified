@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { emit } from "@tauri-apps/api/event";
+import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import {
   act,
@@ -9,7 +9,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { OpenError } from "../backend";
+import type { FileDrag, OpenError } from "../backend";
 import { strings } from "../strings";
 import { DocumentView } from "./DocumentView";
 
@@ -23,20 +23,22 @@ const report = {
 // Each command returns its value, or rejects when the value is an Error.
 let answers: Record<string, unknown>;
 let calls: [string, unknown][];
+let drags: Channel<FileDrag>;
 
 beforeEach(() => {
   answers = { choose_document: report, page_image: new ArrayBuffer(8) };
   calls = [];
-  mockIPC(
-    (command, payload) => {
-      calls.push([command, payload]);
-      const answer = answers[command];
-      if (answer instanceof Error) throw answer.message;
-      return answer;
-    },
-    { shouldMockEvents: true },
-  );
-  URL.createObjectURL = vi.fn(() => "blob:page");
+  mockIPC((command, payload) => {
+    calls.push([command, payload]);
+    if (command === "watch_file_drags") {
+      drags = (payload as { channel: Channel<FileDrag> }).channel;
+    }
+    const answer = answers[command];
+    if (answer instanceof Error) throw answer.message;
+    return typeof answer === "function" ? answer(payload) : answer;
+  });
+  let images = 0;
+  URL.createObjectURL = vi.fn(() => `blob:${++images}`);
   URL.revokeObjectURL = vi.fn();
 });
 
@@ -71,18 +73,30 @@ test("says that the text is still in English only when the app is in Spanish", a
   expect(screen.queryByText(note)).toBeNull();
 });
 
-test("moves between pages and changes the text and image together", async () => {
+test("never shows the image of another page", async () => {
+  const finish: ((image: ArrayBuffer) => void)[] = [];
+  answers.page_image = ({ page }: { page: number }) =>
+    new Promise((resolve) => (finish[page] = resolve));
   render(<DocumentView text={strings.en} />);
   click("Choose a PDF");
-  await screen.findByAltText("Original page");
-
-  answers.page_image = new Promise(() => {});
+  await screen.findByText("Take 5 mg BID");
   click("Next page");
   expect(screen.getByText("Glucose 98 mg/dL")).toBeDefined();
   expect(screen.queryByText("Take 5 mg BID")).toBeNull();
-  expect(screen.queryByAltText("Original page")).toBeNull();
-  expect(calls).toContainEqual(["page_image", { document: 1, page: 1 }]);
   expect(screen.getByText("Page 2 of 2")).toBeDefined();
+
+  // The image of page 1 arrives late, after the reader moved to page 2.
+  await act(async () => finish[0](new ArrayBuffer(1)));
+  expect(screen.queryByAltText("Original page")).toBeNull();
+  await act(async () => finish[1](new ArrayBuffer(2)));
+  const image = await screen.findByAltText("Original page");
+  expect(image.getAttribute("src")).toBe("blob:1");
+  const shown = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+  expect(shown.size).toBe(2);
+
+  click("Previous page");
+  expect(screen.queryByAltText("Original page")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
 });
 
 test.each(Object.keys(strings.en.errors) as OpenError[])(
@@ -123,12 +137,28 @@ test("removes the old document when the next one fails", async () => {
 test("opens a dropped file", async () => {
   answers.open_dropped = report;
   const { container } = render(<DocumentView text={strings.en} />);
-  await act(async () => {});
-  await act(() => emit("file-drag", "over"));
+  act(() => drags.onmessage({ stage: "over" }));
   expect(container.querySelector(".dragging")).not.toBeNull();
-  await act(() => emit("file-drag", "dropped"));
+  act(() => drags.onmessage({ stage: "dropped", drop: 3 }));
   expect(await screen.findByText("Take 5 mg BID")).toBeDefined();
   expect(container.querySelector(".dragging")).toBeNull();
+  expect(calls).toContainEqual(["open_dropped", { drop: 3 }]);
+});
+
+test("opens the latest file when another drop arrives too soon", async () => {
+  const finish: ((document: unknown) => void)[] = [];
+  answers.open_dropped = ({ drop }: { drop: number }) =>
+    new Promise((resolve) => (finish[drop] = resolve));
+  render(<DocumentView text={strings.en} />);
+  act(() => drags.onmessage({ stage: "dropped", drop: 1 }));
+  act(() => drags.onmessage({ stage: "dropped", drop: 2 }));
+  act(() => drags.onmessage({ stage: "dropped", drop: 3 }));
+  await act(async () => finish[1](report));
+  const latest = { id: 3, name: "latest.pdf", pages: [page("Take 7 mg")] };
+  await act(async () => finish[3](latest));
+  expect(await screen.findByText("Take 7 mg")).toBeDefined();
+  expect(screen.queryByText("Take 5 mg BID")).toBeNull();
+  expect(finish[2]).toBeUndefined();
 });
 
 test("closing removes the text and tells the backend to forget the file", async () => {

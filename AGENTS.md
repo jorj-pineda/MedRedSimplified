@@ -93,7 +93,6 @@ Items marked "planned" do not exist yet.
 .
 ├── src-tauri/
 │   ├── src/              App entry point, and document.rs, which opens files and answers the frontend
-│   ├── capabilities/     What the frontend may ask Tauri to do
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
