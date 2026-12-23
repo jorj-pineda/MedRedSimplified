@@ -266,9 +266,11 @@ mod tests {
     use std::sync::LazyLock;
 
     static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
-        // The build puts the copy that ships with the app two folders above the test program.
+        // The build puts the copy that ships with the app in a folder above the test program.
+        // How far above depends on the version of Cargo.
         let program = std::env::current_exe().unwrap();
-        let library = program.ancestors().nth(2).unwrap().join(library_name());
+        let mut copies = program.ancestors().map(|dir| dir.join(library_name()));
+        let library = copies.find(|copy| copy.exists()).expect("no PDFium copy");
         Mutex::new(Documents::new(Some(PdfReader::load(&library).unwrap())))
     });
 
