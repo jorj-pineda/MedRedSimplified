@@ -1,4 +1,4 @@
-//! Reads text and its position from the text layer of a PDF.
+//! Reads text and its position from the text layer of a PDF, and draws its pages.
 //!
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
@@ -12,6 +12,12 @@ pub const UNKNOWN_CHARACTER: char = '\u{FFFD}';
 
 /// PDFium reports a hyphen that ends a line as this control character, without a line break.
 const LINE_END_HYPHEN: char = '\u{2}';
+
+pub const MAX_PAGES: usize = 200;
+
+/// Page images fit in this box, in pixels. A US Letter page is drawn at about 190 pixels per inch.
+const MAX_IMAGE_WIDTH: i32 = 1600;
+const MAX_IMAGE_HEIGHT: i32 = 2400;
 
 pub struct Page {
     /// Size in points. One point is 1/72 inch.
@@ -51,12 +57,21 @@ pub struct Bounds {
     pub top: f32,
 }
 
+pub struct PageImage {
+    pub width: u32,
+    pub height: u32,
+    /// Four bytes per pixel, from the top-left corner.
+    pub rgba: Vec<u8>,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum PdfError {
     /// The PDFium library is missing or does not match this app.
     LibraryUnavailable,
     NotAPdf,
     PasswordProtected,
+    /// The PDF has more than `MAX_PAGES` pages.
+    TooManyPages,
     /// PDFium opened the file but could not read all of it.
     Unreadable,
 }
@@ -67,6 +82,7 @@ impl fmt::Display for PdfError {
             PdfError::LibraryUnavailable => "the PDFium library could not be loaded",
             PdfError::NotAPdf => "the file is not a valid PDF",
             PdfError::PasswordProtected => "the PDF needs a password",
+            PdfError::TooManyPages => "the PDF has too many pages",
             PdfError::Unreadable => "the PDF could not be read completely",
         })
     }
@@ -91,16 +107,42 @@ impl PdfReader {
     /// Reads every page. If one page fails, the whole read fails.
     /// PDFium does not report damage inside a page, so this cannot detect missing text there.
     pub fn read(&self, pdf: &[u8]) -> Result<Vec<Page>, PdfError> {
-        let document = self
-            .pdfium
-            .load_pdf_from_byte_slice(pdf, None)
-            .map_err(open_error)?;
+        let document = self.open(pdf)?;
         let pages = document.pages();
+        if usize::try_from(pages.len()).is_ok_and(|count| count > MAX_PAGES) {
+            return Err(PdfError::TooManyPages);
+        }
         (0..pages.len())
             .map(|index| read_page(&pages.get(index)?))
             .collect::<Result<_, PdfiumError>>()
             .map_err(|_| PdfError::Unreadable)
     }
+
+    /// Draws one page, counted from zero.
+    pub fn draw(&self, pdf: &[u8], page: usize) -> Result<PageImage, PdfError> {
+        let document = self.open(pdf)?;
+        let index = page.try_into().map_err(|_| PdfError::Unreadable)?;
+        draw_page(document.pages(), index).map_err(|_| PdfError::Unreadable)
+    }
+
+    fn open<'a>(&'a self, pdf: &'a [u8]) -> Result<PdfDocument<'a>, PdfError> {
+        self.pdfium
+            .load_pdf_from_byte_slice(pdf, None)
+            .map_err(open_error)
+    }
+}
+
+fn draw_page(pages: &PdfPages, index: PdfPageIndex) -> Result<PageImage, PdfiumError> {
+    let size = PdfRenderConfig::new()
+        .set_target_width(MAX_IMAGE_WIDTH)
+        .set_maximum_height(MAX_IMAGE_HEIGHT);
+    let page = pages.get(index)?;
+    let bitmap = page.render_with_config(&size)?;
+    Ok(PageImage {
+        width: bitmap.width() as u32,
+        height: bitmap.height() as u32,
+        rgba: bitmap.as_rgba_bytes(),
+    })
 }
 
 fn open_error(error: PdfiumError) -> PdfError {

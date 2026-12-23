@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use extraction::{Line, Page, PdfError, PdfReader, UNKNOWN_CHARACTER};
+use extraction::{Line, MAX_PAGES, Page, PdfError, PdfReader, UNKNOWN_CHARACTER};
 use serde_json::Value;
 
 static READER: LazyLock<PdfReader> = LazyLock::new(|| {
@@ -222,6 +222,61 @@ fn returns_a_page_without_text_as_empty() {
     let pages = read(&small_pdf("0 0 100 100 re f"));
     assert_eq!(pages.len(), 1);
     assert!(pages[0].lines.is_empty());
+}
+
+#[test]
+fn draws_a_page_the_right_way_up_in_its_own_colors() {
+    // A red box in the top-left corner of a 612 by 792 page.
+    let image = READER
+        .draw(&small_pdf("1 0 0 rg 0 692 100 100 re f"), 0)
+        .unwrap();
+    let ratio = image.width as f32 / image.height as f32;
+    assert!((ratio - 612.0 / 792.0).abs() < 0.01);
+    assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
+    assert_eq!(image.rgba[..4], [255, 0, 0, 255]);
+    assert_eq!(image.rgba[image.rgba.len() - 4..], [255, 255, 255, 255]);
+}
+
+#[test]
+fn draws_a_rotated_page_the_way_a_reader_sees_it() {
+    // A quarter turn clockwise moves the red box from the top-left corner to the top-right.
+    let page = String::from_utf8(small_pdf("1 0 0 rg 0 692 100 100 re f")).unwrap();
+    let rotated = page.replace("/MediaBox", "/Rotate 90/MediaBox");
+    let image = READER.draw(rotated.as_bytes(), 0).unwrap();
+    assert!(image.width > image.height);
+    let top_right = (image.width as usize - 1) * 4;
+    assert_eq!(image.rgba[..4], [255, 255, 255, 255]);
+    assert_eq!(image.rgba[top_right..top_right + 4], [255, 0, 0, 255]);
+}
+
+#[test]
+fn keeps_the_image_of_a_very_long_page_small() {
+    let page = String::from_utf8(small_pdf("")).unwrap();
+    let long_page = page.replace("[0 0 612 792]", "[0 0 100 14000]");
+    let image = READER.draw(long_page.as_bytes(), 0).unwrap();
+    assert!(image.width <= 1600 && image.height <= 2400);
+}
+
+#[test]
+fn does_not_draw_a_page_that_is_not_there() {
+    let result = READER.draw(&small_pdf(""), 1);
+    assert_eq!(result.err(), Some(PdfError::Unreadable));
+}
+
+#[test]
+fn limits_the_number_of_pages() {
+    let one_page = String::from_utf8(small_pdf("")).unwrap();
+    let with_pages = |count: usize| {
+        let kids = "3 0 R ".repeat(count);
+        one_page.replace(
+            "/Kids[3 0 R]/Count 1",
+            &format!("/Kids[{kids}]/Count {count}"),
+        )
+    };
+    let most = READER.read(with_pages(MAX_PAGES).as_bytes());
+    assert_eq!(most.map(|pages| pages.len()), Ok(MAX_PAGES));
+    let too_many = READER.read(with_pages(MAX_PAGES + 1).as_bytes());
+    assert_eq!(too_many.err(), Some(PdfError::TooManyPages));
 }
 
 #[test]

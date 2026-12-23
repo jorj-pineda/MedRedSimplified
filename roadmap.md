@@ -26,14 +26,19 @@ This plan covers the work from an empty repository to a desktop release, followe
 
 > Goal: the user can drop in an English PDF or photo and see the extracted text beside the page image.
 
-- [ ] Add drag-and-drop and a file picker for PDF, PNG, JPEG, and HEIC files
+- [x] Add drag-and-drop and a file picker for PDF files
+- [ ] Accept PNG, JPEG, and HEIC files
   - Check HEIC decoder licensing before choosing a library
-- [ ] Detect file types by content, and limit file size and page count
+- [x] Limit file size to 100 MB and PDFs to 200 pages
+- [ ] Detect file types by content
 - [x] Extract text and positions from PDF text layers
 - [ ] Rebuild the reading order from positions
   - PDFium returns text in drawing order, so a table that is drawn by column loses its rows
   - A raised fraction can move to its own line, which separates `1 1/2` into `1` and `1/2`
 - [ ] Decide how to treat hidden text, which can differ from what the page shows
+  - For now, the app leaves it out and says so
+  - The app does not detect text that is covered, off the page, or the same color as the page
+- [ ] Read filled form fields, which the page image shows but the extracted text leaves out
 - [ ] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos
   - Rank them by wrong digits, decimal points, and units, not by overall accuracy alone
   - Consider Apple Vision as a reference result on macOS
@@ -41,7 +46,8 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Choose the text layer or OCR for each page, and detect bad text layers
 - [ ] Keep each lab value with its test name, unit, and reference range
 - [ ] Mark low-confidence text, and flag handwriting where the app can detect it
-- [ ] Show clear errors for unsupported files, unreadable images, and empty documents
+- [x] Show clear errors for PDFs that the app cannot open, and a note for pages without text
+- [ ] Show clear errors for unreadable images
 - [ ] Test extraction against the synthetic fixtures
 
 ## Phase 2: Basic mode

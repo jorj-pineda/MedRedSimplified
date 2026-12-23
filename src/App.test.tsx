@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
 const english =
   "This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions.";
 const spanish =
   "Esto no es un consejo médico. Siga siempre las instrucciones de su médico y comuníquese con su proveedor de atención médica si tiene preguntas.";
+
+beforeEach(() => mockIPC(() => null, { shouldMockEvents: true }));
 
 afterEach(() => {
   cleanup();

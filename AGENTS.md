@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 1. The app has a language switch and the disclaimer. The `extraction` crate reads text from PDFs, but the app does not use it yet. Everything else below describes the agreed design, not existing code.
+The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -92,19 +92,22 @@ Items marked "planned" do not exist yet.
 ```text
 .
 ├── src-tauri/
-│   ├── src/              Rust app entry point
+│   ├── src/              App entry point, and document.rs, which opens files and answers the frontend
+│   ├── capabilities/     What the frontend may ask Tauri to do
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
+│   ├── tauri.*.conf.json The PDFium library to ship on each platform
 │   ├── deny.toml         Allowed licenses and blocked networking crates
 │   ├── crates/
-│   │   └── extraction/   Reads text and its position from PDFs
+│   │   └── extraction/   Reads text and its position from PDFs, and draws their pages
 │   │                     Planned crates: value locking, rewriting, checklist, storage
 │   ├── pdfium/           Downloaded PDFium library, not committed
 │   └── resources/        Planned: OCR data files and glossary (no language model weights)
 ├── src/                  React frontend
 │   ├── strings.ts        English and Spanish interface text
+│   ├── backend.ts        The only file that calls the Rust backend
 │   ├── components/       Planned: UI components
-│   └── views/            Planned: import, results, and checklist views
+│   └── views/            Document and page views. Planned: checklist view
 ├── tests/
 │   └── fixtures/         Synthetic discharge summary and lab report, with expected values
 ├── scripts/              CI checks, the PDFium download, and the test document generator
@@ -131,7 +134,7 @@ Run these commands from the repository root:
 
 ```bash
 npm ci                             # Install frontend dependencies
-node scripts/fetch-pdfium.js       # Download the pinned PDFium library and check it
+node scripts/fetch-pdfium.js       # Download the pinned PDFium library. The app does not build without it.
 npm run tauri dev                  # Run the app with hot reload
 npm run tauri build -- --no-bundle # Build the release binary without an installer
 
