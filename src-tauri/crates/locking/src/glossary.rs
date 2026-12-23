@@ -192,7 +192,7 @@ pub const REWORDINGS: &[(&str, &str)] = &[
 pub const SAFE_HOLDS: &str = r"\bhold (?:firm |steady )?(?:pressure (?:on|over|for|to|until)|your breath|(?:on to |onto )?(?:the|a) (?:hand)?rail(?:ing)?)\b";
 
 /// Uses of "hold" that keep something in place, such as a medicine in the mouth.
-pub const HOLD_IN_PLACE: &str = r"\bhold\b[^.;]*\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|seconds?|minutes?|still|upright|in place|against)\b";
+pub const HOLD_IN_PLACE: &str = r"\bhold\b[^.;]*\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|spit\w*|swish\w*|rins\w*|chew\w*|dissolv\w*|secs?|seconds?|mins?|minutes?|still|upright|in place|against)\b";
 
 /// If one of these is still in the text after the rewording, only the original is safe to show.
 /// "D/C" can mean "discharge" or "discontinue". "AC" can mean "before meals" or a joint in the
@@ -201,4 +201,4 @@ pub const UNCLEAR_PHRASES: &str =
     r"\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
-pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\bx ?daily\b";
+pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\b(?:every|each) \{|\bx ?daily\b";

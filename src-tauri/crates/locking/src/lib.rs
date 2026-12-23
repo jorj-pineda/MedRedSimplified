@@ -14,9 +14,9 @@ use regex::Captures;
 
 pub use checks::Rejection;
 use patterns::{
-    COMMON_FRACTION, DATE_ORDER, HOLD_AFTER_NOT, HOLD_IN_PLACE, MONTH_DATE, NOT_AN_AMOUNT_NEXT,
-    PLACEHOLDER, REWORDINGS, SAFE_HOLD, SHORT_DATE, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH,
-    UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, is_word,
+    DATE_ORDER, FRACTION_OF_NEXT, HOLD_AFTER_NOT, HOLD_IN_PLACE, MONTH_DATE, NOT_AN_AMOUNT_NEXT,
+    PLACEHOLDER, REWORDINGS, SAFE_HOLD, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNKNOWN_AMOUNT,
+    UNKNOWN_FREQUENCY, VALUE, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,7 +158,7 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
     let reworded = reword(&source)?;
     if let Some(problem) = VALUE
         .captures_iter(&reworded)
-        .find_map(|value| problem(&value))
+        .find_map(|value| problem(&value, &reworded[value.get_match().end()..]))
     {
         return Err(problem);
     }
@@ -190,7 +190,7 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
 }
 
 /// Finds values that look right but cannot be explained.
-fn problem(value: &Captures) -> Option<LeaveOriginal> {
+fn problem(value: &Captures, next: &str) -> Option<LeaveOriginal> {
     let text = |group: &str| value.name(group).map(|found| found.as_str());
     if let Some(date) = text("month_date")
         && !is_real_month_date(date)
@@ -198,7 +198,7 @@ fn problem(value: &Captures) -> Option<LeaveOriginal> {
         return Some(LeaveOriginal::UnknownNumber);
     }
     if let Some(number) = text("number") {
-        if UNCLEAR_SLASH.is_match(number) && !COMMON_FRACTION.is_match(number) {
+        if UNCLEAR_SLASH.is_match(number) && !FRACTION_OF_NEXT.is_match(next) {
             return Some(LeaveOriginal::UnknownNumber);
         }
         // "3x" without "a day" or "a week".
@@ -219,7 +219,7 @@ fn is_unsafe_character(c: char) -> bool {
 }
 
 fn reword(source: &str) -> Result<String, LeaveOriginal> {
-    if HOLD_AFTER_NOT.is_match(source) || SHORT_DATE.is_match(source) {
+    if HOLD_AFTER_NOT.is_match(source) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
     if HOLD_IN_PLACE.is_match(&SAFE_HOLD.replace_all(source, "")) {
@@ -305,21 +305,19 @@ fn spanish_date(date: &str) -> String {
     }
 }
 
-/// "4 to 6" becomes "4 a 6", and "two" becomes "dos".
-fn spanish_count(count: &str) -> String {
+/// "4 to 6 hours" becomes "4 a 6 horas", and "one to two hours" becomes "una a dos horas".
+fn spanish_count(count: &str, noun: &str) -> String {
+    let is_feminine = ["horas", "semanas", glossary::TIMES.1].contains(&noun);
     let word = |word: &str| match word {
         "to" => "a".to_string(),
         "or" => "o".to_string(),
-        digits if digits.starts_with(|c: char| c.is_ascii_digit()) => digits.to_string(),
-        "-" | "–" | "—" => word.to_string(),
-        _ => word
-            .split('-')
-            .map(spanish_number)
-            .collect::<Vec<_>>()
-            .join("-"),
+        "one" if is_feminine => "una".to_string(),
+        _ if word.contains(char::is_alphabetic) => spanish_number(word),
+        digits => digits.to_string(),
     };
     let lower = count.to_lowercase();
-    lower.split(' ').map(word).collect::<Vec<_>>().join(" ")
+    let count = lower.split(' ').map(word).collect::<Vec<_>>().join(" ");
+    format!("{count} {noun}")
 }
 
 fn spanish_number(words: &str) -> String {
@@ -376,7 +374,7 @@ fn explain_counted_term(found: &Captures) -> Option<(Option<String>, String)> {
         } else {
             (
                 format!("every {count} {}s", period.english),
-                format!("cada {} {}", spanish_count(count), period.spanish_many),
+                format!("cada {}", spanish_count(count, period.spanish_many)),
             )
         };
         let is_short = found[0].starts_with(['q', 'Q']);
@@ -389,7 +387,7 @@ fn explain_counted_term(found: &Captures) -> Option<(Option<String>, String)> {
     let spanish = if is_one(count) {
         format!("una {} {per}", glossary::TIMES.0)
     } else {
-        format!("{} {} {per}", spanish_count(count), glossary::TIMES.1)
+        format!("{} {per}", spanish_count(count, glossary::TIMES.1))
     };
     Some((None, spanish))
 }

@@ -21,17 +21,13 @@ pub static PLACEHOLDER: Pattern = LazyLock::new(|| pattern(r"\{(\d+)\}"));
 const DATE: &str = r"\b\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})\b";
 pub static DATE_ORDER: Pattern = LazyLock::new(|| pattern(r"^(\d+)[/-](\d+)[/-](\d+)$"));
 
-/// "On 3/4" could be a date in either order, or a fraction.
-pub static SHORT_DATE: Pattern = LazyLock::new(|| {
-    pattern(
-        r"\b(?:on|until|by|since|before|after|from|visit|appointment|seen|due|date|return|call):? \d{1,2}/\d{1,2}(?:[^/\d]|$)",
-    )
-});
-
 /// "5/6" alone. It could be a date, a score, or a fraction.
 pub static UNCLEAR_SLASH: Pattern = LazyLock::new(|| pattern(r"^\d{1,2} ?/ ?\d{1,2}$"));
-pub static COMMON_FRACTION: Pattern =
-    LazyLock::new(|| pattern(r"^(?:1 ?/ ?[2348]|[23] ?/ ?[34])$"));
+
+/// After "1/2", shows that it is an amount.
+pub static FRACTION_OF_NEXT: Pattern = LazyLock::new(|| {
+    pattern(r"^ (?:of\b|an?\b|tab|pill|cap|teaspoon|tsp|tablespoon|tbsp|cup|patch|dose|dropper)")
+});
 
 const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?";
 
@@ -71,11 +67,16 @@ fn number_word() -> String {
     format!(r"\b(?:{words})\b(?: and a half\b)?")
 }
 
-/// "6", "4-6", "two", or "4 to 6".
+/// "6", "4-6", "two", or "4 to 6". Not "twenty-four", which looks like a range.
 fn count() -> String {
-    let words = either(glossary::NUMBER_WORDS.iter().map(|(english, _)| *english));
+    let words = either(
+        glossary::NUMBER_WORDS
+            .iter()
+            .map(|(english, _)| *english)
+            .filter(|word| *word != "half"),
+    );
     let one = format!(r"(?:\d+|(?:{words})\b)");
-    format!(r"{one}(?: ?[-–—] ?{one}| (?:to|or) {one})?")
+    format!(r"(?:\d+ ?[-–—] ?\d+|{one}(?: (?:to|or) {one})?)")
 }
 
 /// "Every 6 hours", "q6h", "3 times a day", and "3x weekly".
