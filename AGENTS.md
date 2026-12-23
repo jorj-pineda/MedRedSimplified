@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 0. The code is only a Tauri and React app that opens an empty window. Everything else below describes the agreed design, not existing code.
+The project is in Phase 0. The code is only a Tauri and React app with a language switch and the disclaimer. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -98,6 +98,7 @@ Items marked "planned" do not exist yet.
 │   ├── crates/           Planned: extraction, value locking, rewriting, checklist, storage
 │   └── resources/        Planned: OCR data files and glossary (no language model weights)
 ├── src/                  React frontend
+│   ├── strings.ts        English and Spanish interface text
 │   ├── components/       Planned: UI components
 │   └── views/            Planned: import, results, and checklist views
 ├── tests/
@@ -113,11 +114,11 @@ Items marked "planned" do not exist yet.
 
 ## Building and testing
 
-These commands work on an Apple Silicon Mac. Nobody has tested them on Windows yet.
+These commands work on an Apple Silicon Mac. CI runs the checks and the release build on macOS and Windows. Nobody has tested `npm run tauri dev` on Windows yet.
 
 Install these tools first:
 
-- Node.js 22.13 or later in the 22 series, or Node.js 24 or later
+- Node.js 24.15 or later in the 24 series, 22.22.2 or later in the 22 series, or 26 or later
 - Rust 1.92 or later, with `rustfmt` and `clippy`
 - The [Tauri system dependencies](https://v2.tauri.app/start/prerequisites/) for your platform. On macOS, install the Xcode Command Line Tools.
 
@@ -128,6 +129,7 @@ npm ci                             # Install frontend dependencies
 npm run tauri dev                  # Run the app with hot reload
 npm run tauri build -- --no-bundle # Build the release binary without an installer
 
+npm test                           # Run frontend tests
 npm run typecheck                  # Check types
 npm run lint                       # Run ESLint and fail on any warning
 npm run format                     # Format files with Prettier

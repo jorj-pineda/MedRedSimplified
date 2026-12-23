@@ -11,15 +11,15 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [x] Add the Apache-2.0 `LICENSE` file
 - [x] Scaffold a Tauri v2 project with a Rust backend and a React frontend
 - [x] Set up `rustfmt`, `clippy`, Prettier, and ESLint
-- [ ] Set up English and Spanish interface strings
+- [x] Set up English and Spanish interface strings
 - [x] Add a `.gitignore` for Rust, Node, Tauri build output, and model weights
 - [x] Add GitHub Actions checks on macOS and Windows: `cargo check`, `cargo clippy`, `cargo test`, and the frontend type-check
 - [x] Add a CI check for dependency licenses and unexpected networking libraries
 - [ ] Create `tests/fixtures/` with at least two synthetic documents and their expected text and values:
   - A discharge summary with medications, follow-up dates, and activity restrictions
   - A lab report with invented values
-- [ ] Confirm that the app opens an empty window on macOS and Windows
-  - macOS is confirmed. Windows is not tested yet.
+- [x] Confirm that the app opens a window on macOS and Windows
+  - On Windows, CI checks the window title. Nobody has checked how the window looks there yet.
 - [ ] Prototype network blocking for a worker process on macOS and Windows, and record what each platform can enforce
 
 ## Phase 1: File import and text extraction
