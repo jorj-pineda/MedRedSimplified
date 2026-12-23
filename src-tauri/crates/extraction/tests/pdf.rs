@@ -93,19 +93,39 @@ fn reports_where_each_lab_value_is() {
             .find(|t| (t.bounds.left - 230.0).abs() < 1.0);
         let token = token.unwrap_or_else(|| panic!("nothing in the result column: {result}"));
         assert_eq!(token.text, value);
-        assert!(token.bounds.right > token.bounds.left && token.bounds.right < 300.0);
+        // The box must cover every character. These are Helvetica widths at 10 points.
+        let width: f32 = value
+            .chars()
+            .map(|c| match c {
+                '0'..='9' => 5.56,
+                '.' => 2.78,
+                '<' | '>' => 5.84,
+                _ => panic!("add the width of {c}"),
+            })
+            .sum();
+        let found_width = token.bounds.right - token.bounds.left;
+        assert!((found_width - width).abs() < 0.1, "{found_width}: {result}");
         assert!(token.bounds.bottom > 0.0 && token.bounds.top < pages[0].height);
     }
 }
 
+/// In font F3, "X" means a bold digit five above U+FFFF, "Y" a control character,
+/// and "Z" the first half of a pair with no second half.
+const MAP: &str = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+/CMapName /Test def /CMapType 2 def
+1 begincodespacerange <00> <FF> endcodespacerange
+3 beginbfchar <58> <D835DFD3> <59> <0002> <5A> <D835> endbfchar
+endcmap end end";
+
 /// A one-page PDF with the given drawing commands. PDFium rebuilds the missing file index.
 fn small_pdf(commands: &str) -> Vec<u8> {
     let length = commands.len();
+    let map_length = MAP.len();
     format!(
         "%PDF-1.4
 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
 2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
-3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R>>>>>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 8 0 R>>/ExtGState<</Clear 10 0 R>>>>>> endobj
 4 0 obj <</Length {length}>> stream
 {commands}
 endstream endobj
@@ -114,6 +134,11 @@ endstream endobj
 7 0 obj <</Length 38>> stream
 1000 0 0 0 750 750 d1 0 0 750 750 re f
 endstream endobj
+8 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica/ToUnicode 9 0 R>> endobj
+9 0 obj <</Length {map_length}>> stream
+{MAP}
+endstream endobj
+10 0 obj <</Type/ExtGState/ca 0/CA 1>> endobj
 trailer <</Root 1 0 R>>
 "
     )
@@ -136,19 +161,52 @@ fn keeps_a_hyphen_at_the_end_of_a_line() {
 }
 
 #[test]
-fn marks_text_that_the_page_does_not_show() {
+fn separates_hidden_digits_from_the_digits_that_the_page_shows() {
+    // Each page shows "5 mg". The zero is there but has no ink.
+    let hidden_zero = [
+        "3 Tr (0) Tj 0 Tr",
+        "7 Tr (0) Tj 0 Tr",
+        "q /Clear gs (0) Tj Q",
+    ];
+    for zero in hidden_zero {
+        let pages = read(&small_pdf(&format!(
+            "BT /F1 10 Tf 54 700 Td (5) Tj {zero} ( mg) Tj ET"
+        )));
+        let tokens: Vec<(String, bool)> = lines(&pages)
+            .iter()
+            .flat_map(|(_, line)| line.tokens.iter().map(|t| (t.text.clone(), t.hidden)))
+            .collect();
+        let expected = [("5", false), ("0", true), ("mg", false)];
+        assert_eq!(
+            tokens,
+            expected.map(|(text, hidden)| (text.to_string(), hidden)),
+            "{zero}"
+        );
+    }
+}
+
+#[test]
+fn keeps_outlined_text_visible_when_only_its_fill_is_clear() {
     let pages = read(&small_pdf(
-        "BT /F1 10 Tf 54 700 Td (5 mg) Tj 0 -15 Td 3 Tr (50 mg) Tj ET",
+        "BT /F1 10 Tf 54 700 Td /Clear gs 1 Tr (5 mg) Tj ET",
     ));
-    let hidden: Vec<(String, bool)> = lines(&pages)
-        .iter()
-        .flat_map(|(_, line)| line.tokens.iter().map(|t| (t.text.clone(), t.hidden)))
-        .collect();
-    let expected = [("5", false), ("mg", false), ("50", true), ("mg", true)];
-    assert_eq!(
-        hidden,
-        expected.map(|(text, hidden)| (text.to_string(), hidden))
-    );
+    assert_eq!(text_of(&pages), ["5 mg"]);
+    assert!(pages[0].lines[0].tokens.iter().all(|t| !t.hidden));
+}
+
+#[test]
+fn keeps_a_digit_that_pdfium_splits_in_two() {
+    let pages = read(&small_pdf("BT /F3 10 Tf 54 700 Td (1X5 mg) Tj ET"));
+    assert_eq!(text_of(&pages), ["1\u{1D7D3}5 mg"]);
+}
+
+#[test]
+fn marks_control_characters_and_half_characters_as_unknown() {
+    let pages = read(&small_pdf(
+        "BT /F3 10 Tf 54 700 Td (1Y5 mg) Tj 0 -15 Td (1Z5 mg) Tj ET",
+    ));
+    let expected = format!("1{UNKNOWN_CHARACTER}5 mg");
+    assert_eq!(text_of(&pages), [expected.clone(), expected]);
 }
 
 #[test]

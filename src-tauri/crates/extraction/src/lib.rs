@@ -37,7 +37,8 @@ impl Line {
 pub struct Token {
     pub text: String,
     pub bounds: Bounds,
-    /// The PDF contains this text but does not draw it. Scans with a text layer use hidden text.
+    /// The PDF contains this text but draws it with no ink. Scans with a text layer use hidden text.
+    /// This does not detect text that is covered, off the page, or the same color as the page.
     pub hidden: bool,
 }
 
@@ -114,7 +115,24 @@ fn open_error(error: PdfiumError) -> PdfError {
 fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
     let mut lines = LineBuilder::default();
     let text = page.text()?;
-    for character in text.chars().iter() {
+    // PDFium reports a failure as a negative count, which would otherwise look like an empty page.
+    if text.len() < 0 {
+        return Err(PdfiumError::PdfiumLibraryInternalError(
+            PdfiumInternalError::Unknown,
+        ));
+    }
+    let characters = text.chars();
+    let mut characters = characters.iter().peekable();
+    while let Some(character) = characters.next() {
+        // PDFium splits a character above U+FFFF into two entries.
+        let second_half = characters.next_if(|next| join_halves(&character, next).is_some());
+        if let Some(second_half) = second_half {
+            let value = join_halves(&character, &second_half).unwrap_or(UNKNOWN_CHARACTER);
+            lines.push(value, &character)?;
+            lines.widen(bounds_of(&second_half)?);
+            continue;
+        }
+
         // pdfium-render 0.9.8 returns the opposite of what this name says.
         let is_identified = character.has_unicode_map_error()?;
         let value = match character.unicode_char() {
@@ -124,7 +142,7 @@ fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
         match value {
             '\r' | '\n' => lines.end_line(),
             _ if value.is_whitespace() => lines.end_token(),
-            LINE_END_HYPHEN => {
+            LINE_END_HYPHEN if character.is_hyphen()? => {
                 lines.push('-', &character)?;
                 lines.end_line();
             }
@@ -140,6 +158,40 @@ fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
     })
 }
 
+fn join_halves(first: &PdfPageTextChar, second: &PdfPageTextChar) -> Option<char> {
+    let first = u16::try_from(first.unicode_value()).ok()?;
+    let second = u16::try_from(second.unicode_value()).ok()?;
+    let is_pair = (0xD800..0xDC00).contains(&first) && (0xDC00..0xE000).contains(&second);
+    if !is_pair {
+        return None;
+    }
+    char::decode_utf16([first, second]).next()?.ok()
+}
+
+fn bounds_of(character: &PdfPageTextChar) -> Result<Bounds, PdfiumError> {
+    let area = character.loose_bounds()?;
+    Ok(Bounds {
+        left: area.left().value,
+        bottom: area.bottom().value,
+        right: area.right().value,
+        top: area.top().value,
+    })
+}
+
+fn is_hidden(character: &PdfPageTextChar) -> Result<bool, PdfiumError> {
+    use PdfPageTextRenderMode::*;
+    let (fills, strokes) = match character.render_mode()? {
+        FilledUnstroked | FilledUnstrokedClipping => (true, false),
+        StrokedUnfilled | StrokedUnfilledClipping => (false, true),
+        FilledThenStroked | FilledThenStrokedClipping => (true, true),
+        Invisible | InvisibleClipping => (false, false),
+        Unknown => return Ok(true),
+    };
+    let fill_shows = fills && character.fill_color()?.alpha() > 0;
+    let stroke_shows = strokes && character.stroke_color()?.alpha() > 0;
+    Ok(!fill_shows && !stroke_shows)
+}
+
 #[derive(Default)]
 struct LineBuilder {
     finished: Vec<Line>,
@@ -149,14 +201,8 @@ struct LineBuilder {
 
 impl LineBuilder {
     fn push(&mut self, value: char, source: &PdfPageTextChar) -> Result<(), PdfiumError> {
-        let area = source.loose_bounds()?;
-        let area = Bounds {
-            left: area.left().value,
-            bottom: area.bottom().value,
-            right: area.right().value,
-            top: area.top().value,
-        };
-        let hidden = source.render_mode()? == PdfPageTextRenderMode::Invisible;
+        let area = bounds_of(source)?;
+        let hidden = is_hidden(source)?;
 
         // Hidden and visible text never share a token.
         if self.token.as_ref().is_some_and(|t| t.hidden != hidden) {
@@ -168,11 +214,18 @@ impl LineBuilder {
             hidden,
         });
         token.text.push(value);
-        token.bounds.left = token.bounds.left.min(area.left);
-        token.bounds.bottom = token.bounds.bottom.min(area.bottom);
-        token.bounds.right = token.bounds.right.max(area.right);
-        token.bounds.top = token.bounds.top.max(area.top);
+        self.widen(area);
         Ok(())
+    }
+
+    /// Extends the current token to cover `area`.
+    fn widen(&mut self, area: Bounds) {
+        if let Some(Token { bounds, .. }) = &mut self.token {
+            bounds.left = bounds.left.min(area.left);
+            bounds.bottom = bounds.bottom.min(area.bottom);
+            bounds.right = bounds.right.max(area.right);
+            bounds.top = bounds.top.max(area.top);
+        }
     }
 
     fn end_token(&mut self) {

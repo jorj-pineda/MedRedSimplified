@@ -17,10 +17,12 @@ const release = "chromium/8179";
 const builds = {
   "darwin-arm64": {
     file: "pdfium-mac-arm64.tgz",
+    library: "lib/libpdfium.dylib",
     sha256: "44b7c6f55dd33454d0909728bd0adf6c86a8e141b36f07a6b6f50e228e1dfb46",
   },
   "win32-x64": {
     file: "pdfium-win-x64.tgz",
+    library: "bin/pdfium.dll",
     sha256: "836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6",
   },
 };
@@ -34,7 +36,11 @@ const folder = join(
   "../src-tauri/pdfium",
 );
 const stamp = join(folder, "sha256.txt");
-if (existsSync(stamp) && readFileSync(stamp, "utf8") === build.sha256) {
+if (
+  existsSync(join(folder, build.library)) &&
+  existsSync(stamp) &&
+  readFileSync(stamp, "utf8") === build.sha256
+) {
   console.log(`PDFium ${release} is already in place`);
   process.exit(0);
 }
