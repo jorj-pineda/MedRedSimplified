@@ -13,8 +13,8 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [x] Set up `rustfmt`, `clippy`, Prettier, and ESLint
 - [ ] Set up English and Spanish interface strings
 - [x] Add a `.gitignore` for Rust, Node, Tauri build output, and model weights
-- [ ] Add GitHub Actions checks on macOS and Windows: `cargo check`, `cargo clippy`, `cargo test`, and the frontend type-check
-- [ ] Add a CI check for dependency licenses and unexpected networking libraries
+- [x] Add GitHub Actions checks on macOS and Windows: `cargo check`, `cargo clippy`, `cargo test`, and the frontend type-check
+- [x] Add a CI check for dependency licenses and unexpected networking libraries
 - [ ] Create `tests/fixtures/` with at least two synthetic documents and their expected text and values:
   - A discharge summary with medications, follow-up dates, and activity restrictions
   - A lab report with invented values

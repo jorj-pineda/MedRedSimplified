@@ -1,0 +1,41 @@
+# Rules for cargo-deny. CI runs `cargo deny check` on every pull request.
+
+[graph]
+targets = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
+
+[licenses]
+# MPL-2.0 applies per file, so it is compatible while we do not modify those crates.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "allow"
+# Networking crates. Document processing must work offline.
+# The model download will need one of these. Allow it only there, in a reviewed pull request.
+# This list cannot catch code that opens sockets through the standard library.
+deny = [
+    "attohttpc",
+    "curl",
+    "h2",
+    "hyper",
+    "isahc",
+    "minreq",
+    "native-tls",
+    "openssl",
+    "quinn",
+    "reqwest",
+    "rustls",
+    "surf",
+    "tungstenite",
+    "ureq",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
