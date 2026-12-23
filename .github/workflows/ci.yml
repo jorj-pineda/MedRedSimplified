@@ -39,6 +39,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm test
       - run: cargo fmt --check
         working-directory: src-tauri
       # Checks types and builds the frontend before it compiles the app.

@@ -41,7 +41,7 @@ Version 0.1 will support Windows and Macs with Apple Silicon. Linux and mobile w
 
 ## Current status
 
-The project is in its setup phase. The app opens an empty window and has no features yet. See [roadmap.md](roadmap.md) for the development plan.
+The project is in its setup phase. The app opens in English or Spanish, but it cannot read documents yet. See [roadmap.md](roadmap.md) for the development plan.
 
 ## Development
 
