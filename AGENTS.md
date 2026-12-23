@@ -34,7 +34,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Tauri v2 shell with a React frontend.** The frontend has no direct file, shell, or network access. It calls a small set of Tauri commands.
 - **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
 - **OCR engine.** A test on synthetic pages will choose between PP-OCRv5 and Tesseract. Use one engine on both platforms.
-- **Language model.** Run it through `llama.cpp`. A test will choose among models of about 4B parameters or fewer.
+- **Language model.** Run Qwen3.5 4B through `llama.cpp`, with Gemma 4 E4B as the backup. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage.** Use encrypted SQLite, with the key in the OS keychain.
 
 Run the first version in one process. Keep PDF parsing, OCR, and inference behind one Rust interface so that they can move to a sandboxed worker process later.
@@ -46,9 +46,9 @@ Use GPU acceleration when it is available, but never require it. Unload the OCR 
 A document contains pages. A page contains tokens with text, position, and OCR confidence. Tokens form segments, and segments contain locked values. Every rewrite and checklist item points back to its source segment.
 
 1. **Extract.** Choose the PDF text layer or OCR for each page. Do not assume that a text layer is correct, because some scans contain a bad one.
-2. **Lock values.** Find doses, frequencies, dates, numbers, units, lab values, and drug names. Replace each one with a placeholder before the text reaches the model.
+2. **Lock values.** Find doses, frequencies, dates, numbers, units, lab values, and drug names. Replace each one with a placeholder before the text reaches the model. Also reword risky phrases from a reviewed list, such as "Hold warfarin" to "Do not take warfarin".
 3. **Rewrite.** Give the model one small segment at a time, with the chosen output language.
-4. **Validate.** Check that each placeholder appears once and in order, that the output has no new numbers, and that negations such as "do not" survive.
+4. **Validate.** Check that each placeholder appears once and in order, that the output has no new numbers and is not much longer than the source, and that negations such as "do not" survive.
 5. **Restore or fall back.** Put the source values back into a valid rewrite. If validation fails, retry once, then show the original segment with a note.
 6. **Build the checklist.** Extract items from the original segments, never from the rewritten text.
 

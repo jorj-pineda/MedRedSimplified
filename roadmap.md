@@ -55,6 +55,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 > Goal: the app is useful without a language model, in English and Spanish.
 
 - [ ] Detect and lock doses, frequencies, dates, numbers, units, lab values, and drug names
+- [ ] Reword risky phrases by code, such as "hold" when it means "do not take"
 - [ ] Build an English and Spanish glossary of medical terms and abbreviations
 - [ ] Highlight locked values, dates, and instructions, with the image crop beside values from OCR
 - [ ] Label the order of numeric dates, or flag them as ambiguous
@@ -74,6 +75,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 > Goal: full mode rewrites English documents in plain English or Spanish with a local model.
 
 - [ ] Compare three or four models through `llama.cpp`
+  - [Four models were tested in Spanish](docs/translation.md), and Qwen3.5 4B was chosen. Plain English is not tested yet.
   - Test plain English and Spanish output separately
   - Rank by meaning errors first, then fallback rate, readability, and speed
   - Require a license that is compatible with the project
@@ -177,6 +179,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 | Memory | Full mode at 8 GB, basic mode at 4 GB | A 4B model does not realistically fit on a 4 GB device |
 | Model delivery | User-started download or file import | Keeps the installer small and supports offline setup |
 | Inference engine | `llama.cpp` | Wide model support |
+| Language model | Qwen3.5 4B, with Gemma 4 E4B as the backup | [Translation results](docs/translation.md) |
 | Storage | Encrypted SQLite, saving off by default | Limits how much health data stays on the device |
 | Process design | One process first, a worker process in Phase 5 | Gets a working pipeline sooner |
 
@@ -184,6 +187,5 @@ This plan covers the work from an empty repository to a desktop release, followe
 
 | Decision | Options | How to decide |
 |---|---|---|
-| OCR engine | PP-OCRv5, Tesseract | Phase 1 comparison |
-| Language model | Qwen3.5 4B, Gemma 4 E4B, and others | Phase 3 comparison. Confirm each license on its model card. |
+| OCR engine | PP-OCRv5, Tesseract | Phase 1 comparison. Texas prohibits Baidu, which makes PP-OCRv5, on state-owned devices. |
 | Windows signing | Microsoft Store, a signing service, or a certificate | Compare current cost and eligibility before Phase 7. Unsigned builds show security warnings. |
