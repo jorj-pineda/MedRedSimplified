@@ -74,7 +74,7 @@ Contributions are welcome once the project is scaffolded. See [AGENTS.md](AGENTS
 
 ## License
 
-MedRed Simplified uses the Apache-2.0 license. The `LICENSE` file will be added during project setup.
+MedRed Simplified uses the [Apache-2.0 license](LICENSE).
 
 ## Disclaimer
 
