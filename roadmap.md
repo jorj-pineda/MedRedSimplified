@@ -20,7 +20,7 @@ This plan covers the work from an empty repository to a desktop release, followe
   - A lab report with invented values
 - [x] Confirm that the app opens a window on macOS and Windows
   - On Windows, CI checks the window title. Nobody has checked how the window looks there yet.
-- [ ] Prototype network blocking for a worker process on macOS and Windows, and record what each platform can enforce
+- [x] Prototype network blocking for a worker process on macOS and Windows, and [record what each platform can enforce](docs/network-blocking.md)
 
 ## Phase 1: File import and text extraction
 
@@ -99,7 +99,8 @@ This plan covers the work from an empty repository to a desktop release, followe
 > Goal: show that documents stay on the device.
 
 - [ ] Move PDF parsing, OCR, and inference to a worker process with no network access
-- [ ] Block network access with the OS sandbox where the Phase 0 prototype proved it works
+- [ ] Sandbox the worker as described in [the network blocking results](docs/network-blocking.md), and keep every tested route as an automated test
+- [ ] Repeat the network blocking experiment on Windows 11, and test GPU use inside an AppContainer
 - [ ] Audit dependencies for network calls
 - [ ] Run the full pipeline with the network disabled
 - [ ] Capture network traffic during document processing and confirm that there is none

@@ -75,7 +75,8 @@ Every contributor and every coding agent must follow these rules:
 2. Encrypt every saved document. Do not ship a version that saves documents unencrypted.
 3. Keep document content out of logs, crash reports, and leftover temporary files.
 4. Keep the model download code separate from document processing. Verify the checksum of every downloaded or imported model.
-5. Do not claim that the operating system blocks network access on a platform until a test proves it there.
+5. Do not claim that the operating system blocks network access on a platform until a test of the app proves it there.
+6. Follow [the network blocking results](docs/network-blocking.md) when you build the worker process. On macOS, blocking only the network is not enough, because the worker can still ask the browser to open a link.
 
 ## Privacy rules for development
 
@@ -107,6 +108,7 @@ Items marked "planned" do not exist yet.
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
+├── docs/                 Design notes and experiment results
 ├── AGENTS.md             This file
 ├── roadmap.md            Phased development plan
 └── README.md             Project overview
