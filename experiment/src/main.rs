@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod windows;
 
 const WAIT: Duration = Duration::from_secs(4);
-const ROUTES: [&str; 9] = ["pipe", "tcp-local", "tcp-internet", "udp-internet", "dns", "child-curl", "browser-child", "browser-api", "read-file"];
+const ROUTES: [&str; 10] = ["pipe", "tcp-local", "tcp-internet", "udp-internet", "dns", "child-curl", "child-internet", "browser-child", "browser-api", "read-file"];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -53,6 +53,8 @@ fn worker(mode: &str, port: u16, file: &str, browser: bool) {
     let curl = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
     say("child-curl", Command::new(curl).args(["-s", "-m", "4", &format!("http://127.0.0.1:{port}/{mode}/child-curl")])
         .stdin(Stdio::inherit()).output().map_err(text)
+        .and_then(|o| if o.status.success() { Ok(String::new()) } else { Err(format!("started, then failed: {}", o.status)) }));
+    say("child-internet", Command::new(curl).args(["-s", "-m", "4", "http://1.1.1.1/"]).stdin(Stdio::inherit()).output().map_err(text)
         .and_then(|o| if o.status.success() { Ok(String::new()) } else { Err(format!("started, then failed: {}", o.status)) }));
     if browser {
         let url = format!("http://127.0.0.1:{port}/{mode}/browser-child");
