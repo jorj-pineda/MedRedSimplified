@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod windows;
 
 const WAIT: Duration = Duration::from_secs(4);
-const ROUTES: [&str; 8] = ["pipe", "tcp-local", "tcp-internet", "udp-internet", "dns", "child-curl", "browser", "read-file"];
+const ROUTES: [&str; 9] = ["pipe", "tcp-local", "tcp-internet", "udp-internet", "dns", "child-curl", "browser-child", "browser-api", "read-file"];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -52,13 +52,14 @@ fn worker(mode: &str, port: u16, file: &str, browser: bool) {
 
     let curl = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" };
     say("child-curl", Command::new(curl).args(["-s", "-m", "4", &format!("http://127.0.0.1:{port}/{mode}/child-curl")])
-        .stdin(Stdio::null()).output().map_err(text)
-        .and_then(|o| if o.status.success() { Ok(String::new()) } else { Err(format!("curl {}", o.status)) }));
+        .stdin(Stdio::inherit()).output().map_err(text)
+        .and_then(|o| if o.status.success() { Ok(String::new()) } else { Err(format!("started, then failed: {}", o.status)) }));
     if browser {
-        let url = format!("http://127.0.0.1:{port}/{mode}/browser");
+        let url = format!("http://127.0.0.1:{port}/{mode}/browser-child");
         let (program, arguments) = if cfg!(windows) { (r"C:\Windows\System32\rundll32.exe", vec!["url.dll,FileProtocolHandler", &url]) } else { ("/usr/bin/open", vec![url.as_str()]) };
-        say("browser", Command::new(program).args(arguments).stdin(Stdio::null()).output().map_err(text)
-            .and_then(|o| if o.status.success() { Ok(String::new()) } else { Err(format!("{} {}", o.status, String::from_utf8_lossy(&o.stderr))) }));
+        say("browser-child", Command::new(program).args(arguments).stdin(Stdio::inherit()).output().map_err(text)
+            .and_then(|o| if o.status.success() { Ok(String::new()) } else { Err(format!("started, then failed: {} {}", o.status, String::from_utf8_lossy(&o.stderr))) }));
+        say("browser-api", open_url(&format!("http://127.0.0.1:{port}/{mode}/browser-api")));
     }
     say("read-file", std::fs::read_to_string(file).map(|_| String::new()).map_err(text));
 }
@@ -71,6 +72,25 @@ fn udp() -> std::io::Result<String> {
     Ok(format!("{n} byte reply"))
 }
 
+/// Asks the OS to open a link from inside this process.
+#[cfg(target_os = "macos")]
+fn open_url(url: &str) -> Result<String, String> {
+    use std::ffi::c_void;
+    #[link(name = "CoreServices", kind = "framework")]
+    unsafe extern "C" {
+        fn CFURLCreateWithBytes(a: *const c_void, bytes: *const u8, len: isize, encoding: u32, base: *const c_void) -> *const c_void;
+        fn LSOpenCFURLRef(url: *const c_void, opened: *mut *const c_void) -> i32;
+    }
+    let status = unsafe {
+        let url = CFURLCreateWithBytes(std::ptr::null(), url.as_ptr(), url.len() as isize, 0x0800_0100, std::ptr::null());
+        LSOpenCFURLRef(url, std::ptr::null_mut())
+    };
+    if status == 0 { Ok(String::new()) } else { Err(format!("LSOpenCFURLRef {status}")) }
+}
+
+#[cfg(windows)]
+fn open_url(url: &str) -> Result<String, String> { windows::open_url(url) }
+
 #[cfg(target_os = "macos")]
 fn mac_sandbox(mode: &str) {
     use std::ffi::{CStr, CString, c_char, c_int};
@@ -79,6 +99,7 @@ fn mac_sandbox(mode: &str) {
         "sandbox-network-only" => "(version 1)(allow default)(deny network*)",
         // Applied after startup, so the worker needs only the pipes it already holds.
         "sandbox-deny-default" => "(version 1)(deny default)",
+        "sandbox-deny-default-gpu" => include_str!("../gpu.sb"),
         _ => return,
     };
     let profile = CString::new(profile).unwrap();
@@ -111,7 +132,7 @@ fn parent(full: bool) {
 
     let mut modes = vec!["none"];
     if cfg!(target_os = "macos") {
-        modes.extend(["sandbox-network-only", "sandbox-deny-default"]);
+        modes.extend(["sandbox-network-only", "sandbox-deny-default", "sandbox-deny-default-gpu"]);
         if full { modes.push("app-sandbox"); }
     }
     if cfg!(windows) { modes.extend(["appcontainer", "appcontainer-internet"]); }
@@ -127,8 +148,8 @@ fn parent(full: bool) {
         rows.push(ROUTES.map(|route| {
             let line = output.lines().find(|l| l.starts_with(&format!("{route}\t")));
             let said_ok = line.is_some_and(|l| l.split('\t').nth(1) == Some("ok"));
-            if ["tcp-local", "child-curl", "browser"].contains(&route) {
-                if route == "browser" && !full { return "not run" }
+            if ["tcp-local", "child-curl", "browser-child", "browser-api"].contains(&route) {
+                if route.starts_with("browser") && !full { return "not run" }
                 return if hits.contains(&format!("/{mode}/{route}")) { "WORKS" } else { "blocked" };
             }
             match (line, said_ok) { (None, _) => "no result", (_, true) => "WORKS", _ => "blocked" }

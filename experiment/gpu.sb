@@ -1,0 +1,8 @@
+(version 1)
+(deny default)
+; The graphics driver, the system files it reads, and Apple's shader compiler.
+(allow iokit-open*)
+(allow sysctl-read)
+(allow file-read-metadata)
+(allow file-read* (subpath "/System"))
+(allow mach-lookup (xpc-service-name "com.apple.MTLCompilerService"))

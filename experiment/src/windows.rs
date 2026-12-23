@@ -8,8 +8,14 @@ use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows_sys::Win32::Security::Isolation::*;
 use windows_sys::Win32::Security::*;
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
 
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+
+pub fn open_url(url: &str) -> Result<String, String> {
+    let result = unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), 1) } as usize;
+    if result > 32 { Ok(String::new()) } else { Err(format!("ShellExecuteW {result}")) }
+}
 
 pub fn run(exe: &Path, args: &[&str], internet: bool) -> String {
     // Windows app sandboxes can read a program only if its folder allows them to.
