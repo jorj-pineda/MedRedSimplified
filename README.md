@@ -41,7 +41,7 @@ Version 0.1 will support Windows and Macs with Apple Silicon. Linux and mobile w
 
 ## Current status
 
-The project is in its setup phase. The app opens in English or Spanish, but it cannot read documents yet. See [roadmap.md](roadmap.md) for the development plan.
+The project is in early development. The app opens a PDF and shows its text beside the original page, in an English or Spanish interface. It cannot read scans or photos, explain text, or build a checklist yet. See [roadmap.md](roadmap.md) for the development plan.
 
 ## Development
 

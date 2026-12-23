@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "pdfium/bin/pdfium.dll": "pdfium.dll" }
+  }
+}

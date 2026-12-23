@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const allowed = new Set([
   "0BSD",
   "Apache-2.0",
+  "Apache-2.0 OR MIT",
   "BSD-2-Clause",
   "BSD-3-Clause",
   "ISC",

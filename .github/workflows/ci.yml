@@ -42,9 +42,10 @@ jobs:
       - run: npm test
       - run: cargo fmt --all --check
         working-directory: src-tauri
+      # The app build copies PDFium next to the app.
+      - run: node scripts/fetch-pdfium.js
       # Checks types and builds the frontend before it compiles the app.
       - run: npm run tauri build -- --no-bundle
-      - run: node scripts/fetch-pdfium.js
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
         working-directory: src-tauri
       - run: cargo test --workspace --locked
@@ -53,6 +54,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          if (-not (Test-Path src-tauri/target/release/pdfium.dll)) { throw "PDFium is not next to the app" }
           $app = Start-Process src-tauri/target/release/medred-simplified.exe -PassThru
           $deadline = (Get-Date).AddSeconds(30)
           do {
