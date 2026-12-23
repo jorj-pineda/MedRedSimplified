@@ -8,12 +8,15 @@
 
 mod checks;
 mod glossary;
+mod patterns;
 
-use std::sync::LazyLock;
-
-use regex::{Captures, Regex};
+use regex::Captures;
 
 pub use checks::Rejection;
+use patterns::{
+    DATE_ORDER, HOLD_AFTER_NOT, MONTH_DATE, PLACEHOLDER, REWORDINGS, SAFE_HOLD, SHORT_DATE,
+    TERM_IN_RUN, TERMS, UNCLEAR, UNIT_NOUN_NEXT, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Language {
@@ -30,8 +33,10 @@ pub enum LeaveOriginal {
     Braces,
     /// The text has a phrase or abbreviation with more than one meaning, such as "hold" or "AC".
     UnclearPhrase,
-    /// The text has a number that `lock` does not recognize.
+    /// The text has a number or an amount that `lock` does not recognize.
     UnknownNumber,
+    /// The text has a frequency that the glossary does not explain.
+    UnknownFrequency,
 }
 
 /// The order of the numbers in dates such as 03/04/2026.
@@ -46,10 +51,15 @@ impl DateOrder {
     /// Returns nothing if no date settles it, or if two dates disagree.
     pub fn of_document(text: &str) -> Option<Self> {
         let mut found = None;
-        for date in DATE.captures_iter(text) {
-            let order = match (date[1].parse::<u8>(), date[2].parse::<u8>()) {
-                (Ok(1..=12), Ok(13..=31)) => DateOrder::MonthFirst,
-                (Ok(13..=31), Ok(1..=12)) => DateOrder::DayFirst,
+        for value in VALUE.captures_iter(text) {
+            let Some(date) = value.name("date") else {
+                continue;
+            };
+            let month_first = is_real_date(date.as_str(), DateOrder::MonthFirst);
+            let day_first = is_real_date(date.as_str(), DateOrder::DayFirst);
+            let order = match (month_first, day_first) {
+                (true, false) => DateOrder::MonthFirst,
+                (false, true) => DateOrder::DayFirst,
                 _ => continue,
             };
             if found.is_some_and(|earlier| earlier != order) {
@@ -61,9 +71,29 @@ impl DateOrder {
     }
 }
 
+/// Accepts February 29 in every year, because the year can have two digits.
+fn is_real_date(date: &str, order: DateOrder) -> bool {
+    let Some(numbers) = DATE_ORDER.captures(date) else {
+        return false;
+    };
+    let number = |index: usize| numbers[index].parse::<u8>().unwrap_or(0);
+    let (month, day) = match order {
+        DateOrder::MonthFirst => (number(1), number(2)),
+        DateOrder::DayFirst => (number(2), number(1)),
+    };
+    let days = match month {
+        2 => 29,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => 0,
+    };
+    (1..=days).contains(&day)
+}
+
 /// A value copied from the source, with reviewed explanations. An explanation can be empty.
 struct Value {
     source: String,
+    is_number: bool,
     english: String,
     spanish: String,
 }
@@ -83,7 +113,7 @@ pub struct VerifiedRewrite {
 pub enum Part {
     /// Text that the model wrote.
     Text(String),
-    /// A value exactly as the source has it.
+    /// A value as the source has it.
     Value {
         source: String,
         explanation: Option<String>,
@@ -109,106 +139,35 @@ impl VerifiedRewrite {
     }
 }
 
-static DATE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b(\d{1,2})[/-](\d{1,2})[/-](?:\d{4}|\d{2})\b").unwrap());
-
-static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{(\d+)\}").unwrap());
-
-static UNCLEAR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!("(?i){}", glossary::UNCLEAR_PHRASES)).unwrap());
-
-static UNCLEAR_ABBREVIATION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(glossary::UNCLEAR_ABBREVIATIONS).unwrap());
-
-static SAFE_HOLD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!("(?i){}", glossary::SAFE_HOLDS)).unwrap());
-
-static NEGATED_HOLD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:not|never|don't|don’t)\s+(?:\w+\s+)?(?:hold|discontinue)\b").unwrap()
-});
-
-/// Medicine names, with the words that tell two forms of one medicine apart.
-fn drug_pattern() -> String {
-    let names: Vec<&str> = include_str!("drugs.txt").split_whitespace().collect();
-    let forms = "tartrate|succinate|sodium|potassium|calcium|hydrochloride|HCl|mononitrate\
-                 |dinitrate|glargine|lispro|aspart|ER|XR|XL|SR|CR|DR|EC|LA";
-    format!(r"\b(?:{})(?:[ -](?:{forms}))*\b", names.join("|"))
-}
-
-static REWORDINGS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
-    let medicine = format!(
-        r"(?:(?:your|the|this|these|all|any) )*(?:{}|(?:(?:next|morning|evening) )?(?:medicines?|medications?|doses?|pills?|tablets?)\b)",
-        drug_pattern()
-    );
-    glossary::REWORDINGS
-        .iter()
-        .map(|(pattern, plain)| {
-            let pattern = pattern.replace("MEDICINE", &medicine);
-            (Regex::new(&format!("(?i){pattern}")).unwrap(), *plain)
-        })
-        .collect()
-});
-
-static VALUE: LazyLock<Regex> = LazyLock::new(|| {
-    let terms: Vec<&str> = glossary::TERMS.iter().map(|term| term.pattern).collect();
-    let term = format!(r"(?:q\d+(?:-\d+)?h(?:rs?)?\b|{})", terms.join("|"));
-    let unit = r"(?:(?:mg|mcg|µg|μg|ug|ng|pg|g|kg|mL|dL|L|mEq|mmol|IU|mmHg|bpm|lbs?|oz|cm|mm|fL)(?:/[\w.]*\w)*\b|%|°\s?[FC]\b)";
-    // The first alternative that matches wins, so the longer forms come first.
-    // The last one is a word with a digit in it, such as SpO2 or x3.
-    let pattern = format!(
-        r"(?xi)
-        (?P<po_box>\bP\.?O\.?\ Box\b)
-        | (?P<terms>\b{term}(?:\s+{term})*)
-        | (?P<drug>{drug})
-        | (?P<date>\b\d{{1,2}}[/-]\d{{1,2}}[/-](?:\d{{4}}|\d{{2}})\b)
-        | (?P<number>(?:[<>≤≥]\s?)?
-            (?:\d+\ \d+/\d+|\d+\s?[½¼¾⅓⅔]|[½¼¾⅓⅔]|\.?\d+(?:[.,/:^–-]\d+)*)
-            (?:\s?(?:[AP]M\b|[ap]\.m\.))?
-            (?:\s?{unit}|\w+(?:/\w+)*|/\w+)?)
-        | (?P<word>\b[A-Z]+\d\w*)",
-        term = term.replace(' ', r"\ "),
-        drug = drug_pattern().replace(' ', r"\ "),
-    );
-    Regex::new(&pattern).unwrap()
-});
-
-static TERMS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    let whole = |term: &glossary::Term| Regex::new(&format!("^(?i:{})$", term.pattern)).unwrap();
-    glossary::TERMS.iter().map(whole).collect()
-});
-
-static TERM_RUN: LazyLock<Regex> = LazyLock::new(|| {
-    let terms: Vec<&str> = glossary::TERMS.iter().map(|term| term.pattern).collect();
-    Regex::new(&format!(
-        r"(?i)q(?P<hours>\d+(?:-\d+)?)h(?:rs?)?\b|{}",
-        terms.join("|")
-    ))
-    .unwrap()
-});
-
 /// Prepares one segment for the model. `dates` comes from `DateOrder::of_document`.
 pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, LeaveOriginal> {
-    if source.contains('\u{FFFD}') {
+    let source = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    if source.contains(is_unsafe_character) {
         return Err(LeaveOriginal::UnknownCharacter);
     }
     if source.contains(['{', '}']) {
         return Err(LeaveOriginal::Braces);
     }
-    let reworded = reword(source)?;
+    let reworded = reword(&source)?;
 
     let mut values = Vec::new();
     let masked = VALUE.replace_all(&reworded, |found: &Captures| {
-        if found.name("po_box").is_some() {
+        let end = found.get_match().end();
+        // "One" can also mean "a certain", as in "on one side".
+        let is_plain_one =
+            found[0].eq_ignore_ascii_case("one") && !UNIT_NOUN_NEXT.is_match(&reworded[end..]);
+        if found.name("po_box").is_some() || is_plain_one {
             return found[0].to_string();
         }
         values.push(explain(found, dates));
         format!("{{{}}}", values.len())
     });
-    if PLACEHOLDER
-        .replace_all(&masked, "")
-        .contains(char::is_numeric)
-    {
+    let rest = PLACEHOLDER.replace_all(&masked, "");
+    if rest.contains(char::is_numeric) || UNKNOWN_AMOUNT.is_match(&masked) {
         return Err(LeaveOriginal::UnknownNumber);
+    }
+    if UNKNOWN_FREQUENCY.is_match(&masked) {
+        return Err(LeaveOriginal::UnknownFrequency);
     }
     Ok(LockedSegment {
         masked: masked.into_owned(),
@@ -217,42 +176,91 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
     })
 }
 
+/// Characters that are unreadable, invisible, or able to change the order of the text on screen.
+fn is_unsafe_character(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{FFFD}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+}
+
 fn reword(source: &str) -> Result<String, LeaveOriginal> {
-    if NEGATED_HOLD.is_match(source) {
+    if HOLD_AFTER_NOT.is_match(source) || SHORT_DATE.is_match(source) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
     let mut text = source.to_string();
     for (pattern, plain) in REWORDINGS.iter() {
         text = pattern.replace_all(&text, *plain).into_owned();
     }
-    if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) || UNCLEAR_ABBREVIATION.is_match(&text) {
+    if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
-    let starts_upper = source.starts_with(char::is_uppercase);
-    if let Some(first) = text.chars().next().filter(|_| starts_upper) {
-        let rest = &text[first.len_utf8()..];
-        text = first.to_uppercase().collect::<String>() + rest;
+    if let Some(first) = text.chars().next()
+        && source.starts_with(char::is_uppercase)
+    {
+        text = first.to_uppercase().collect::<String>() + &text[first.len_utf8()..];
     }
     Ok(text)
 }
 
 fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
-    let (english, spanish) = if let Some(terms) = found.name("terms") {
-        explain_terms(terms.as_str())
-    } else if found.name("date").is_some() {
-        let (english, spanish) = match dates {
-            Some(DateOrder::MonthFirst) => glossary::MONTH_FIRST,
-            Some(DateOrder::DayFirst) => glossary::DAY_FIRST,
-            None => glossary::UNCLEAR_DATE,
-        };
-        (english.to_string(), spanish.to_string())
+    let both = |(english, spanish): (&str, &str)| (english.to_string(), spanish.to_string());
+    let has = |group: &str| found.name(group).is_some();
+    let source = &found[0];
+    let (english, spanish) = if has("terms") {
+        explain_terms(source)
+    } else if has("date") {
+        match dates.filter(|order| is_real_date(source, *order)) {
+            Some(DateOrder::MonthFirst) => both(glossary::MONTH_FIRST),
+            Some(DateOrder::DayFirst) => both(glossary::DAY_FIRST),
+            None => both(glossary::UNCLEAR_DATE),
+        }
+    } else if has("short_date") {
+        both(glossary::UNCLEAR_DATE)
+    } else if has("month_date") {
+        (String::new(), spanish_date(source))
+    } else if has("number_word") {
+        (String::new(), spanish_number(source))
     } else {
         (String::new(), String::new())
     };
     Value {
-        source: found[0].to_string(),
+        source: source.to_string(),
+        is_number: has("number") || has("number_word"),
         english,
         spanish,
+    }
+}
+
+/// "March 4, 2026" becomes "4 de marzo de 2026".
+fn spanish_date(date: &str) -> String {
+    let parts = MONTH_DATE.captures(date).expect("VALUE uses this pattern");
+    let part = |name: &str| parts.name(name).map(|part| part.as_str());
+    let month = part("month_a").or(part("month_b")).unwrap_or_default();
+    let day = part("day_a").or(part("day_b")).unwrap_or_default();
+    let name = glossary::MONTHS
+        .iter()
+        .find(|(start, _)| month.to_lowercase().starts_with(start))
+        .map_or("", |(_, spanish)| spanish);
+    match part("year_a").or(part("year_b")) {
+        Some(year) => format!("{day} de {name} de {year}"),
+        None => format!("{day} de {name}"),
+    }
+}
+
+fn spanish_number(words: &str) -> String {
+    let words = words.to_lowercase();
+    let (number, half) = match words.strip_suffix(" and a half") {
+        Some(number) => (number, true),
+        None => (words.as_str(), false),
+    };
+    let spanish = glossary::NUMBER_WORDS
+        .iter()
+        .find(|(english, _)| *english == number)
+        .map_or("", |(_, spanish)| spanish);
+    if half {
+        format!("{spanish} {}", glossary::AND_A_HALF)
+    } else {
+        spanish.to_string()
     }
 }
 
@@ -260,15 +268,18 @@ fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
 fn explain_terms(run: &str) -> (String, String) {
     let mut english = Vec::new();
     let mut spanish = Vec::new();
-    for found in TERM_RUN.captures_iter(run) {
+    for found in TERM_IN_RUN.captures_iter(run) {
         if let Some(hours) = found.name("hours") {
-            let (in_english, in_spanish) = glossary::EVERY_HOURS;
+            let (in_english, in_spanish) = match hours.as_str() {
+                "1" => glossary::EVERY_HOUR,
+                _ => glossary::EVERY_HOURS,
+            };
             english.push(in_english.replace("{}", hours.as_str()));
             spanish.push(in_spanish.replace("{}", hours.as_str()));
             continue;
         }
         let index = TERMS.iter().position(|term| term.is_match(&found[0]));
-        let term = &glossary::TERMS[index.expect("TERM_RUN is built from TERMS")];
+        let term = &glossary::TERMS[index.expect("TERM_IN_RUN is built from TERMS")];
         if !term.english.is_empty() {
             english.push(term.english.to_string());
         }
