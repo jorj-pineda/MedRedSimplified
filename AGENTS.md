@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. Everything else below describes the agreed design, not existing code.
+The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `locking` crate protects values during a rewrite, but the app does not use it yet. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -98,10 +98,11 @@ Items marked "planned" do not exist yet.
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
 │   ├── deny.toml         Allowed licenses and blocked networking crates
 │   ├── crates/
-│   │   └── extraction/   Reads text and its position from PDFs, and draws their pages
-│   │                     Planned crates: value locking, rewriting, checklist, storage
+│   │   ├── extraction/   Reads text and its position from PDFs, and draws their pages
+│   │   └── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
+│   │                     Planned crates: rewriting, checklist, storage
 │   ├── pdfium/           Downloaded PDFium library, not committed
-│   └── resources/        Planned: OCR data files and glossary (no language model weights)
+│   └── resources/        Planned: OCR data files (no language model weights)
 ├── src/                  React frontend
 │   ├── strings.ts        English and Spanish interface text
 │   ├── backend.ts        The only file that calls the Rust backend
