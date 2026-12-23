@@ -1,165 +1,176 @@
-# MedRed Simplified — Roadmap
+# MedRed Simplified roadmap
 
-A phased plan from empty repository to a released desktop app and eventual mobile support. Each phase has concrete milestones; check them off as they land.
+This plan covers the work from an empty repository to a desktop release, followed by Linux and mobile support. Check off each milestone when it lands. [AGENTS.md](AGENTS.md) holds the design and safety rules that every phase must follow.
 
----
-
-## Phase 0 — Project setup
+## Phase 0: Project setup
 
 > Goal: a buildable skeleton with CI, documentation, and synthetic test data.
 
-- [x] Create repository and add initial documentation (AGENTS.md, roadmap.md, README.md)
-- [ ] Choose and add an open-source license (MIT, Apache-2.0, or GPLv3 — decide before any third-party contributions)
-- [ ] Scaffold Tauri v2 project (`cargo tauri init`) with a Rust backend and React frontend
-- [ ] Set up `rustfmt`, `clippy`, Prettier, and ESLint configurations
-- [ ] Add a `.gitignore` covering Rust, Node, Tauri build artifacts, and model weight files
-- [ ] Add a basic GitHub Actions CI workflow: `cargo check`, `cargo clippy`, `cargo test`, and frontend type-check
-- [ ] Create `tests/fixtures/` with at least two synthetic documents:
-  - A synthetic discharge summary (medications, follow-up dates, activity restrictions)
-  - A synthetic lab report (CBC or metabolic panel with invented values)
-- [ ] Confirm the app builds and launches as an empty window on at least one platform (macOS, Windows, or Linux)
+- [x] Create the repository and add initial documentation
+- [x] Choose an open-source license (Apache-2.0)
+- [ ] Add the Apache-2.0 `LICENSE` file
+- [ ] Scaffold a Tauri v2 project with a Rust backend and a React frontend
+- [ ] Set up `rustfmt`, `clippy`, Prettier, and ESLint
+- [ ] Set up English and Spanish interface strings
+- [ ] Add a `.gitignore` for Rust, Node, Tauri build output, and model weights
+- [ ] Add GitHub Actions checks on macOS and Windows: `cargo check`, `cargo clippy`, `cargo test`, and the frontend type-check
+- [ ] Add a CI check for dependency licenses and unexpected networking libraries
+- [ ] Create `tests/fixtures/` with at least two synthetic documents and their expected text and values:
+  - A discharge summary with medications, follow-up dates, and activity restrictions
+  - A lab report with invented values
+- [ ] Confirm that the app opens an empty window on macOS and Windows
+- [ ] Prototype network blocking for a worker process on macOS and Windows, and record what each platform can enforce
 
----
+## Phase 1: File import and text extraction
 
-## Phase 1 — File import and text extraction
+> Goal: the user can drop in an English PDF or photo and see the extracted text beside the page image.
 
-> Goal: the user can drop in a PDF or photo and the app shows the extracted text.
+- [ ] Add drag-and-drop and a file picker for PDF, PNG, JPEG, and HEIC files
+  - Check HEIC decoder licensing before choosing a library
+- [ ] Detect file types by content, and limit file size and page count
+- [ ] Extract text and positions from PDF text layers
+- [ ] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos
+  - Rank them by wrong digits, decimal points, and units, not by overall accuracy alone
+  - Consider Apple Vision as a reference result on macOS
+- [ ] Integrate the chosen OCR engine
+- [ ] Choose the text layer or OCR for each page, and detect bad text layers
+- [ ] Keep each lab value with its test name, unit, and reference range
+- [ ] Mark low-confidence text, and flag handwriting where the app can detect it
+- [ ] Show clear errors for unsupported files, unreadable images, and empty documents
+- [ ] Test extraction against the synthetic fixtures
 
-- [ ] Implement drag-and-drop / file-picker for PDF and image files (PNG, JPEG, HEIC)
-- [ ] Extract text from PDFs that have an embedded text layer (no OCR needed)
-- [ ] Integrate an on-device OCR engine for scanned PDFs and photos
-  - Evaluate Tesseract (via `leptess` or `tesseract-rs`) vs. a neural OCR model
-  - OCR must run locally — no network calls
-- [ ] Handle mixed documents: use the text layer where available, fall back to OCR for scanned pages
-- [ ] Display extracted raw text in a scrollable view
-- [ ] Add unit tests: verify text extraction against the synthetic fixtures
-- [ ] Show clear error states for unsupported file types, unreadable images, and empty documents
+## Phase 2: Basic mode
 
----
+> Goal: the app is useful without a language model, in English and Spanish.
 
-## Phase 2 — Plain-language rewriting
+- [ ] Detect and lock doses, frequencies, dates, numbers, units, lab values, and drug names
+- [ ] Build an English and Spanish glossary of medical terms and abbreviations
+- [ ] Highlight locked values, dates, and instructions, with the image crop beside values from OCR
+- [ ] Label the order of numeric dates, or flag them as ambiguous
+- [ ] Build a rules-based checklist from the original text:
+  - Medication instructions
+  - Follow-up appointments
+  - Activity restrictions and precautions
+  - Warning signs, such as "call your doctor if"
+- [ ] Group checklist items by category, and link each one to its source
+- [ ] Show a "no items found" state
+- [ ] Show the disclaimer on every results screen in the chosen language
+- [ ] Test that values match the source exactly in both languages
+- [ ] Run basic mode with memory limited to 4 GB
 
-> Goal: the app rewrites extracted medical text in simple language using a local model.
+## Phase 3: Plain-language rewriting
 
-- [ ] Choose a local language model and inference engine
-  - Candidates: quantised LLaMA/Mistral via `llama.cpp` bindings, `candle`, ONNX Runtime
-  - Must fit in ≤ 4 GB RAM and run without a dedicated GPU
-- [ ] Bundle or download the model weights on first launch (with a progress indicator)
-  - Model files must be stored locally and never uploaded
-- [ ] Write a prompt/instruction template that rewrites medical language simply while preserving all clinical values exactly
-- [ ] Implement the rewriting pipeline: extracted text → chunked if long → model inference → simplified text
-- [ ] Display simplified text alongside the original (side-by-side or toggle view)
-- [ ] Add the persistent disclaimer: *"This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions."*
-- [ ] Add tests that verify:
-  - Doses, frequencies, and units are preserved verbatim after simplification
-  - Dates are preserved verbatim
-  - Lab values and their units are preserved verbatim
+> Goal: full mode rewrites English documents in plain English or Spanish with a local model.
 
----
+- [ ] Compare three or four models through `llama.cpp`
+  - Test plain English and Spanish output separately
+  - Rank by meaning errors first, then fallback rate, readability, and speed
+  - Require a license that is compatible with the project
+- [ ] Add a model download that the user starts, with progress and checksum verification
+- [ ] Add "Import model from file" with the same verification
+- [ ] Offer basic mode when the model is missing or the device has too little memory
+- [ ] Rewrite one segment at a time with locked values as placeholders
+- [ ] Validate placeholders, new numbers, and negations in both languages
+- [ ] Retry a failed segment once, then show the original with a note
+- [ ] Show each verified segment as soon as it is ready
+- [ ] Use the model to suggest checklist items that the rules miss, with a required link to the original text
+- [ ] Treat document text as untrusted model input, and test documents that contain hidden instructions
+- [ ] Test dropped, repeated, and reordered values, lost negations, and invented numbers
+- [ ] Run full mode with the GPU disabled and memory limited to 8 GB
 
-## Phase 3 — Checklist extraction
+## Phase 4: Reading view, saving, and export
 
-> Goal: the app identifies actionable items and builds a follow-up checklist.
+> Goal: the user can compare, save, and print results.
 
-- [ ] Parse simplified text to extract:
-  - Medication instructions (drug name, dose, frequency, duration)
-  - Follow-up appointments (provider, date/timeframe)
-  - Activity restrictions or precautions
-  - Warning signs ("call your doctor if…")
-- [ ] Build a checklist UI with checkable items grouped by category
-- [ ] Preserve the link between each checklist item and its source text (tap/click to see the original)
-- [ ] Handle documents that contain no actionable items gracefully (show a "no items found" state)
-- [ ] Add tests with the synthetic fixtures to verify checklist accuracy
+- [ ] Show the original and the rewrite side by side, aligned by segment
+- [ ] Highlight the source when the user selects a rewritten sentence
+- [ ] Add "Save on this device", with encrypted SQLite and the key in the OS keychain
+- [ ] Discard unsaved documents on close, after a warning
+- [ ] Let the user delete saved documents
+- [ ] Let the user check off items and add notes
+- [ ] Export the rewrite and checklist as a PDF, print them, or copy them
+  - Include the disclaimer in every export
+  - Tell the user that exported files are not encrypted
+- [ ] Support screen readers, keyboard navigation, and larger text
 
----
+## Phase 5: Privacy and security hardening
 
-## Phase 4 — Side-by-side view and export
+> Goal: show that documents stay on the device.
 
-> Goal: polished reading experience and the ability to save or print results.
+- [ ] Move PDF parsing, OCR, and inference to a worker process with no network access
+- [ ] Block network access with the OS sandbox where the Phase 0 prototype proved it works
+- [ ] Audit dependencies for network calls
+- [ ] Run the full pipeline with the network disabled
+- [ ] Capture network traffic during document processing and confirm that there is none
+- [ ] Check logs, crash reports, temporary files, and backups for document content
+- [ ] Clear document data from memory on close where possible, and document the limits
+- [ ] Write `SECURITY.md` with the threat model, platform differences, and reporting steps
 
-- [ ] Side-by-side view: original text on the left, simplified text on the right, with synchronized scrolling
-- [ ] Highlight mode: color-code instructions, dates, and medication names in both views
-- [ ] Export options:
-  - Save simplified text + checklist as a PDF
-  - Print directly
-  - Copy to clipboard
-- [ ] Persist past documents locally (encrypted at rest) so the user can review previous imports
-- [ ] Allow the user to edit or annotate checklist items (add personal notes)
+## Phase 6: Evaluation on synthetic data
 
----
+> Goal: meet the quality bar before release.
 
-## Phase 5 — Privacy and security hardening
+- [ ] Expand the test set to 10 to 20 synthetic documents from varied settings
+- [ ] Measure both output languages against these criteria:
+  - **Value preservation.** Every displayed value matches the source document. The release bar is 100%.
+  - **OCR value accuracy.** Count wrong values that the app did not flag.
+  - **Meaning.** Rewrites do not reverse, drop, or add an instruction.
+  - **Completeness.** The proposed release bar is at least 90% of actionable items in the checklist.
+  - **Readability.** English text is at or below an 8th-grade level. Spanish text uses a Spanish readability formula, because Flesch-Kincaid is designed for English.
+  - **Fallback rate.** Count segments that show the original because validation failed.
+- [ ] Have Jorge review the Spanish glossary, warnings, disclaimer, and sample rewrites
+- [ ] Seek a second review of Spanish dosing phrases and warnings from someone with medical experience
+- [ ] Record the results in `docs/evaluation.md`
 
-> Goal: verify the app truly keeps everything local and handles edge cases safely.
+## Phase 7: Desktop release
 
-- [ ] Audit every dependency for network calls — confirm zero outbound connections during document processing
-- [ ] Add an integration test that runs the full pipeline with network disabled and verifies success
-- [ ] Encrypt local document storage at rest (use the OS keychain for the key where possible)
-- [ ] Clear sensitive data from memory after the user closes a document
-- [ ] Review model prompts for potential prompt-injection vectors from adversarial document content
-- [ ] Write a brief SECURITY.md explaining the threat model and how to report issues
+> Goal: users can install v0.1 on macOS and Windows.
 
----
+- [ ] Get advice on medical device rules for patient-facing software before the public release
+- [ ] Sign and notarize the macOS app through the Apple Developer Program
+- [ ] Choose how to sign the Windows app
+- [ ] Build a `.dmg` for Apple Silicon Macs
+- [ ] Build an `.msi` or `.exe` installer for Windows
+- [ ] Publish installers from a GitHub Actions release workflow
+- [ ] Choose where to host the model file, and check the host's file size limit
+- [ ] Complete the README with installation steps, screenshots, and a usage guide
+- [ ] Add `CONTRIBUTING.md`
+- [ ] Publish v0.1.0
 
-## Phase 6 — Evaluation on synthetic data
+## Phase 8: Linux and mobile
 
-> Goal: measure quality before release.
+> Goal: support more devices after the desktop release.
 
-- [ ] Create a larger evaluation set: 10–20 synthetic discharge summaries and lab reports covering diverse formats (hospital discharge, urgent care, specialty clinic, various lab panels)
-- [ ] Define evaluation criteria:
-  - **Value preservation:** every dose, date, lab value, and unit in the original appears unchanged in the output
-  - **Completeness:** every actionable item in the document appears in the checklist
-  - **Readability:** simplified text scores at or below an 8th-grade reading level (Flesch-Kincaid or similar)
-  - **No hallucinations:** the output contains no information absent from the source
-- [ ] Run the evaluation and record results in `docs/evaluation.md`
-- [ ] Iterate on the model prompt and extraction logic to improve scores
-- [ ] Establish a minimum quality bar for release (e.g., 100% value preservation, ≥ 90% checklist completeness)
+- [ ] Add a Linux build and packages
+- [ ] Evaluate Tauri v2 on iOS and Android
+- [ ] Add camera capture
+- [ ] Adapt the interface for small screens and touch
+- [ ] Measure model size and speed on phones
+- [ ] Test OCR on photos with varied lighting and angles
+- [ ] Distribute through the App Store and Play Store
 
----
+## Decisions made
 
-## Phase 7 — Packaging and release (desktop)
-
-> Goal: users can download and install the app on macOS, Windows, and Linux.
-
-- [ ] Finalize the license file
-- [ ] Write a complete README with installation instructions, screenshots, and usage guide
-- [ ] Set up Tauri bundling for all three desktop platforms:
-  - macOS: `.dmg` (universal binary if feasible)
-  - Windows: `.msi` or `.exe` installer
-  - Linux: `.AppImage` and/or `.deb`
-- [ ] Add a GitHub Actions release workflow that builds and publishes installers on tag push
-- [ ] Create the first GitHub Release (v0.1.0) with pre-built installers
-- [ ] Add a CONTRIBUTING.md for outside contributors
-- [ ] Submit to package managers if appropriate (Homebrew cask, winget, etc.)
-
----
-
-## Phase 8 — Mobile (future)
-
-> Goal: bring the same functionality to phones and tablets using Tauri's mobile support.
-
-- [ ] Evaluate Tauri v2 mobile targets (iOS and Android)
-- [ ] Add camera capture as an input source (take a photo of a paper document)
-- [ ] Adapt the UI for small screens and touch interaction
-- [ ] Evaluate model size and inference speed on mobile hardware
-  - May need a smaller or more aggressively quantised model
-- [ ] Test OCR quality on phone camera photos (varying lighting, angles, paper quality)
-- [ ] Package and distribute:
-  - iOS: TestFlight → App Store
-  - Android: GitHub release APK → Play Store
-- [ ] Consider accessibility features: larger text, screen reader support, high-contrast mode
-
----
+| Decision | Choice | Reason |
+|---|---|---|
+| License | Apache-2.0 | Permissive, with an explicit patent grant |
+| App stack | Rust and Tauri v2 | One small desktop app for both platforms, with strict types for safety checks |
+| Frontend | React | Matches AutoSubs |
+| v0.1 platforms | macOS on Apple Silicon and Windows, without Intel Macs | Jorge can test on both |
+| Languages | English source, with English and Spanish output and interface | Serves Spanish-speaking patients who receive English documents |
+| Spanish source documents | Not in v0.1 | They need their own value detection, OCR tests, and fixtures |
+| Spanish reviewer | Jorge | Jorge knows Spanish. A second reviewer with medical experience is preferred. |
+| App store fees | Jorge will pay for the Apple and Google Play developer accounts | Apple is needed for the macOS release, and Google Play for Android in Phase 8 |
+| Memory | Full mode at 8 GB, basic mode at 4 GB | A 4B model does not realistically fit on a 4 GB device |
+| Model delivery | User-started download or file import | Keeps the installer small and supports offline setup |
+| Inference engine | `llama.cpp` | Wide model support |
+| Storage | Encrypted SQLite, saving off by default | Limits how much health data stays on the device |
+| Process design | One process first, a worker process in Phase 5 | Gets a working pipeline sooner |
 
 ## Open decisions
 
-These choices are recorded here so they aren't forgotten. Resolve them as the relevant phase begins.
-
-| Decision | Options | Notes |
+| Decision | Options | How to decide |
 |---|---|---|
-| License | MIT, Apache-2.0, GPLv3 | AutoSubs uses MIT. Choose before accepting outside contributions. |
-| OCR engine | Tesseract, PaddleOCR, neural model via ONNX | Tesseract is well-understood; neural OCR may be more accurate on messy scans. |
-| Language model | LLaMA 3.x quantised, Mistral 7B quantised, Phi-3 mini, Gemma 2B | Must fit in ≤ 4 GB RAM. Test accuracy on medical text. |
-| Inference engine | llama.cpp (via Rust bindings), candle, ONNX Runtime | llama.cpp has the widest model support. candle is pure Rust. |
-| Frontend framework | React, Solid, Svelte | React matches AutoSubs. Any is fine as long as it works in Tauri. |
-| Local storage encryption | OS keychain + AES, SQLCipher, platform-specific | Depends on what Tauri plugins are available. |
+| OCR engine | PP-OCRv5, Tesseract | Phase 1 comparison |
+| Language model | Qwen3.5 4B, Gemma 4 E4B, and others | Phase 3 comparison. Confirm each license on its model card. |
+| Windows signing | Microsoft Store, a signing service, or a certificate | Compare current cost and eligibility before Phase 7. Unsigned builds show security warnings. |
