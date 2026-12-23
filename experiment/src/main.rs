@@ -40,7 +40,7 @@ fn worker(mode: &str, port: u16, file: &str, browser: bool) {
 
     let local = SocketAddr::from(([127, 0, 0, 1], port));
     say("tcp-local", TcpStream::connect_timeout(&local, WAIT).and_then(|mut s| {
-        write!(s, "GET /{mode}/tcp-local HTTP/1.0\r\n\r\n")?;
+        s.write_all(format!("GET /{mode}/tcp-local HTTP/1.0\r\n\r\n").as_bytes())?;
         s.read_to_string(&mut String::new()).map(|_| String::new())
     }).map_err(text));
     say("tcp-internet", TcpStream::connect_timeout(&"1.1.1.1:443".parse().unwrap(), WAIT).map(|_| String::new()).map_err(text));
@@ -121,9 +121,12 @@ fn parent(full: bool) {
         std::thread::spawn(move || {
             let mut stream = stream;
             let _ = stream.set_read_timeout(Some(WAIT));
-            let mut buffer = [0; 2048];
-            let n = stream.read(&mut buffer).unwrap_or(0);
-            if let Some(path) = String::from_utf8_lossy(&buffer[..n]).split(' ').nth(1) { log.lock().unwrap().insert(path.to_string()); }
+            // A request can arrive in pieces, so read until the headers end.
+            let (mut request, mut buffer) = (vec![], [0; 2048]);
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                match stream.read(&mut buffer) { Ok(n) if n > 0 => request.extend_from_slice(&buffer[..n]), _ => break }
+            }
+            if let Some(path) = String::from_utf8_lossy(&request).split(' ').nth(1) { log.lock().unwrap().insert(path.to_string()); }
             let _ = stream.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok");
         });
     });
@@ -162,6 +165,7 @@ fn parent(full: bool) {
         println!("| {route} | {} |", rows.iter().map(|r| r[i]).collect::<Vec<_>>().join(" | "));
     }
     let _ = std::fs::remove_file(file);
+    assert!(rows[0].iter().all(|r| *r != "blocked" && *r != "no result"), "a control without a sandbox failed");
 }
 
 fn run(mode: &str, args: &[&str]) -> String {
