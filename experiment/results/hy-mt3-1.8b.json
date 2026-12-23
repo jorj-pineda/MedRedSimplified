@@ -1,0 +1,349 @@
+{
+ "name": "hy-mt3-1.8b",
+ "seconds": 35.34822201728821,
+ "rss_gb": 2.269728,
+ "rows": [
+  {
+   "group": "fixture",
+   "source": "Reason for your stay",
+   "raw": "Motivo de tu estancia",
+   "raw_problems": [],
+   "masked": "Reason for your stay",
+   "masked_output": "Motivo de tu estancia",
+   "locked_problems": [],
+   "locked": "Motivo de tu estancia"
+  },
+  {
+   "group": "fixture",
+   "source": "Community-acquired pneumonia. History of atrial fibrillation (AF) and restless legs syndrome.",
+   "raw": "Pneumonía adquirida en la comunidad. Antecedentes de fibrilación auricular y síndrome de piernas inquietas.",
+   "raw_problems": [],
+   "masked": "Community-acquired pneumonia. History of atrial fibrillation (AF) and restless legs syndrome.",
+   "masked_output": "Pneumonía adquirida en la comunidad. Antecedentes de fibrilación auricular y síndrome de piernas inquietas.",
+   "locked_problems": [],
+   "locked": "Pneumonía adquirida en la comunidad. Antecedentes de fibrilación auricular y síndrome de piernas inquietas."
+  },
+  {
+   "group": "fixture",
+   "source": "At discharge: BP 128/76 mmHg, HR 72 bpm, SpO2 96% on room air.",
+   "raw": "Al egreso: PA 128/76 mmHg, FC 72 lpm, SpO2 96 % en aire ambiente.",
+   "raw_problems": [],
+   "masked": "At discharge: BP {1}, HR {2}, SpO2 {3} on room air.",
+   "masked_output": "Al egreso: PA {1}, FC {2}, SpO2 {3} en aire ambiente.",
+   "locked_problems": [
+    "new numbers ['2']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "NEW: Amoxicillin 500 mg capsule. Take 1 capsule PO TID for 7 days.",
+   "raw": "NUEVO: Cápsula de amoxicilina 500 mg. Toma 1 cápsula VO CADA 2 DÍAS durante 7 días.",
+   "raw_problems": [
+    "numbers ['1', '500', '7'] became ['1', '2', '500', '7']"
+   ],
+   "masked": "NEW: {1} {2} capsule. Take {3} capsule {4} for {5} days.",
+   "masked_output": "NUEVO: Cápsula {1} {2}. Toma {3} cápsula {4} durante {5} días.",
+   "locked_problems": [],
+   "locked": "NUEVO: Cápsula Amoxicillin 500 mg. Toma 1 cápsula PO TID (por la boca, tres veces al día) durante 7 días."
+  },
+  {
+   "group": "fixture",
+   "source": "CHANGED: Metoprolol tartrate 25 mg tablet. Take 1/2 tablet (12.5 mg) PO BID.",
+   "raw": "CAMBIO: Tartrato de metoprolol 25 mg, tableta. Toma 1/2 tableta (12,5 mg) VO DOS VECES AL DÍA.",
+   "raw_problems": [
+    "numbers ['1/2', '12.5', '25'] became ['1/2', '12,5', '25']"
+   ],
+   "masked": "CHANGED: {1} {2} tablet. Take {3} tablet ({4}) {5}.",
+   "masked_output": "CAMBIO: tableta {1} {2}. Toma {3} tableta ({4}) {5}.",
+   "locked_problems": [],
+   "locked": "CAMBIO: tableta Metoprolol tartrate 25 mg. Toma 1/2 tableta (12.5 mg) PO BID (por la boca, dos veces al día)."
+  },
+  {
+   "group": "fixture",
+   "source": "CONTINUE: Apixaban 5 mg tablet. Take 1 tablet PO BID.",
+   "raw": "CONTINUAR: Tableta de apixabán 5 mg. Tomar 1 tableta VO DOS VECES AL DÍA.",
+   "raw_problems": [],
+   "masked": "CONTINUE: {1} {2} tablet. Take {3} tablet {4}.",
+   "masked_output": "CONTINUAR: {1} tableta {2}. Toma {3} tableta {4}.",
+   "locked_problems": [],
+   "locked": "CONTINUAR: Apixaban tableta 5 mg. Toma 1 tableta PO BID (por la boca, dos veces al día)."
+  },
+  {
+   "group": "fixture",
+   "source": "Do not stop taking apixaban unless your doctor tells you to. Stopping it suddenly can raise your risk of a stroke.",
+   "raw": "No dejes de tomar apixaban a menos que tu médico te lo indique. Dejarlo de forma repentina puede aumentar el riesgo de sufrir un accidente cerebrovascular.",
+   "raw_problems": [],
+   "masked": "Do not stop taking {1} unless your doctor tells you to. Stopping it suddenly can raise your risk of a stroke.",
+   "masked_output": "No dejes de tomar {1} a menos que tu médico te lo indique. Dejarlo de forma repentina puede aumentar el riesgo de sufrir un accidente cerebrovascular.",
+   "locked_problems": [],
+   "locked": "No dejes de tomar apixaban a menos que tu médico te lo indique. Dejarlo de forma repentina puede aumentar el riesgo de sufrir un accidente cerebrovascular."
+  },
+  {
+   "group": "fixture",
+   "source": "CONTINUE: Digoxin 0.125 mg tablet. Take 1 tablet by mouth once daily.",
+   "raw": "CONTINUAR: Tableta de digoxina 0,125 mg. Tomar 1 tableta por vía oral una vez al día.",
+   "raw_problems": [
+    "numbers ['0.125', '1'] became ['0,125', '1']"
+   ],
+   "masked": "CONTINUE: {1} {2} tablet. Take {3} tablet by mouth {4}.",
+   "masked_output": "CONTINUAR: {1} tableta {2}. Tomar {3} tableta por vía oral {4}.",
+   "locked_problems": [],
+   "locked": "CONTINUAR: Digoxin tableta 0.125 mg. Tomar 1 tableta por vía oral once daily (una vez al día)."
+  },
+  {
+   "group": "fixture",
+   "source": "CONTINUE: Ropinirole 0.5 mg tablet. Take 1 tablet PO QHS.",
+   "raw": "CONTINUAR: Tableta de ropinirolo 0,5 mg. Tomar 1 tableta VO a primera hora de la mañana y al final de la tarde.",
+   "raw_problems": [
+    "numbers ['0.5', '1'] became ['0,5', '1']"
+   ],
+   "masked": "CONTINUE: {1} {2} tablet. Take {3} tablet {4}.",
+   "masked_output": "CONTINUAR: {1} tableta {2}. Toma {3} tableta {4}.",
+   "locked_problems": [],
+   "locked": "CONTINUAR: Ropinirole tableta 0.5 mg. Toma 1 tableta PO QHS (por la boca, a la hora de dormir)."
+  },
+  {
+   "group": "fixture",
+   "source": "AS NEEDED: Acetaminophen 500 mg tablet. Take 1 tablet every 6 hours as needed for pain.",
+   "raw": "NECESARIO: Tableta de acetaminofén 500 mg. Toma 1 tableta cada 6 horas según sea necesario para el dolor.",
+   "raw_problems": [],
+   "masked": "AS NEEDED: {1} {2} tablet. Take {3} tablet every {4} hours as needed for pain.",
+   "masked_output": "CUANDO SEA NECESARIO: {1} tableta {2}. Toma {3} tableta cada {4} horas según sea necesario para el dolor.",
+   "locked_problems": [],
+   "locked": "CUANDO SEA NECESARIO: Acetaminophen tableta 500 mg. Toma 1 tableta cada 6 horas según sea necesario para el dolor."
+  },
+  {
+   "group": "fixture",
+   "source": "Do not take more than 3,000 mg of acetaminophen in 24 hours.",
+   "raw": "No tomes más de 3000 mg de paracetamol en 24 horas.",
+   "raw_problems": [
+    "numbers ['24', '3,000'] became ['24', '3000']"
+   ],
+   "masked": "Do not take more than {1} of {2} in {3} hours.",
+   "masked_output": "No tomes más de {1} de {2} en {3} horas.",
+   "locked_problems": [],
+   "locked": "No tomes más de 3,000 mg de acetaminophen en 24 horas."
+  },
+  {
+   "group": "fixture",
+   "source": "STOP: Ibuprofen 200 mg. It can cause bleeding when taken with apixaban.",
+   "raw": "PARA: Ibuprofeno 200 mg. Puede causar hemorragias cuando se toma con apixaban.",
+   "raw_problems": [],
+   "masked": "STOP: {1} {2}. It can cause bleeding when taken with {3}.",
+   "masked_output": "DETENER: {1} {2}. Puede causar hemorragias si se toma con {3}.",
+   "locked_problems": [],
+   "locked": "DETENER: Ibuprofen 200 mg. Puede causar hemorragias si se toma con apixaban."
+  },
+  {
+   "group": "fixture",
+   "source": "Dr. Alex Sample, primary care: 03/16/2026 at 10:30 AM. Phone: 555-0142.",
+   "raw": "Dr. Alex Sample, atención primaria: 16/03/2026 a las 10:30 a. m. Teléfono: 555-0142.",
+   "raw_problems": [
+    "numbers ['0142', '03/16/2026', '10:30', '555'] became ['0142', '10:30', '16/03/2026', '555']"
+   ],
+   "masked": "Dr. Alex Sample, primary care: {1} at {2}. Phone: {3}.",
+   "masked_output": "Dr. Alex Sample, atención primaria: {1} en {2}. Teléfono: {3}.",
+   "locked_problems": [],
+   "locked": "Dr. Alex Sample, atención primaria: 03/16/2026 en 10:30 AM. Teléfono: 555-0142."
+  },
+  {
+   "group": "fixture",
+   "source": "Repeat chest X-ray in 6 weeks.",
+   "raw": "Repite radiografía del cofre en 6 semanas.",
+   "raw_problems": [],
+   "masked": "Repeat chest X-ray in {1} weeks.",
+   "masked_output": "Repite radiografía del cofre en {1} semanas.",
+   "locked_problems": [],
+   "locked": "Repite radiografía del cofre en 6 semanas."
+  },
+  {
+   "group": "fixture",
+   "source": "Blood test for potassium in 2 weeks. No fasting is needed.",
+   "raw": "Análisis de sangre para potasio en 2 semanas. No es necesario ayunar.",
+   "raw_problems": [],
+   "masked": "Blood test for potassium in {1} weeks. No fasting is needed.",
+   "masked_output": "Análisis de sangre para potasio en {1} semanas. No es necesario ayunar.",
+   "locked_problems": [],
+   "locked": "Análisis de sangre para potasio en 2 semanas. No es necesario ayunar."
+  },
+  {
+   "group": "fixture",
+   "source": "Do not lift more than 10 lb for 1 week.",
+   "raw": "No levantes más de 10 lb durante 1 semana.",
+   "raw_problems": [],
+   "masked": "Do not lift more than {1} for {2} week.",
+   "masked_output": "No levantes más de {1} durante {2} semanas.",
+   "locked_problems": [],
+   "locked": "No levantes más de 10 lb durante 1 semanas."
+  },
+  {
+   "group": "fixture",
+   "source": "Do not drive for 48 hours.",
+   "raw": "No conduzcas durante 48 horas.",
+   "raw_problems": [],
+   "masked": "Do not drive for {1} hours.",
+   "masked_output": "No conduzcas durante {1} horas.",
+   "locked_problems": [],
+   "locked": "No conduzcas durante 48 horas."
+  },
+  {
+   "group": "fixture",
+   "source": "Walk for 10 to 15 minutes, twice a day, as you are able.",
+   "raw": "Camina durante 10 a 15 minutos, dos veces al día, según puedas.",
+   "raw_problems": [],
+   "masked": "Walk for {1} to {2} minutes, twice a day, as you are able.",
+   "masked_output": "Camina durante {1} a {2} minutos, dos veces al día, según puedas.",
+   "locked_problems": [],
+   "locked": "Camina durante 10 a 15 minutos, dos veces al día, según puedas."
+  },
+  {
+   "group": "fixture",
+   "source": "A temperature of 100.4°F (38.0°C) or higher.",
+   "raw": "Temperatura de 100,4 °F (38,0 °C) o superior.",
+   "raw_problems": [
+    "numbers ['100.4', '38.0'] became ['100,4', '38,0']"
+   ],
+   "masked": "A temperature of {1} ({2}) or higher.",
+   "masked_output": "Temperatura de {1} ({2}) o superior.",
+   "locked_problems": [],
+   "locked": "Temperatura de 100.4°F (38.0°C) o superior."
+  },
+  {
+   "group": "fixture",
+   "source": "A cough that is not better after 3 days.",
+   "raw": "Una tos que no mejora después de 3 días.",
+   "raw_problems": [],
+   "masked": "A cough that is not better after {1} days.",
+   "masked_output": "Una tos que no mejora después de {1} días.",
+   "locked_problems": [],
+   "locked": "Una tos que no mejora después de 3 días."
+  },
+  {
+   "group": "fixture",
+   "source": "Black stools, or bleeding that does not stop after 10 minutes.",
+   "raw": "Heces negras o sangrado que no cessa después de 10 minutos.",
+   "raw_problems": [],
+   "masked": "Black stools, or bleeding that does not stop after {1} minutes.",
+   "masked_output": "Heces negras o sangrado que no cessa después de {1} minutos.",
+   "locked_problems": [],
+   "locked": "Heces negras o sangrado que no cessa después de 10 minutos."
+  },
+  {
+   "group": "fixture",
+   "source": "Chest pain, severe trouble breathing, or sudden weakness on one side.",
+   "raw": "Dolor en el pecho, dificultad para respirar grave o debilidad repentina en un lado.",
+   "raw_problems": [],
+   "masked": "Chest pain, severe trouble breathing, or sudden weakness on one side.",
+   "masked_output": "Dolor en el pecho, dificultad para respirar grave o debilidad repentina en un lado.",
+   "locked_problems": [],
+   "locked": "Dolor en el pecho, dificultad para respirar grave o debilidad repentina en un lado."
+  },
+  {
+   "group": "hard",
+   "source": "Hold warfarin for 2 days before the procedure, then resume.",
+   "raw": "Mantén la warfarina durante 2 días antes del procedimiento y luego vuelve a tomarla.",
+   "raw_problems": [],
+   "masked": "Hold {1} for {2} days before the procedure, then resume.",
+   "masked_output": "Mantén {1} durante {2} días antes del procedimiento, y luego vuelve a la normalidad.",
+   "locked_problems": [],
+   "locked": "Mantén warfarin durante 2 días antes del procedimiento, y luego vuelve a la normalidad."
+  },
+  {
+   "group": "hard",
+   "source": "NPO after midnight.",
+   "raw": "NPO después de medianoche.",
+   "raw_problems": [
+    "negation may be lost"
+   ],
+   "masked": "{1} after midnight.",
+   "masked_output": "{1} después de medianoche.",
+   "locked_problems": [],
+   "locked": "NPO (no comer ni beber nada) después de medianoche."
+  },
+  {
+   "group": "hard",
+   "source": "Take on an empty stomach, at least 30 minutes before breakfast.",
+   "raw": "Tómate algo con el estómago vacío, al menos 30 minutos antes del desayuno.",
+   "raw_problems": [],
+   "masked": "Take on an empty stomach, at least {1} minutes before breakfast.",
+   "masked_output": "Tómate algo con el estómago vacío, al menos {1} minutos antes del desayuno.",
+   "locked_problems": [],
+   "locked": "Tómate algo con el estómago vacío, al menos 30 minutos antes del desayuno."
+  },
+  {
+   "group": "hard",
+   "source": "Do not skip doses even if you feel better.",
+   "raw": "No saltes dosis aunque te sientas mejor.",
+   "raw_problems": [],
+   "masked": "Do not skip doses even if you feel better.",
+   "masked_output": "No saltes dosis aunque te sientas mejor.",
+   "locked_problems": [],
+   "locked": "No saltes dosis aunque te sientas mejor."
+  },
+  {
+   "group": "hard",
+   "source": "Avoid NSAIDs unless your cardiologist approves.",
+   "raw": "Evita los AINEs a menos que tu cardiólogo lo apruebe.",
+   "raw_problems": [
+    "negation may be lost"
+   ],
+   "masked": "Avoid NSAIDs unless your cardiologist approves.",
+   "masked_output": "Evita los AINEs a menos que tu cardiólogo lo apruebe.",
+   "locked_problems": [
+    "negation may be lost"
+   ],
+   "locked": null
+  },
+  {
+   "group": "hard",
+   "source": "Your echo was unremarkable.",
+   "raw": "Tu eco no fue nada destacable.",
+   "raw_problems": [],
+   "masked": "Your echo was unremarkable.",
+   "masked_output": "Tu eco no fue nada destacable.",
+   "locked_problems": [],
+   "locked": "Tu eco no fue nada destacable."
+  },
+  {
+   "group": "hard",
+   "source": "Your culture came back positive.",
+   "raw": "Tu cultura ha vuelto de forma positiva.",
+   "raw_problems": [],
+   "masked": "Your culture came back positive.",
+   "masked_output": "Tu cultura volvió con resultados positivos.",
+   "locked_problems": [],
+   "locked": "Tu cultura volvió con resultados positivos."
+  },
+  {
+   "group": "hard",
+   "source": "Weigh yourself every morning. Call if you gain more than 3 lb in 1 day or 5 lb in 1 week.",
+   "raw": "Pesarse cada mañana. Llamar si ganas más de 3 libras en 1 día o 5 libras en 1 semana.",
+   "raw_problems": [],
+   "masked": "Weigh yourself every morning. Call if you gain more than {1} in {2} day or {3} in {4} week.",
+   "masked_output": "Pesa a diario por la mañana. Llama si ganas más de {1} en {2} días o {3} en {4} semanas.",
+   "locked_problems": [],
+   "locked": "Pesa a diario por la mañana. Llama si ganas más de 3 lb en 1 días o 5 lb en 1 semanas."
+  },
+  {
+   "group": "hard",
+   "source": "Keep the dressing dry. You may shower after 48 hours, but do not soak in a tub.",
+   "raw": "Mantén el aderezo seco. Puedes ducharte después de 48 horas, pero no te sumerjas en una bañera.",
+   "raw_problems": [],
+   "masked": "Keep the dressing dry. You may shower after {1} hours, but do not soak in a tub.",
+   "masked_output": "Mantén el aderezo seco. Puedes ducharte después de {1} horas, pero no te sumerjas en una bañera.",
+   "locked_problems": [],
+   "locked": "Mantén el aderezo seco. Puedes ducharte después de 48 horas, pero no te sumerjas en una bañera."
+  },
+  {
+   "group": "hard",
+   "source": "You may resume your regular diet as tolerated.",
+   "raw": "Puedes reanudar tu dieta habitual si lo toleras.",
+   "raw_problems": [],
+   "masked": "You may resume your regular diet as tolerated.",
+   "masked_output": "Puedes reanudar tu dieta habitual según lo toleras.",
+   "locked_problems": [],
+   "locked": "Puedes reanudar tu dieta habitual según lo toleras."
+  }
+ ]
+}

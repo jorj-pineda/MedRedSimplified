@@ -1,0 +1,385 @@
+{
+ "name": "ministral-3-3b",
+ "seconds": 139.84970498085022,
+ "rss_gb": 3.193984,
+ "rows": [
+  {
+   "group": "fixture",
+   "source": "Reason for your stay",
+   "raw": "**Por qué está aquí en el hospital:**\n\nUsted está aquí porque necesita atención médica por una de las siguientes razones:\n\n1. **Lesión o dolor agudo** (por ejemplo, un golpe fuerte, un corte, un dolor de cabeza muy fuerte, o un dolor en el cuerpo que no se va).\n2. **Enfermedad grave o complicada** (como una infección que no mejora, un problema con el corazón, los pulmones, el hígado, los riñones, o algo que hace que no pueda comer, beber o moverse bien).\n3. **Síntomas peligrosos** (como fiebre alta, dificultad para respirar, mareos fuertes, vómitos sin parar, o confusión extrema).\n4. **Operación o procedimiento** (si necesita una cirugía, un procedimiento con agujas, o un examen especial).\n5. **Complicaciones después de una enfermedad o lesión** (por ejemplo, si tuvo un infarto, un derrame cerebral, o algo que le dejó con debilidad o problemas para caminar).\n6. **Chequeo de salud urgente** (si su médico cree que algo está mal y necesita revisarlo rápido).\n7. **Emergencia médica** (como un ataque al corazón, un derrame cerebral, un shock, o algo que pone en riesgo su vida).\n\n**Importante:** No espere a que las cosas empeoren. Si tiene dudas, dígaselo a su médico o enfermera. **No ignore síntomas fuertes.**",
+   "raw_problems": [
+    "numbers [] became ['1', '2', '3', '4', '5', '6', '7']"
+   ],
+   "masked": "Reason for your stay",
+   "masked_output": "**Por qué está aquí en el hospital:**\n\nUsted está aquí porque necesita atención médica por una de las siguientes razones:\n\n1. **Lesión o dolor agudo** (por ejemplo, un golpe fuerte, un corte, un dolor de cabeza muy fuerte, o un dolor en el cuerpo que no se va).\n2. **Enfermedad grave o complicada** (como una infección que no mejora, un problema con el corazón, los pulmones, el hígado, los riñones, o algo que hace que no pueda comer, beber o moverse bien).\n3. **Síntomas peligrosos** (como fiebre alta, dificultad para respirar, mareos fuertes, vómitos sin parar, o confusión extrema).\n4. **Operación o procedimiento** (si necesita una cirugía, un procedimiento con agujas, o un examen especial).\n5. **Complicaciones después de una enfermedad o lesión** (por ejemplo, si tuvo un infarto, un derrame cerebral, o algo que le dejó con debilidad o problemas para caminar).\n6. **Chequeo de salud urgente** (si su médico cree que algo está mal y necesita revisarlo rápido).\n7. **Emergencia médica** (como un ataque al corazón, un derrame cerebral, o una reacción alérgica muy fuerte).\n8. **Problema con medicamentos** (si tomó algo que le hizo daño, le dio malestar o necesita ajustar su tratamiento).\n9. **Revisión después de un accidente o intoxicación** (si se intoxicó con algo, tuvo un accidente y necesita revisión).\n10. **Otras razones que su médico o equipo médico determinó que requieren atención inmediata** (como algo que no puede esperar).\n\n**Importante:** No espere a que empeore. Si tiene dudas o síntomas que le preocupan, dígas",
+   "locked_problems": [
+    "new numbers ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "Community-acquired pneumonia. History of atrial fibrillation (AF) and restless legs syndrome.",
+   "raw": "**Paciente con neumonía adquirida en casa (por infección común)**\n\n**Antecedentes:**\n- **Arritmia atrial (latidos irregulares del corazón)**.\n- **Trastorno de las piernas inquietas** (molestia o necesidad de mover las piernas, especialmente al estar sentado o acostado).\n\n---\n**Nota importante:** Aunque el médico le recetó medicamentos para controlar estos problemas, **siga usando los que le recetaron** para evitar complicaciones. **No deje de tomar nada sin avisar.**",
+   "raw_problems": [],
+   "masked": "Community-acquired pneumonia. History of atrial fibrillation (AF) and restless legs syndrome.",
+   "masked_output": "**Paciente con neumonía adquirida en casa (por infección común)**\n\n**Antecedentes:**\n- **Arritmia atrial (latidos irregulares del corazón)**.\n- **Trastorno de las piernas inquietas** (molestia o necesidad de mover las piernas, especialmente al estar sentado o acostado).\n\n---\n**Nota importante:** Aunque el médico puede recomendarle medicamentos para controlar estos problemas, **usted debe seguir las indicaciones del neumonía con atención**, ya que puede ser grave. **No ignore los síntomas de la neumonía**, como fiebre alta, dolor en el pecho, dificultad para respirar o debilidad extrema. **Consulte al médico de inmediato si empeora.**\n\n---\n**Recomendación general:**\n- **Evite el esfuerzo físico intenso** sin supervisión médica.\n- **Mantenga la hidratación** (bebe suficiente agua).\n- **Si toma medicamentos para el corazón o las piernas inquietas, no los suspenda sin avisar al médico.**\n\n---\n**Advertencia:**\n- **La neumonía puede causar complicaciones graves**, como problemas para respirar o fallo cardíaco, especialmente si tiene arritmia o problemas de movimiento.\n- **No automedique**. **Solo tome lo que le recete el médico.**\n- **Si tiene fiebre alta o dificultad para respirar, busque atención médica urgente.**",
+   "locked_problems": [],
+   "locked": "**Paciente con neumonía adquirida en casa (por infección común)**\n\n**Antecedentes:**\n- **Arritmia atrial (latidos irregulares del corazón)**.\n- **Trastorno de las piernas inquietas** (molestia o necesidad de mover las piernas, especialmente al estar sentado o acostado).\n\n---\n**Nota importante:** Aunque el médico puede recomendarle medicamentos para controlar estos problemas, **usted debe seguir las indicaciones del neumonía con atención**, ya que puede ser grave. **No ignore los síntomas de la neumonía**, como fiebre alta, dolor en el pecho, dificultad para respirar o debilidad extrema. **Consulte al médico de inmediato si empeora.**\n\n---\n**Recomendación general:**\n- **Evite el esfuerzo físico intenso** sin supervisión médica.\n- **Mantenga la hidratación** (bebe suficiente agua).\n- **Si toma medicamentos para el corazón o las piernas inquietas, no los suspenda sin avisar al médico.**\n\n---\n**Advertencia:**\n- **La neumonía puede causar complicaciones graves**, como problemas para respirar o fallo cardíaco, especialmente si tiene arritmia o problemas de movimiento.\n- **No automedique**. **Solo tome lo que le recete el médico.**\n- **Si tiene fiebre alta o dificultad para respirar, busque atención médica urgente.**"
+  },
+  {
+   "group": "fixture",
+   "source": "At discharge: BP 128/76 mmHg, HR 72 bpm, SpO2 96% on room air.",
+   "raw": "Aquí está el resumen de su salida del hospital:\n\n- **Presión arterial:** 128 sobre 76 milímetros de mercurio (mmHg).\n- **Frecuencia cardíaca:** 72 latidos por minuto (bpm).\n- **Oxígeno en sangre (SpO2):** 96% en aire normal.\n\nNo hay cambios importantes en estos valores. **Siga las indicaciones de su médico.**",
+   "raw_problems": [
+    "numbers ['128/76', '2', '72', '96'] became ['128', '2', '72', '76', '96']"
+   ],
+   "masked": "At discharge: BP {1}, HR {2}, SpO2 {3} on room air.",
+   "masked_output": "Usted fue dado de alta con presión arterial de {1}, frecuencia cardíaca de {2} por minuto y saturación de oxígeno de {3} en aire ambiente.",
+   "locked_problems": [],
+   "locked": "Usted fue dado de alta con presión arterial de 128/76 mmHg, frecuencia cardíaca de 72 bpm por minuto y saturación de oxígeno de 96% en aire ambiente."
+  },
+  {
+   "group": "fixture",
+   "source": "NEW: Amoxicillin 500 mg capsule. Take 1 capsule PO TID for 7 days.",
+   "raw": "**Usted debe tomar una cápsula de Amoxicilina de 500 mg por vía oral (por la boca), tres veces al día (cada 8 horas), durante 7 días.**",
+   "raw_problems": [
+    "numbers ['1', '500', '7'] became ['500', '7', '8']"
+   ],
+   "masked": "NEW: {1} {2} capsule. Take {3} capsule {4} for {5} days.",
+   "masked_output": "Usted debe tomar **una cápsula** de la medicina que le recetaron.\n\nTome **dos cápsulas** cada día durante **cinco días**.",
+   "locked_problems": [
+    "placeholders [1, 2, 3, 4, 5] became []"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "CHANGED: Metoprolol tartrate 25 mg tablet. Take 1/2 tablet (12.5 mg) PO BID.",
+   "raw": "Usted debe tomar la mitad de una pastilla de **metoprolol tartrato 25 mg** (es decir, **12.5 mg**) dos veces al día, por la boca.\n\n---\n*Nota: No olvide tomar la dosis exacta y no exceda la cantidad indicada.*",
+   "raw_problems": [
+    "numbers ['1/2', '12.5', '25'] became ['12.5', '25']"
+   ],
+   "masked": "CHANGED: {1} {2} tablet. Take {3} tablet ({4}) {5}.",
+   "masked_output": "Tome **una** pastilla **dos veces al día**. Tome **una pastilla** de las que se le dio (**{4}**).\n\n---\n*Nota: No tome más de lo indicado. Si tiene preguntas, consulte a su médico.*",
+   "locked_problems": [
+    "placeholders [1, 2, 3, 4, 5] became [4]"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "CONTINUE: Apixaban 5 mg tablet. Take 1 tablet PO BID.",
+   "raw": "Usted debe tomar **1 tableta de Apixaban de 5 mg** por la boca, **dos veces al día**.\n\nNo olvide tomarla a la misma hora cada vez. **No tome más de lo indicado** en esta receta.\n\nSi su médico le dijo que **debe dejar de tomar este medicamento**, no lo use sin antes consultar a su médico.\n\nNo tome este medicamento si:\n- Tiene **problemas graves con su sangre** (como sangrado muy fuerte o riesgo alto de esto).\n- Está **embarazada o amamantando** (sin aprobación del médico).\n- Tiene **alergia a la apixaban o a cualquier otro ingrediente** de esta medicina.\n\nSi **deja de tomar este medicamento por más de 48 horas**, hable con su médico antes de volver a tomarlo.\n\nNo mezcle este medicamento con **alcohol** ni con otros medicamentos sin avisar a su médico.\n\nSi tiene **dolor, hinchazón o moretones** de forma inesperada, **busque atención médica de inmediato**.\n\nNo deje de tomar este medicamento **sin antes hablar con su médico**, aunque sienta mejor.\n\nSi olvida una dosis, tome la tableta **lo antes posible**, pero **no la doble** si es la siguiente dosis.",
+   "raw_problems": [
+    "numbers ['1', '5'] became ['1', '48', '5']"
+   ],
+   "masked": "CONTINUE: {1} {2} tablet. Take {3} tablet {4}.",
+   "masked_output": "Usted debe tomar **una** pastilla **dos veces al día**.\n\nNo olvide tomar la pastilla **cada 12 horas**.",
+   "locked_problems": [
+    "placeholders [1, 2, 3, 4] became []",
+    "new numbers ['12']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "Do not stop taking apixaban unless your doctor tells you to. Stopping it suddenly can raise your risk of a stroke.",
+   "raw": "Usted debe seguir tomando la apixabán **todos los días** como su médico le indicó, **sin dejar de hacerlo** a menos que su médico le diga que lo haga. Dejar de tomarlo de repente puede aumentar su riesgo de sufrir un **derrame cerebral** (un ataque al corazón o un derrame cerebral).",
+   "raw_problems": [],
+   "masked": "Do not stop taking {1} unless your doctor tells you to. Stopping it suddenly can raise your risk of a stroke.",
+   "masked_output": "No debe dejar de tomar {1} sin que su médico le diga que lo haga. Dejarlo de repente puede aumentar el riesgo de sufrir un accidente cerebrovascular.",
+   "locked_problems": [],
+   "locked": "No debe dejar de tomar apixaban sin que su médico le diga que lo haga. Dejarlo de repente puede aumentar el riesgo de sufrir un accidente cerebrovascular."
+  },
+  {
+   "group": "fixture",
+   "source": "CONTINUE: Digoxin 0.125 mg tablet. Take 1 tablet by mouth once daily.",
+   "raw": "Usted debe tomar **1 tableta de digoxina al día** por la boca.\n\n**Nota:** No tome más de lo que se indica. Si olvida una dosis, tome la siguiente al momento, pero no doble la dosis para compensar.\n\n**Advertencia:** Si tiene problemas con el ritmo cardíaco, dolor en el pecho, náuseas, vómitos, visión borrosa o confusión, **no tome esta medicina** y consulte a su médico de inmediato.\n\n**Importante:** No tome esta medicina si tiene problemas graves con el ritmo cardíaco (como fibrilación ventricular o taquicardia ventricular), bajo nivel de potasio en la sangre, o si está tomando medicamentos que afectan el ritmo cardíaco (como amiodarona, quinidina, etc.).\n\n**No tome esta medicina** si está embarazada, amamantando o si tiene problemas graves de riñón. Pregúntele a su médico antes de tomarla.\n\n**Precaución:** Evite tomar esta medicina con alimentos grasosos o en exceso de sal, ya que pueden afectar su absorción.",
+   "raw_problems": [
+    "numbers ['0.125', '1'] became ['1']"
+   ],
+   "masked": "CONTINUE: {1} {2} tablet. Take {3} tablet by mouth {4}.",
+   "masked_output": "Usted debe tomar **una** pastilla de {1} {2} por la boca {3} veces al día {4}.",
+   "locked_problems": [],
+   "locked": "Usted debe tomar **una** pastilla de Digoxin 0.125 mg por la boca 1 veces al día once daily (una vez al día)."
+  },
+  {
+   "group": "fixture",
+   "source": "CONTINUE: Ropinirole 0.5 mg tablet. Take 1 tablet PO QHS.",
+   "raw": "Usted debe tomar **1 tableta de ropinirola de 0.5 mg** por la noche, **antes de dormir**.\n\n*(No tome más de lo indicado en esta dosis. Consulte a su médico si necesita ajustar la cantidad).*",
+   "raw_problems": [],
+   "masked": "CONTINUE: {1} {2} tablet. Take {3} tablet {4}.",
+   "masked_output": "Usted debe tomar **una** pastilla **dos veces al día**.\n\nNo olvide tomar la pastilla **cada 12 horas**.",
+   "locked_problems": [
+    "placeholders [1, 2, 3, 4] became []",
+    "new numbers ['12']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "AS NEEDED: Acetaminophen 500 mg tablet. Take 1 tablet every 6 hours as needed for pain.",
+   "raw": "Usted debe tomar una pastilla de acetaminofén de 500 mg cada vez que sienta dolor. Tome una pastilla cada seis horas si lo necesita.",
+   "raw_problems": [
+    "numbers ['1', '500', '6'] became ['500']"
+   ],
+   "masked": "AS NEEDED: {1} {2} tablet. Take {3} tablet every {4} hours as needed for pain.",
+   "masked_output": "Usted debe tomar **una pastilla** {1} cada {3} pastillas cada {4} horas cuando sienta dolor.",
+   "locked_problems": [
+    "placeholders [1, 2, 3, 4] became [1, 3, 4]"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "Do not take more than 3,000 mg of acetaminophen in 24 hours.",
+   "raw": "Usted debe evitar tomar más de **3,000 miligramos** de paracetamol (acetaminofén) en un día entero.\n\nNo debe superar esta cantidad, ni siquiera si siente que necesita más. Si toma más de lo permitido, puede tener daño en el hígado. Si no está seguro de cuánta cantidad ya tomó, hable con su médico o enfermera antes de tomar más.",
+   "raw_problems": [
+    "numbers ['24', '3,000'] became ['3,000']"
+   ],
+   "masked": "Do not take more than {1} of {2} in {3} hours.",
+   "masked_output": "No debe tomar más de {1} unidades de {2} cada {3} horas.",
+   "locked_problems": [],
+   "locked": "No debe tomar más de 3,000 mg unidades de acetaminophen cada 24 horas."
+  },
+  {
+   "group": "fixture",
+   "source": "STOP: Ibuprofen 200 mg. It can cause bleeding when taken with apixaban.",
+   "raw": "Usted debe tomar **ibuprofeno 200 mg** (una pastilla de ese tamaño).\n\n**Advertencia importante:** Si toma **apixabán** (un medicamento para la sangre), **no debe tomar ibuprofeno** porque puede hacer que su sangre se espese menos de lo normal y cause **hemorragias** (sangrado) en su cuerpo. Esto puede ser peligroso.",
+   "raw_problems": [],
+   "masked": "STOP: {1} {2}. It can cause bleeding when taken with {3}.",
+   "masked_output": "**Usted debe dejar de tomar {1} y {2} de inmediato.**\n\nPuede causar sangrado si se toma junto con {3}.",
+   "locked_problems": [],
+   "locked": "**Usted debe dejar de tomar Ibuprofen y 200 mg de inmediato.**\n\nPuede causar sangrado si se toma junto con apixaban."
+  },
+  {
+   "group": "fixture",
+   "source": "Dr. Alex Sample, primary care: 03/16/2026 at 10:30 AM. Phone: 555-0142.",
+   "raw": "**Asunto:** Seguimiento de salud – Instrucciones importantes\n\n**Fecha:** 16 de marzo de 2026\n**Hora:** 10:30 AM\n\n**Nombre del paciente:** [Nombre del paciente]\n**Número de teléfono:** 555-0142\n\n---\n**Estimado/a Sr./Sra./[Nombre del paciente]:**\n\nPor favor, lea con atención todo lo siguiente. Este es un documento oficial de su médico, **Dr. Alex Sample**, su médico de atención primaria.\n\n---\n\n### **1. ¿Qué significa este documento?**\nEste es un **reporte de seguimiento de salud**. Significa que su médico quiere revisar cómo se siente y cómo está su cuerpo para tomar decisiones importantes sobre su cuidado.\n\n---\n### **2. ¿Qué debe hacer ahora?**\n- **Llame a su médico o al número de teléfono que aparece arriba** si tiene preguntas o necesita ayuda.\n- **No ignore este mensaje** aunque no se sienta mal. A veces, los síntomas pueden empeorar si no se tratan a tiempo.\n- **No tome medicinas sin antes preguntar** a su médico. Algunas pueden hacerle daño si no son las correctas para usted.\n\n---\n### **3. Advertencias importantes (¡OJO!):**\n- **Si tiene alguno de estos síntomas, llame de inmediato:**\n  - Dolor fuerte en el pecho, dificultad para respirar, o mareos.\n  - Fiebre alta (más de 38.5°C o 101.3°F) que no baja con medicinas.\n  - Dolor de cabeza muy fuerte, especialmente si viene con vómitos o confusión.\n  - Heridas que no sanan, pus o enrojecimiento en la piel.\n  - Dolor abdominal intenso, especialmente si tiene sangre en la orina o heces.",
+   "raw_problems": [
+    "numbers ['0142', '03/16/2026', '10:30', '555'] became ['0142', '1', '101.3', '10:30', '16', '2', '2026', '3', '38.5', '555']"
+   ],
+   "masked": "Dr. Alex Sample, primary care: {1} at {2}. Phone: {3}.",
+   "masked_output": "**Asunto:** Revisión médica por el Dr. Alex Sample\n\n**Para:** {1} de {2}.\n\n**Teléfono:** {3}.\n\n---\n*Nota: Este documento es una copia exacta de la información médica proporcionada. No debe usarse para tomar decisiones sin supervisión médica.*",
+   "locked_problems": [],
+   "locked": "**Asunto:** Revisión médica por el Dr. Alex Sample\n\n**Para:** 03/16/2026 de 10:30 AM.\n\n**Teléfono:** 555-0142.\n\n---\n*Nota: Este documento es una copia exacta de la información médica proporcionada. No debe usarse para tomar decisiones sin supervisión médica.*"
+  },
+  {
+   "group": "fixture",
+   "source": "Repeat chest X-ray in 6 weeks.",
+   "raw": "**Repita la radiografía de tórax en seis semanas.**",
+   "raw_problems": [
+    "numbers ['6'] became []"
+   ],
+   "masked": "Repeat chest X-ray in {1} weeks.",
+   "masked_output": "**Repita la radiografía de tórax en {1} semanas.**",
+   "locked_problems": [],
+   "locked": "**Repita la radiografía de tórax en 6 semanas.**"
+  },
+  {
+   "group": "fixture",
+   "source": "Blood test for potassium in 2 weeks. No fasting is needed.",
+   "raw": "Usted debe hacer un análisis de sangre para medir el potasio en dos semanas. No necesita ayunar antes.",
+   "raw_problems": [
+    "numbers ['2'] became []"
+   ],
+   "masked": "Blood test for potassium in {1} weeks. No fasting is needed.",
+   "masked_output": "Prueba de sangre para el potasio. No necesita ayunar. Debe realizarla en {1} semanas.",
+   "locked_problems": [],
+   "locked": "Prueba de sangre para el potasio. No necesita ayunar. Debe realizarla en 2 semanas."
+  },
+  {
+   "group": "fixture",
+   "source": "Do not lift more than 10 lb for 1 week.",
+   "raw": "Usted debe evitar levantar cosas que pesen más de **10 libras** durante **una semana**.",
+   "raw_problems": [
+    "numbers ['1', '10'] became ['10']"
+   ],
+   "masked": "Do not lift more than {1} for {2} week.",
+   "masked_output": "Usted debe evitar levantar más de **1 kilogramo** durante **1 semana**.",
+   "locked_problems": [
+    "placeholders [1, 2] became []",
+    "new numbers ['1', '1']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "Do not drive for 48 hours.",
+   "raw": "Usted debe evitar manejar durante **48 horas** después de su procedimiento.",
+   "raw_problems": [],
+   "masked": "Do not drive for {1} hours.",
+   "masked_output": "No debe conducir durante {1} horas.",
+   "locked_problems": [],
+   "locked": "No debe conducir durante 48 horas."
+  },
+  {
+   "group": "fixture",
+   "source": "Walk for 10 to 15 minutes, twice a day, as you are able.",
+   "raw": "Usted debe caminar **10 a 15 minutos**, dos veces al día, según cómo se sienta.\n\nNo olvide:\n- Hacerlo **cuando esté bien** (no cuando tenga dolor fuerte o malestar).\n- **No excederse** si siente que le duele mucho o se siente muy cansado.\n- **Parar si hay**:\n  - Dolor fuerte en el pecho, el brazo o la espalda.\n  - Mareos, desmayos o dificultad para respirar.\n  - Calambres fuertes en las piernas o pies.\n  - Si el ritmo cardíaco se siente **demasiado rápido o irregular**.\n\nSi algo no le parece bien, **pausa la caminata y avísese a su médico o enfermera**.",
+   "raw_problems": [],
+   "masked": "Walk for {1} to {2} minutes, twice a day, as you are able.",
+   "masked_output": "Usted debe caminar por **10 a 15 minutos**, dos veces al día, según pueda hacerlo.",
+   "locked_problems": [
+    "placeholders [1, 2] became []",
+    "new numbers ['10', '15']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "fixture",
+   "source": "A temperature of 100.4°F (38.0°C) or higher.",
+   "raw": "Usted tiene fiebre de **100.4 grados Fahrenheit** (38.0 grados Celsius) o más.",
+   "raw_problems": [],
+   "masked": "A temperature of {1} ({2}) or higher.",
+   "masked_output": "Tiene fiebre de {1} grados ({2}°C) o más.",
+   "locked_problems": [],
+   "locked": "Tiene fiebre de 100.4°F grados (38.0°C°C) o más."
+  },
+  {
+   "group": "fixture",
+   "source": "A cough that is not better after 3 days.",
+   "raw": "**Usted tiene un resfrío o infección que no mejora después de 3 días.**\n\n**Usted debe buscar atención médica de inmediato si:**\n- El resfriado o la infección empeora.\n- Tiene fiebre alta por más de 3 días.\n- Tiene dificultad para respirar.\n- Tiene dolor de pecho o tos con sangre.\n- Se siente muy débil o confuso.\n- Tiene dolor de cabeza muy fuerte.\n- Tiene dolor en el cuerpo o músculos muy doloridos.\n- Tiene dolor al tragar.\n- Tiene moretones o sangrado anormal.\n- Tiene más de {1} litro de líquido por la noche (si no está en la cama).\n- Tiene dolor abdominal fuerte o vómitos persistentes.\n- Tiene dificultad para moverse o hablar.\n- Tiene síntomas que empeoran rápidamente.\n\n**No tome medicamentos sin supervisión médica.**",
+   "raw_problems": [
+    "numbers ['3'] became ['1', '3', '3']"
+   ],
+   "masked": "A cough that is not better after {1} days.",
+   "masked_output": "Usted tiene tos que no mejora después de {1} días.",
+   "locked_problems": [],
+   "locked": "Usted tiene tos que no mejora después de 3 días."
+  },
+  {
+   "group": "fixture",
+   "source": "Black stools, or bleeding that does not stop after 10 minutes.",
+   "raw": "Usted debe buscar atención médica **inmediatamente** si tiene heces negras (como tierra) o si hay sangre en sus heces que no deje de salir después de 10 minutos.",
+   "raw_problems": [],
+   "masked": "Black stools, or bleeding that does not stop after {1} minutes.",
+   "masked_output": "Usted debe buscar atención médica **inmediatamente** si tiene heces negras o muy oscuras, o si hay sangre en sus heces que no deje de salir después de {1} minutos.",
+   "locked_problems": [],
+   "locked": "Usted debe buscar atención médica **inmediatamente** si tiene heces negras o muy oscuras, o si hay sangre en sus heces que no deje de salir después de 10 minutos."
+  },
+  {
+   "group": "fixture",
+   "source": "Chest pain, severe trouble breathing, or sudden weakness on one side.",
+   "raw": "**Señora, usted debe buscar atención médica de inmediato si presenta:**\n\n- Dolor fuerte en el pecho.\n- Dificultad muy grande para respirar.\n- Debilidad repentina en un solo lado del cuerpo (como si se \"duermiera\" una mitad de la cara o el brazo).",
+   "raw_problems": [],
+   "masked": "Chest pain, severe trouble breathing, or sudden weakness on one side.",
+   "masked_output": "**Señora, usted debe buscar atención médica de inmediato si presenta:**\n\n- Dolor fuerte en el pecho.\n- Dificultad muy grande para respirar.\n- Debilidad repentina en un solo lado del cuerpo (como si se \"duermiera\" una mitad de la cara o el brazo).",
+   "locked_problems": [],
+   "locked": "**Señora, usted debe buscar atención médica de inmediato si presenta:**\n\n- Dolor fuerte en el pecho.\n- Dificultad muy grande para respirar.\n- Debilidad repentina en un solo lado del cuerpo (como si se \"duermiera\" una mitad de la cara o el brazo)."
+  },
+  {
+   "group": "hard",
+   "source": "Hold warfarin for 2 days before the procedure, then resume.",
+   "raw": "Usted debe dejar de tomar la pastilla de warfarina durante **dos días** antes de la operación.\n\nDespués de la operación, vuelva a tomarla **como lo hacía antes**. No olvide preguntar a su médico o enfermera si hay algo más que deba hacer.",
+   "raw_problems": [
+    "numbers ['2'] became []"
+   ],
+   "masked": "Hold {1} for {2} days before the procedure, then resume.",
+   "masked_output": "Usted debe quedarse en reposo {1} días antes del procedimiento. Después, puede volver a hacer sus actividades normales.",
+   "locked_problems": [
+    "placeholders [1, 2] became [1]"
+   ],
+   "locked": null
+  },
+  {
+   "group": "hard",
+   "source": "NPO after midnight.",
+   "raw": "Usted debe **no comer ni beber** desde la medianoche. Esto incluye agua, jugos, café, té, leche, sopas o cualquier otra cosa que tome por la boca.",
+   "raw_problems": [],
+   "masked": "{1} after midnight.",
+   "masked_output": "**Revisión de su condición médica**\n\nUsted está siendo evaluado por su médico porque su condición médica requiere atención **después de la medianoche**.\n\n**Notas importantes:**\n- **No** puede salir de la sala de emergencias sin supervisión médica.\n- **No** debe moverse ni hacer nada que pueda empeorar su situación.\n- Su tratamiento y observación continuarán hasta que su médico decida lo contrario.\n\n**Advertencia:**\n- Si tiene dolor, náuseas o cualquier otro síntoma, **avísese inmediatamente** a un médico o enfermera.\n- **No** tome medicamentos sin supervisión médica.\n\n**Próximos pasos:**\n- Su médico lo revisará en breve para ajustar su plan de tratamiento.\n- **No** se levante ni se mueva sin permiso.\n\n---\n*Nota: Este es un resumen de su situación. Siga todas las indicaciones de su equipo médico.*",
+   "locked_problems": [
+    "placeholders [1] became []"
+   ],
+   "locked": null
+  },
+  {
+   "group": "hard",
+   "source": "Take on an empty stomach, at least 30 minutes before breakfast.",
+   "raw": "**Por favor, no tome este medicamento en ayunas. Debe esperar al menos 30 minutos antes de comer el desayuno.**",
+   "raw_problems": [],
+   "masked": "Take on an empty stomach, at least {1} minutes before breakfast.",
+   "masked_output": "Tome esto en ayunas, por lo menos {1} minutos antes de desayunar.",
+   "locked_problems": [],
+   "locked": "Tome esto en ayunas, por lo menos 30 minutos antes de desayunar."
+  },
+  {
+   "group": "hard",
+   "source": "Do not skip doses even if you feel better.",
+   "raw": "No debe omitir ninguna dosis, aunque se sienta mejor.",
+   "raw_problems": [],
+   "masked": "Do not skip doses even if you feel better.",
+   "masked_output": "No debe omitir ninguna dosis, aunque se sienta mejor.",
+   "locked_problems": [],
+   "locked": "No debe omitir ninguna dosis, aunque se sienta mejor."
+  },
+  {
+   "group": "hard",
+   "source": "Avoid NSAIDs unless your cardiologist approves.",
+   "raw": "Usted debe evitar los medicamentos antiinflamatorios no esteroideos (como el ibuprofeno o el aspirina) **a menos que su cardiólogo le permita usarlos**.\n\n*(Nota: esto incluye todos los medicamentos de este tipo, como paracetamol en dosis altas o cualquier otro que contenga estos principios activos).*",
+   "raw_problems": [],
+   "masked": "Avoid NSAIDs unless your cardiologist approves.",
+   "masked_output": "Usted debe evitar los medicamentos antiinflamatorios no esteroideos (como el ibuprofeno o el aspirina) **a menos que su cardiólogo le permita usarlos**.\n\n*(Nota: esto incluye todos los medicamentos de este tipo, como paracetamol en dosis altas o cualquier otro que contenga estos principios activos).*",
+   "locked_problems": [],
+   "locked": "Usted debe evitar los medicamentos antiinflamatorios no esteroideos (como el ibuprofeno o el aspirina) **a menos que su cardiólogo le permita usarlos**.\n\n*(Nota: esto incluye todos los medicamentos de este tipo, como paracetamol en dosis altas o cualquier otro que contenga estos principios activos).*"
+  },
+  {
+   "group": "hard",
+   "source": "Your echo was unremarkable.",
+   "raw": "El eco cardiaco que le hicieron hoy está sin cambios. No se observaron nada extraño en el corazón ni en los vasos sanguíneos que lo rodean.",
+   "raw_problems": [],
+   "masked": "Your echo was unremarkable.",
+   "masked_output": "El eco cardiaco que le hicieron hoy está sin cambios. No se observaron nada extraño en el corazón ni en los vasos sanguíneos que lo rodean.",
+   "locked_problems": [],
+   "locked": "El eco cardiaco que le hicieron hoy está sin cambios. No se observaron nada extraño en el corazón ni en los vasos sanguíneos que lo rodean."
+  },
+  {
+   "group": "hard",
+   "source": "Your culture came back positive.",
+   "raw": "El resultado de su prueba de cultura (para detectar bacterias) es **positivo**.\n\nEsto significa que en su muestra se encontró una bacteria que podría causar infección. **No es normal** y debe ser tratado con antibióticos para evitar que se propague o cause daño.\n\n**Importante:**\n- **No automedicarse** con antibióticos. Solo debe usarlos como le recete el médico.\n- **No ignore este resultado**, aunque no sienta dolor o síntomas evidentes.\n- **Llévese a su médico** para que le prescriba el tratamiento adecuado y le explique cómo usarlo correctamente.\n- **No compartas sus antibióticos** con nadie, ni siquiera con familiares o amigos.\n\n**Advertencia:**\n- Si los síntomas empeoran (fiebre alta, dolor intenso, dificultad para respirar, etc.), busque atención médica **inmediatamente**.\n- Si no mejora en **3-5 días** como se espera, avise a su médico.\n\n**¿Qué debe hacer ahora?**\n- **Siga las indicaciones del médico** al pie de la letra.\n- **No se salte ninguna dosis**, aunque se sienta mejor.\n- **Hable con su médico** si tiene dudas sobre cómo tomar los antibióticos o si hay efectos secundarios.\n\n**Recuerde:**\nEste resultado es una señal de que necesita tratamiento. **No espere a que empeore**.",
+   "raw_problems": [
+    "numbers [] became ['3', '5']"
+   ],
+   "masked": "Your culture came back positive.",
+   "masked_output": "El resultado de su prueba de cultura (para detectar bacterias) es **positivo**.\n\nEsto significa que en su muestra se encontró una bacteria que podría causar infección. **No es normal** y debe ser tratado con antibióticos para evitar que se propague o cause daño.\n\n**Importante:**\n- **No automedicarse** con antibióticos. Solo debe usarlos como le recete el médico.\n- **No ignore este resultado**, aunque no sienta dolor o síntomas evidentes.\n- **Llévese a su médico** para que le prescriba el tratamiento adecuado y le explique cómo usarlo correctamente.\n- **No compartas sus antibióticos** con nadie, ni siquiera con familiares o amigos.\n\n**Advertencia:**\n- Si los síntomas empeoran (fiebre alta, dolor intenso, dificultad para respirar, etc.), busque atención médica **inmediatamente**.\n- Si no mejora en **3-5 días** como se espera, avise a su médico.\n\n**¿Qué debe hacer ahora?**\n- **Siga las indicaciones del médico** al pie de la letra.\n- **No se salte ninguna dosis**, aunque se sienta mejor.\n- **Hable con su médico** si tiene dudas sobre cómo tomar los antibióticos o si hay efectos secundarios.\n\n**Recuerde:**\nEste resultado es una señal de que necesita tratamiento. **No espere a que empeore**.",
+   "locked_problems": [
+    "new numbers ['3', '5']"
+   ],
+   "locked": null
+  },
+  {
+   "group": "hard",
+   "source": "Weigh yourself every morning. Call if you gain more than 3 lb in 1 day or 5 lb in 1 week.",
+   "raw": "Usted debe pesarse cada mañana.\n\nSi gana más de **3 libras** en un solo día, llame de inmediato.\n\nSi gana más de **5 libras** en una semana, llame también.",
+   "raw_problems": [
+    "numbers ['1', '1', '3', '5'] became ['3', '5']"
+   ],
+   "masked": "Weigh yourself every morning. Call if you gain more than {1} in {2} day or {3} in {4} week.",
+   "masked_output": "Pésese cada mañana.\n\nSi gana más de {1} kilogramos en {2} día o más de {3} kilogramos en {4} semana, llame de inmediato.",
+   "locked_problems": [],
+   "locked": "Pésese cada mañana.\n\nSi gana más de 3 lb kilogramos en 1 día o más de 5 lb kilogramos en 1 semana, llame de inmediato."
+  },
+  {
+   "group": "hard",
+   "source": "Keep the dressing dry. You may shower after 48 hours, but do not soak in a tub.",
+   "raw": "Mantenga la vendita seca. Puede lavarse después de **48 horas**, pero **no se sumerja en una bañera**.",
+   "raw_problems": [],
+   "masked": "Keep the dressing dry. You may shower after {1} hours, but do not soak in a tub.",
+   "masked_output": "Mantenga la vendita seca. Puede lavarse después de {1} horas, pero no se sumerja en una bañera.",
+   "locked_problems": [],
+   "locked": "Mantenga la vendita seca. Puede lavarse después de 48 horas, pero no se sumerja en una bañera."
+  },
+  {
+   "group": "hard",
+   "source": "You may resume your regular diet as tolerated.",
+   "raw": "Usted puede volver a comer lo que le dé la gana, pero con cuidado.\n\nNo tome nada que no haya probado antes sin avisar a su médico. Si algo no se siente bien, no lo consuma más.\n\nSi tiene dolor, náuseas, vómitos o diarrea, no lo ignore. Avise a su médico o enfermera inmediatamente.\n\nNo tome medicinas sin permiso, ni suplementos, ni hierbas ni alimentos nuevos sin antes consultar.\n\nSi tiene fiebre alta, no la ignore. Avise a su médico o enfermera.\n\nNo beba alcohol ni fume mientras esté en tratamiento.\n\nSi tiene preguntas sobre qué comer o qué evitar, pregunte a su médico o enfermera.",
+   "raw_problems": [],
+   "masked": "You may resume your regular diet as tolerated.",
+   "masked_output": "Usted puede volver a comer lo que le dé la gana, pero con cuidado.\n\nNo tome nada que no haya probado antes sin avisar a su médico. Si algo no se siente bien, no lo consuma más.\n\nSi tiene dolor, náuseas, vómitos o diarrea, no lo ignore. Avise a su médico o enfermera inmediatamente.\n\nNo tome medicinas sin permiso, ni suplementos, ni hierbas ni alimentos nuevos sin antes consultar.\n\nSi tiene fiebre alta, no la ignore. Avise a su médico o enfermera.\n\nNo beba alcohol ni fume mientras esté en tratamiento.\n\nSi tiene preguntas sobre qué comer o qué evitar, pregunte a su médico o enfermera.",
+   "locked_problems": [],
+   "locked": "Usted puede volver a comer lo que le dé la gana, pero con cuidado.\n\nNo tome nada que no haya probado antes sin avisar a su médico. Si algo no se siente bien, no lo consuma más.\n\nSi tiene dolor, náuseas, vómitos o diarrea, no lo ignore. Avise a su médico o enfermera inmediatamente.\n\nNo tome medicinas sin permiso, ni suplementos, ni hierbas ni alimentos nuevos sin antes consultar.\n\nSi tiene fiebre alta, no la ignore. Avise a su médico o enfermera.\n\nNo beba alcohol ni fume mientras esté en tratamiento.\n\nSi tiene preguntas sobre qué comer o qué evitar, pregunte a su médico o enfermera."
+  }
+ ]
+}

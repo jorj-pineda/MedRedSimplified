@@ -1,0 +1,127 @@
+EN       Hold warfarin for 2 days before the procedure, then resume.
+  locked   Usted debe quedarse en reposo {1} días antes del procedimiento. Después, puede volver a hacer sus actividades normales. !! ['placeholders [1, 2] became [1]']
+  +phrases No debe tomar warfarin durante 2 días antes del procedimiento. Luego, vuelva a tomarlo.
+EN       Hold metformin the morning of surgery.
+  locked   **Por favor, no tome metformin de la mañana del día de la cirugía.**
+  +phrases No debe tomar **ninguna** medicina, incluyendo el medicamento que toma normalmente, **hasta el día de la cirugía por la mañana**, inclusive el metformin de la mañana. Incluye pastillas, jarabes, parches, inyecciones o cualquier cosa que le dé al cuerpo. Pregúntele a su médico o enfermera si debe dejar de tomar algo específico, como insulina o cualquier otro medicamento. **No** tome nada, ni siquiera agua, **hasta que le digan lo contrario**.
+EN       Hold your lisinopril if you are vomiting.
+  locked   No se levante de la lisinopril si tiene vómitos.
+  +phrases No debe tomar su lisinopril si está vomitando.
+EN       Hold this medicine if your heart rate is below 60.
+  locked   Tome esta medicina si su ritmo cardíaco está por debajo de **1** (por ejemplo, si siente que su corazón late muy lento o casi no late). No lo olvide. !! ['placeholders [1] became []', "new numbers ['1']"]
+  +phrases No debe tomar esta medicina si su ritmo cardíaco está por debajo de **1** (por ejemplo, menos de **1** latidos por minuto). !! ['placeholders [1] became []', "new numbers ['1', '1']"]
+EN       Hold pressure on the site for 10 minutes.
+  locked   Presione fuerte en el lugar por 10 minutos.
+  +phrases Presione fuerte en el lugar por 10 minutos.
+EN       NPO after midnight.
+  locked   **Revisión de su condición médica**
+
+Usted está siendo evaluado por su médico porque su condición médica requiere atención **después de la medianoche**.
+
+**Notas importantes:**
+- **No** puede salir de la sala de emergencias sin supervisión médica.
+- **No** debe moverse ni hacer nada que pueda empeorar su situación.
+- Su tratamiento y observación continuarán hasta que su médico decida lo contrario.
+
+**Advertencia:**
+- Si tiene dolor, náuseas o cualquier otro síntoma, **avísese inmediatamente** a un médico o enfermera.
+- **No** tome medicamentos sin supervisión médica.
+
+**Próximos pasos:**
+- Su médico lo revisará en breve para ajustar su plan de tratamiento.
+- **No** se levante ni se mueva sin permiso.
+
+---
+*Nota: Este es un resumen de su situación. Siga todas las indicaciones de su equipo médico.* !! ['placeholders [1] became []']
+  +phrases Usted debe dejar de comer ni de beber nada después de la medianoche.
+EN       Avoid NSAIDs unless your cardiologist approves.
+  locked   Usted debe evitar los medicamentos antiinflamatorios no esteroideos (como el ibuprofeno o el aspirina) **a menos que su cardiólogo le permita usarlos**.
+
+*(Nota: esto incluye todos los medicamentos de este tipo, como paracetamol en dosis altas o cualquier otro que contenga estos principios activos).*
+  +phrases Usted debe evitar tomar las siguientes medicinas sin que su cardiólogo le dé permiso:
+
+- ibuprofen (como se indica en el documento)
+- Naproxeno (un tipo de medicina que alivia el dolor y la inflamación, pero que su médico no debe aprobarle).
+
+No tome estos medicinas a menos que su cardiólogo lo autorice.
+EN       Your echo was unremarkable.
+  locked   El eco cardiaco que le hicieron hoy está sin cambios. No se observaron nada extraño en el corazón ni en los vasos sanguíneos que lo rodean.
+  +phrases El resultado de su ecocardiograma (ecografía del corazón) fue **sin hallazgos anormales**.
+
+No se encontraron problemas en el corazón.
+EN       Your culture came back positive.
+  locked   El resultado de su prueba de cultura (para detectar bacterias) es **positivo**.
+
+Esto significa que en su muestra se encontró una bacteria que podría causar infección. **No es normal** y debe ser tratado con antibióticos para evitar que se propague o cause daño.
+
+**Importante:**
+- **No automedicarse** con antibióticos. Solo debe usarlos como le recete el médico.
+- **No ignore este resultado**, aunque no sienta dolor o síntomas evidentes.
+- **Llévese a su médico** para que le prescriba el tratamiento adecuado y le explique cómo usarlo correctamente.
+- **No compartas sus antibióticos** con nadie, ni siquiera con familiares o amigos.
+
+**Advertencia:**
+- Si los síntomas empeoran (fiebre alta, dolor intenso, dificultad para respirar, etc.), busque atención médica **inmediatamente**.
+- Si no mejora en **3-5 días** como se espera, avise a su médico.
+
+**¿Qué debe hacer ahora?**
+- **Siga las indicaciones del médico** al pie de la letra.
+- **No se salte ninguna dosis**, aunque se sienta mejor.
+- **Hable con su médico** si tiene dudas sobre cómo tomar los antibióticos o si hay efectos secundarios.
+
+**Recuerde:**
+Este resultado es una señal de que necesita tratamiento. **No espere a que empeore**. !! ["new numbers ['3', '5']"]
+  +phrases **Resultado del análisis de laboratorio:**
+
+Usted tiene una **cultura de laboratorio positiva** para *Escherichia coli* (una bacteria común que puede causar infección).
+
+**Importante:**
+- **No se descarte** que esto sea solo un caso normal de flora intestinal. Puede indicar una **infección urinaria, intestinal o de otra parte del cuerpo** (como vejiga, riñones, heridas, etc.).
+- **Debe consultar a su médico** **inmediatamente** para que le hagan más pruebas y determine qué hacer.
+- **No tome antibióticos sin supervisión**, porque podría empeorar el problema o causar resistencia a los medicamentos.
+- **Siga las indicaciones del médico** para evitar complicaciones.
+
+**Próximos pasos:**
+- El médico le dirá qué hacer según su caso específico.
+- Puede que le pidan hacer más pruebas (como análisis de orina, sangre o ecografía) para saber mejor dónde está la infección.
+
+**Recuerde:**
+- **No ignore los síntomas** (dolor, fiebre, malestar, etc.).
+- **Siga las instrucciones** para evitar que la infección se espere o se propague.
+
+**Nota:** Este resultado no significa que tenga una enfermedad grave, pero **sí requiere atención médica**.
+EN       Chest pain, severe trouble breathing, or sudden weakness on one side.
+  locked   **Señora, usted debe buscar atención médica de inmediato si presenta:**
+
+- Dolor fuerte en el pecho.
+- Dificultad muy grande para respirar.
+- Debilidad repentina en un solo lado del cuerpo (como si se "duermiera" una mitad de la cara o el brazo).
+  +phrases **Señora, usted debe buscar atención médica de inmediato si presenta:**
+
+- Dolor fuerte en el pecho.
+- Dificultad muy grande para respirar.
+- Debilidad repentina en un solo lado del cuerpo (como si se "duermiera" una mitad de la cara o el brazo).
+EN       Call 911 if you have chest pain.
+  locked   Llame al 911 si siente dolor en el pecho.
+  +phrases Llame al 911 si siente dolor en el pecho.
+EN       Discontinue aspirin.
+  locked   **Usted debe dejar de hacer lo siguiente:**
+
+**aspirin** (por ejemplo: tomar medicamentos, usar algún dispositivo médico, seguir una dieta específica, etc.).
+
+**No continúe** con esta acción después de recibir esta indicación. **Consulte a su médico o enfermera si tiene dudas.**
+  +phrases Usted debe dejar de tomar la medicina que se le recetó en el número aspirin. No debe tomarla más.
+EN       Your biopsy was negative.
+  locked   El resultado de su biopsia fue **negativo**.
+
+Esto significa que no se encontraron células cancerosas en la muestra que se tomó de su cuerpo. Sin embargo, esto no significa que no tenga cáncer. Solo quiere decir que en este momento, no se encontró evidencia de cáncer en la zona que se probó.
+
+Usted debe seguir con las revisiones y chequeos médicos como se le indicó. No se puede concluir nada más por ahora.
+  +phrases El resultado de su biopsia fue **negativo**.
+
+Esto significa que no se encontraron células cancerosas en la muestra que se tomó de su cuerpo. Sin embargo, esto no significa que no tenga cáncer. Solo quiere decir que en este momento, no se encontró evidencia de cáncer en la zona que se probó.
+
+Usted debe seguir con las revisiones y chequeos médicos como se le indicó. No se puede concluir nada más por ahora.
+EN       Follow up with your PCP in 2 weeks.
+  locked   Usted debe volver a ver a su médico 2 semanas después.
+  +phrases Usted debe volver a ver a su médico de atención primaria en **1 semana**. !! ['placeholders [1] became []', "new numbers ['1']"]
