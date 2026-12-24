@@ -394,10 +394,7 @@ fn accepts_different_ways_to_say_the_same_thing() {
             "Avoid aspirin unless your doctor approves.",
             "No tome {1} a menos que su médico lo apruebe.",
         ),
-        (
-            "Take up to 4 tablets daily.",
-            "Tome hasta {1} tabletas {2}.",
-        ),
+        ("Take up to 4 tablets daily.", "Tome {1} tabletas {2}."),
         ("Stop aspirin and ibuprofen.", "Suspenda {1} e {2}."),
         ("Take 5 mg once.", "Tome {1} una vez."),
         ("Call your doctor tomorrow.", "Llame a su médico mañana."),
@@ -557,7 +554,7 @@ fn rejects_instructions_that_move_or_disappear() {
             "Take 1 tablet or 2 tablets.",
             "Tome {1} tableta y {2} tabletas.",
         ),
-        ("Do not take more than 2 tablets.", "No tome {1} tabletas."),
+        ("Do not take more than 2 tablets.", "Tome {1} tabletas."),
         ("Do not drive until Friday.", "No conduzca."),
         ("Come back on Monday.", "Regrese el martes."),
         ("Take 2 (500 mg) tablets.", "Tome {1} {2} tabletas."),
@@ -650,4 +647,298 @@ fn leaves_the_original_when_a_value_cannot_be_explained() {
         DateOrder::of_document("29/02/2024"),
         Some(DateOrder::DayFirst)
     );
+}
+
+/// The translation as the app shows it, or nothing if the model's text does not pass.
+fn translation(source: &str, rewrite: &str) -> Option<String> {
+    let rewrite = locked(source).verify(rewrite, Spanish).ok()?;
+    Some(rewrite.text())
+}
+
+#[test]
+fn keeps_a_limit_and_its_number_together() {
+    for (source, limit) in [
+        ("up to 4", "hasta 4"),
+        ("at least 4", "al menos 4"),
+        ("at most 4", "como máximo 4"),
+        ("a maximum of 4", "como máximo 4"),
+        ("no more than 4", "no más de 4"),
+        ("no less than 4", "no menos de 4"),
+        ("less than 4", "menos de 4"),
+        ("more than two", "más de dos"),
+        ("4 or more", "4 o más"),
+        ("two or fewer", "dos o menos"),
+        ("1 to 2", "1 a 2"),
+        ("one to two", "uno a dos"),
+        ("1 or 2", "1 o 2"),
+        ("up to 1 to 2", "hasta 1 a 2"),
+        ("between 2 and 4", "entre 2 y 4"),
+    ] {
+        let sentence = format!("Take {source} tablets.");
+        assert_eq!(locked(&sentence).text_for_model(), "Take {1} tablets.");
+        let expected = format!("Tome {source} ({limit}) tabletas.");
+        assert_eq!(
+            translation(&sentence, "Tome {1} tabletas."),
+            Some(expected),
+            "{source}"
+        );
+    }
+    let text = finish(
+        "Do not exceed 6 tablets in 24 hours.",
+        "Tome {1} tabletas en {2} horas.",
+        Spanish,
+    );
+    assert_eq!(
+        text,
+        "Tome Do not exceed 6 (no más de 6) tabletas en 24 horas."
+    );
+    let text = finish(
+        "Call if blood sugar is below 70 or above 250.",
+        "Llame si su azúcar está {1}.",
+        Spanish,
+    );
+    assert_eq!(
+        text,
+        "Llame si su azúcar está below 70 or above 250 (menos de 70 o más de 250)."
+    );
+    let text = finish("Use it up to TID.", "Use it {1}.", English);
+    assert_eq!(text, "Use it up to TID (up to three times a day).");
+}
+
+#[test]
+fn rejects_a_changed_limit_or_range() {
+    for (source, rewrite) in [
+        (
+            "Do not exceed 6 tablets in 24 hours.",
+            "No tome menos de {1} tabletas en {2} horas.",
+        ),
+        ("Limit to 2 tablets.", "Tome al menos {1} tabletas."),
+        (
+            "Call if blood sugar is below 70 or above 250.",
+            "Llame si su azúcar está por encima de {1}.",
+        ),
+        ("Take 2 tablets.", "Tome {1} tabletas o más."),
+        // The limit is not next to its number.
+        ("Rest for 3 days or longer.", "Descanse por {1} días."),
+        (
+            "Rest for 3 days or longer.",
+            "Descanse por {1} días o menos.",
+        ),
+        (
+            "Rest for at least a week.",
+            "Descanse por no más de una semana.",
+        ),
+        (
+            "Take 1 tablet to 2 tablets.",
+            "Tome {1} tableta y {2} tabletas.",
+        ),
+        (
+            "Limit your activity for 2 weeks.",
+            "Haga actividad por {1} semanas.",
+        ),
+        // "Less" before "more" must stay in that order.
+        (
+            "Eat less salt and more fruit.",
+            "Coma más sal y menos fruta.",
+        ),
+    ] {
+        assert!(rejection(source, rewrite).is_some(), "{source} {rewrite}");
+    }
+    for source in [
+        "The maximum dose is 4 tablets.",
+        "Limit fluids to 2 liters.",
+        "Limit: 4 tablets.",
+        // Can also mean "during 2 hours".
+        "Give the dose over 2 hours.",
+        "Place the thermometer under one arm.",
+    ] {
+        assert!(left_original(source).is_some(), "{source}");
+    }
+}
+
+#[test]
+fn keeps_how_often_when_it_has_no_number() {
+    for (source, rewrite, expected) in [
+        (
+            "Take 1 tablet a day.",
+            "Tome {1} tableta {2}.",
+            "Tome 1 tableta a day (al día).",
+        ),
+        (
+            "Drink 8 glasses of water per day.",
+            "Beba {1} vasos de agua {2}.",
+            "Beba 8 vasos de agua per day (al día).",
+        ),
+        (
+            "Take 2 tablets a week.",
+            "Tome {1} tabletas {2}.",
+            "Tome 2 tabletas a week (a la semana).",
+        ),
+        (
+            "Take 1 tablet every 4 hours as necessary.",
+            "Tome {1} tableta {2}.",
+            "Tome 1 tableta every 4 hours as necessary (cada 4 horas, solo si lo necesita).",
+        ),
+        (
+            "Take 1 tablet if required.",
+            "Tome {1} tableta {2}.",
+            "Tome 1 tableta if required (solo si lo necesita).",
+        ),
+        // Not how often.
+        (
+            "Take 1 tablet for a day.",
+            "Tome {1} tableta por un día.",
+            "Tome 1 tableta por un día.",
+        ),
+        (
+            "Take 1 tablet an hour before meals.",
+            "Tome {1} tableta una hora antes de comer.",
+            "Tome 1 tableta una hora antes de comer.",
+        ),
+    ] {
+        assert_eq!(
+            translation(source, rewrite),
+            Some(expected.to_string()),
+            "{source}"
+        );
+    }
+    for (source, rewrite) in [
+        ("Take 1 tablet a day.", "Tome {1} tableta por un día."),
+        ("Take a pill a day.", "Tome una pastilla por un día."),
+        (
+            "Take 1 tablet every 4 hours as required.",
+            "Tome {1} tableta durante {2}.",
+        ),
+        (
+            "Take 1 tablet with each meal.",
+            "Tome {1} tableta con una comida.",
+        ),
+        ("Take 5 mg for 5 days.", "Tome {1} en {2} días."),
+        ("Come back in 2 weeks.", "Regrese por {1} semanas."),
+    ] {
+        assert!(rejection(source, rewrite).is_some(), "{source} {rewrite}");
+    }
+    for source in [
+        // This could also mean "one day before surgery".
+        "Take 2 tablets a day before surgery.",
+        "Take 2 tablets an hour.",
+        "Take 1 tablet as required by your doctor.",
+    ] {
+        assert!(left_original(source).is_some(), "{source}");
+    }
+}
+
+#[test]
+fn leaves_hold_alone_when_it_means_keep() {
+    for source in [
+        "Hold the medication for 0.5 minutes before swallowing.",
+        "Hold this medicine for 30s.",
+        "Hold this medicine for 30.",
+        "Hold the dose for 10 counts.",
+        "Hold the medicine. Swallow it after one minute.",
+    ] {
+        assert_eq!(
+            left_original(source),
+            Some(LeaveOriginal::UnclearPhrase),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn keeps_a_not_in_its_own_clause() {
+    let negation = Some(Rejection::Negation);
+    for (source, rewrite) in [
+        (
+            "If you have bleeding, do not take warfarin.",
+            "Si no tiene sangrado, tome {1}.",
+        ),
+        (
+            "Do not take warfarin if you have bleeding.",
+            "Si no tiene sangrado, tome {1}.",
+        ),
+        (
+            "If you have bleeding, stop warfarin.",
+            "Si deja de sangrar, tome {1}.",
+        ),
+        (
+            "Do not drive if you feel dizzy.",
+            "Maneje si no se siente mareado.",
+        ),
+        (
+            "You may walk, but do not drive.",
+            "No camine, pero puede manejar.",
+        ),
+        (
+            "Keep it dry and do not remove it.",
+            "No lo mantenga seco y quítelo.",
+        ),
+        ("Do not eat or drink.", "No coma y beba."),
+        (
+            "Do not remove it and keep it dry.",
+            "No lo quite y no lo mantenga seco.",
+        ),
+    ] {
+        assert_eq!(rejection(source, rewrite), negation, "{source} {rewrite}");
+    }
+    for (source, rewrite) in [
+        (
+            "If you have bleeding, do not take warfarin.",
+            "Si tiene sangrado, no tome {1}.",
+        ),
+        (
+            "Do not take warfarin if you have bleeding.",
+            "Si tiene sangrado, no tome {1}.",
+        ),
+        (
+            "You may walk, but do not drive.",
+            "Puede caminar, pero no maneje.",
+        ),
+        (
+            "No driving, heavy lifting, or alcohol.",
+            "No maneje, no levante cosas pesadas y no beba alcohol.",
+        ),
+    ] {
+        assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
+    }
+}
+
+#[test]
+fn never_explains_one_number_as_two() {
+    let text = finish("Take one half tablet.", "Tome {1} tableta.", Spanish);
+    assert_eq!(text, "Tome one half (la mitad) tableta.");
+    for source in [
+        "Inject twenty four units.",
+        "Inject twenty-four units.",
+        "Take 1 half tablet.",
+        "Take two and one half tablets.",
+        "Take two thirds of a tablet.",
+        "Take at least thirty five units.",
+        "Follow-up appointments: 3/4–3/5.",
+        "Follow-up appointments: 3/4 to 3/5.",
+        "Follow-up appointments: 03/04–03/05.",
+        "Follow-up appointments: 3/4-6.",
+        "Come between 3/1/2026 and 3/5/2026.",
+    ] {
+        assert!(left_original(source).is_some(), "{source}");
+    }
+}
+
+/// Each line has an invented sentence and a translation of its locked text.
+fn sentences(file: &str) -> Vec<(&str, &str)> {
+    let lines = file.lines().map(|line| line.split_once(" | ").unwrap());
+    lines.collect()
+}
+
+#[test]
+fn tells_wrong_translations_from_right_ones() {
+    for (source, rewrite) in sentences(include_str!("wrong-translations.txt")) {
+        // A sentence that never reaches the model is also safe.
+        let is_accepted =
+            lock(source, None).is_ok_and(|segment| segment.verify(rewrite, Spanish).is_ok());
+        assert!(!is_accepted, "{source} {rewrite}");
+    }
+    for (source, rewrite) in sentences(include_str!("right-translations.txt")) {
+        assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
+    }
 }

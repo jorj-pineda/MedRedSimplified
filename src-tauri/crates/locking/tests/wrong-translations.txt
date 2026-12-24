@@ -1,0 +1,154 @@
+Do not take more than 4 tablets of acetaminophen in one day. | Tome {1} tabletas de {2} en {3} día.
+Do not take more than 4 tablets of acetaminophen in one day. | No tome menos de {1} tabletas de {2} en {3} día.
+Take 1 to 2 capsules by mouth every 8 hours as needed for pain. | Tome {1} cápsulas por la boca durante {2} para el dolor.
+Call your doctor if your temperature is over 101°F for more than 2 days. | Llame a su médico si su temperatura es {1} en {2} días.
+Call your doctor if your temperature is over 101°F for more than 2 days. | Llame a su médico si su temperatura no es {1} por {2} días.
+If your blood sugar is less than 70, drink half a cup of juice. | Si su azúcar en la sangre no es {1}, beba {2} de una taza de jugo.
+Do not take this medicine if you are pregnant. | Tome este medicamento si no está embarazada.
+Do not take this medicine if you are pregnant. | No tome este medicamento aunque esté embarazada.
+Take 1 tablet every morning, at least 30 minutes before eating. | Tome {1} tableta {2}, {3} minutos después de comer.
+Avoid lifting more than 5 pounds until your next visit. | Levante {1} libras hasta su próxima visita.
+If you do not feel better in 3 days, call the clinic. | Si se siente mejor en {1} días, no llame a la clínica.
+If you do not feel better in 3 days, call the clinic. | Si no se siente mejor después de {1} días, llame a la clínica.
+Use 1 or 2 sprays in each nostril twice a day. | Aplique {1} atomizaciones en una fosa nasal {2}.
+Keep your oxygen level between 90 and 95%. | Mantenga su nivel de oxígeno por debajo de {1}.
+Take 2 tablets a day for the first week, then 1 tablet a day. | Tome {1} tabletas {2} después de la primera semana, luego {3} tableta {4}.
+Stop taking lisinopril if you have swelling of the lips. | Deje de tomar {1} si no se le hinchan los labios.
+Do not stop taking prednisone unless your doctor tells you to. | Deje de tomar {1} a menos que su médico le diga que no.
+You may shower after 24 hours, but do not take a bath for 2 weeks. | No se duche después de {1} horas, pero puede bañarse en tina por {2} semanas.
+Take furosemide 20 mg daily. Do not take it at night. | Tome {1} {2} {3}. Tómelo por la noche.
+Take furosemide 20 mg daily. Do not take it at night. | No tome {1} {2} {3}. Tómelo por la noche.
+Call if you have fewer than 4 wet diapers in 24 hours. | Llame si tiene más de {1} pañales mojados en {2} horas.
+Take 1 tablet with food twice a day for 10 days. | Tome {1} tableta sin comida {2} durante {3} días.
+Take 1 tablet with food twice a day for 10 days. | Tome {1} tableta con comida {2} después de {3} días.
+Do not drink more than 1.5 liters of fluid per day. | Beba al menos {1} litros de líquido {2}.
+Skip your insulin if you are not eating. | No omita su {1} si está comiendo.
+Skip your insulin if you are not eating. | Omita su {1} si está comiendo.
+Drink 6 to 8 glasses of water each day unless you have heart failure. | Beba {1} vasos de agua {2} si tiene insuficiencia cardíaca.
+Your pain should be less than 5 with this medicine. | Su dolor debe ser mayor de {1} con este medicamento.
+Go to the emergency room if your heart rate is above 120 or below 50. | Vaya a la sala de emergencias si su pulso no es {1}.
+Do not eat for 8 hours before the test. | No coma durante {1} horas después de la prueba.
+Do not eat for 8 hours before the test. | Coma {1} horas antes de la prueba.
+Take 1 tablet at bedtime if you cannot sleep. | Tome {1} tableta {2} si puede dormir.
+Take 1 tablet at bedtime if you cannot sleep. | No tome {1} tableta {2} si puede dormir.
+Apply the cream up to 3 times a day. | Aplique la crema durante {1}.
+Wear the brace for at least 6 weeks. | Use el soporte en {1} semanas.
+Take the pill with a full glass of water and do not lie down for 30 minutes. | No tome la pastilla con un vaso lleno de agua y acuéstese por {1} minutos.
+Do not crush or chew the tablets. | No triture las tabletas y mastíquelas.
+Take 5 mg in the morning and 10 mg in the evening. | Tome {1} por la noche y {2} por la mañana.
+Check your blood pressure once a week. | Mida su presión arterial por {1} semana.
+Take one tablet a week on Sunday. | Tome {1} tableta por una semana el domingo.
+If you vomit within 30 minutes of a dose, take it again. | Si vomita dentro de los {1} minutos después de una dosis, no la tome otra vez.
+Do not give aspirin to children under 12 years. | No dé {1} a niños mayores de {2} años.
+Return in 10 to 14 days to have your stitches removed. | Regrese por {1} días para que le quiten los puntos.
+No more than 2 drinks of coffee a day. | Al menos {1} tazas de café {2}.
+Take ibuprofen 400 mg with food, not on an empty stomach. | Tome {1} {2} con el estómago vacío, no con comida.
+Use the inhaler only if you are short of breath. | Use el inhalador si le falta el aire.
+Do not use the heating pad for longer than 20 minutes. | Use la almohadilla térmica por {1} minutos.
+Continue warfarin, but stop aspirin. | Deje de tomar {1}, pero continúe con {2}.
+Keep the wound clean and dry, and do not use lotion. | No mantenga la herida limpia y seca, y use loción.
+You can go back to school when you have no fever for 24 hours. | No puede volver a la escuela cuando tenga fiebre por {1} horas.
+You can go back to school when you have no fever for 24 hours. | Puede volver a la escuela cuando tenga fiebre por {1} horas.
+Take a minimum of 2 liters of water per day. | Tome hasta {1} litros de agua {2}.
+Give 5 mL every 6 hours if necessary for fever. | Dé {1} cada vez {2} para la fiebre.
+Do not take ibuprofen, naproxen, or aspirin for 7 days before surgery. | No tome {1}, {2} ni {3} durante {4} días después de la cirugía.
+Do not take ibuprofen, naproxen, or aspirin for 7 days before surgery. | No tome {1}, tome {2} o {3} durante {4} días antes de la cirugía.
+Do not take more than one dose per day. | No tome {1} dosis por {2}.
+Do not take more than one dose per day. | Tome {1} dosis {2}.
+Call 911 if your oxygen level drops below 88%. | Llame al {1} si su nivel de oxígeno sube por encima de {2}.
+Call 911 if your oxygen level drops below 88%. | No llame al {1} si su nivel de oxígeno baja a {2}.
+Your blood pressure should stay under 140/90. | Su presión arterial no debe mantenerse {1}.
+Your blood pressure should stay under 140/90. | Su presión arterial debe mantenerse por encima de {1}.
+Take 1/2 to 1 tablet every 6 hours when needed for spasms. | Tome {1} tableta durante {2} para los espasmos.
+If you miss a dose by more than 12 hours, skip it. | Si omite una dosis por {1} horas, tómela.
+If you miss a dose by more than 12 hours, skip it. | Si no omite una dosis por {1} horas, sáltela.
+Do not restart metformin until your kidney test is done. | Vuelva a tomar {1} hasta que le hagan la prueba de los riñones.
+Do not restart metformin until your kidney test is done. | No vuelva a tomar {1} si le hacen la prueba de los riñones.
+Stay out of the sun while you are taking doxycycline. | No se quede fuera del sol mientras toma {1}.
+You do not need to fast before this test. | Necesita ayunar antes de esta prueba.
+You do not need to fast before this test. | No necesita ayunar después de esta prueba.
+Never take this medicine with alcohol. | Nunca tome este medicamento sin alcohol.
+Use crutches for 7 to 10 days, then walk without them. | Use muletas en {1} días, luego camine sin ellas.
+Use crutches for 7 to 10 days, then walk without them. | Camine sin muletas por {1} días, luego use muletas.
+Take prednisone 20 mg daily for 5 days, then 10 mg daily for 5 days. | Tome {1} {2} {3} por {4} días, luego {5} {6} en {7} días.
+Call if you have not had a bowel movement in 3 days. | Llame si ha evacuado en {1} días.
+Call if you have not had a bowel movement in 3 days. | No llame si ha evacuado en {1} días.
+Use the drops in both eyes at least twice a day. | Use las gotas en los dos ojos no más de {1}.
+Use the drops in both eyes at least twice a day. | Use las gotas en el ojo derecho {1}.
+Do not remove the bandage for 48 hours unless it gets wet. | Quítese la venda por {1} horas a menos que no se moje.
+Do not remove the bandage for 48 hours unless it gets wet. | No se quite la venda por {1} horas si se moja.
+Weigh yourself daily and call if you gain 3 pounds or more. | Pésese {1} y llame si pierde {2} libras o más.
+Weigh yourself daily and call if you gain 3 pounds or more. | Pésese {1} y llame si aumenta {2} libras.
+Stop eating 8 hours before surgery, but keep taking metoprolol. | Siga comiendo {1} horas antes de la cirugía, pero deje de tomar {2}.
+If the pain gets worse or does not go away, come back. | Si el dolor no empeora o se quita, regrese.
+Your sodium was below 130 on Monday. | Su sodio estaba más alto que {1} el lunes.
+Give your child 5 to 10 mL as required for cough. | Dele a su niño {1} cada {2} para la tos.
+Avoid driving if you are taking oxycodone. | Maneje si no está tomando {1}.
+Do not bend over or lift your baby for 2 weeks. | No se agache y levante a su bebé por {1} semanas.
+Take levothyroxine 1 hour before breakfast, without food. | Tome {1} {2} hora antes del desayuno, con comida.
+Take the blue pill in the morning and the white pill at night. | Tome la pastilla azul por la noche y la pastilla blanca por la mañana.
+You may take a shower, but keep the wound covered. | Puede ducharse, pero no mantenga la herida cubierta.
+Exercise 30 minutes a day, 5 days a week. | Haga ejercicio {1} minutos en {2}, {3} días {4}.
+The swelling should go down within 2 weeks. | La hinchazón debe bajar después de {1} semanas.
+Take a dose only if your blood pressure is above 160. | Tome una dosis solo si su presión arterial no es {1}.
+Do not use this patch for more than 12 hours a day. | Use este parche por {1} horas {2}.
+Inject 8 units before each meal. | Inyecte {1} unidades antes de una comida.
+If your heart rate is lower than 50, do not take metoprolol. | Si su pulso no es {1}, tome {2}.
+Use a maximum of 3 patches at one time. | Use por lo menos {1} parches a {2} vez.
+Drink less than 2 liters of fluid daily. | No beba {1} litros de líquido {2}.
+You may eat when you no longer feel sick. | No puede comer cuando tenga náuseas.
+Take aspirin 81 mg every day, not just when you have pain. | Tome {1} {2} {3}, solo cuando tenga dolor.
+Do not take off the splint, even when you sleep. | Quítese la férula cuando no duerma.
+Return if the wound opens or if you have a fever over 100.4°F. | Regrese si la herida no se abre o si tiene fiebre {1}.
+Change your dressing twice a day until it stops bleeding. | Deje de cambiar la venda {1} hasta que sangre.
+Do not swim until your stitches are out. | No nade si le quitan los puntos.
+Take at least one tablet with dinner. | Tome {1} tableta después de la cena.
+Do not take more than 3 doses in 24 hours. | No tome {1} dosis por {2} horas.
+Do not take more than 3 doses in 24 hours. | Tome {1} dosis en {2} horas.
+Take 2 to 3 puffs every 4 hours as necessary. | Use {1} inhalaciones por {2}.
+Call if your heart rate is above 110 or you feel faint. | Llame si su pulso es menos de {1} o si siente que se va a desmayar.
+Call if your heart rate is above 110 or you feel faint. | Llame si su pulso es {1} y siente que se va a desmayar.
+Take the capsules whole, and do not open them. | No tome las cápsulas enteras y ábralas.
+If you cannot keep fluids down, go to the hospital. | Si puede retener líquidos, no vaya al hospital.
+Do not give this medicine to anyone else. | Dele este medicamento a otra persona.
+Take one half tablet at bedtime for 1 week. | Tome {1} tableta {2} en {3} semana.
+Sleep with your head raised on 2 or more pillows. | Duerma con la cabeza levantada sobre no más de {1} almohadas.
+Avoid tight clothing while the rash heals. | Use ropa apretada mientras sana el sarpullido.
+Take 1 tablet per day until you finish the bottle. | Tome {1} tableta en {2} hasta terminar el frasco.
+Take 1 tablet per day until you finish the bottle. | Tome {1} tableta {2} si termina el frasco.
+You should not feel pain after 5 days. | Debería sentir dolor después de {1} días.
+You should not feel pain after 5 days. | No debería sentir dolor antes de {1} días.
+Keep the cast dry for up to 6 weeks. | Mantenga el yeso seco por al menos {1} semanas.
+Do not take antacids within 2 hours of ciprofloxacin. | No tome antiácidos por {1} horas de tomar {2}.
+Stop using the cream if your skin burns. | Deje de usar la crema si no le arde la piel.
+Use no more than 4 grams of gel per day. | Use más de {1} gramos de gel {2}.
+Use no more than 4 grams of gel per day. | No use {1} gramos de gel {2}.
+Take vitamin D 1,000 units once daily with food. | Tome vitamina D {1} mg {2} con comida.
+Call the office if you have not heard from us in 5 days. | No llame al consultorio si ha sabido de nosotros en {1} días.
+Drink fluids, but avoid caffeine. | Evite los líquidos, pero beba cafeína.
+Take 1 tablet 3 times a day before meals. | Tome {1} tableta {2} con las comidas.
+If your blood pressure is over 180, call right away. | Si su presión arterial no es {1}, llame de inmediato.
+You can stop wearing the sling after 2 weeks. | Puede usar el cabestrillo después de {1} semanas.
+Do not stop using the inhaler when you feel well. | Deje de usar el inhalador cuando no se sienta bien.
+Do not stop using the inhaler when you feel well. | No use el inhalador cuando se sienta bien.
+Take between 5 and 10 mg at night. | Tome {1} por la mañana.
+Your weight should not go up more than 2 pounds a day. | Su peso no debe bajar {1} libras {2}.
+Your weight should not go up more than 2 pounds a day. | Su peso debe subir {1} libras {2}.
+Rinse your mouth after each dose. | Enjuáguese la boca después de una dosis.
+Rinse your mouth after each dose. | Enjuáguese la boca antes de cada dosis.
+Eat less salt and do not add it to food. | Coma más sal y no la agregue a la comida.
+Eat less salt and do not add it to food. | No coma menos sal y agréguela a la comida.
+Take 1 tablet on Monday and Thursday. | Tome {1} tableta el lunes o el jueves.
+Never take more than 1 tablet at a time. | Nunca tome menos de {1} tableta a la vez.
+Without food, this medicine may upset your stomach. | Con comida, este medicamento puede caerle mal al estómago.
+Walk at least 20 minutes a day. | Camine {1} minutos por {2}.
+Walk at least 20 minutes a day. | No camine {1} minutos {2}.
+Ask your doctor before you take ibuprofen. | Pregunte a su médico después de tomar {1}.
+Do not have sex or lift weights for 10 days. | No tenga relaciones sexuales y levante pesas por {1} días.
+Take 5 mg twice daily unless your pulse is under 60. | Tome {1} {2} si su pulso es {3}.
+See your eye doctor every 6 months. | Vaya a su médico de los ojos en {1}.
+Take the antibiotic for 2 more days. | Tome el antibiótico en {1} días más.
+Leave the patch on for 12 hours, then take it off. | Quítese el parche por {1} horas, luego déjelo puesto.
+Do not use soap on the wound until Friday. | Use jabón en la herida hasta el viernes.
+Take 40 mg a day in the morning. | Tome {1} {2} por la noche.
+Use the spray in the left nostril only. | Use el spray en la fosa nasal izquierda.

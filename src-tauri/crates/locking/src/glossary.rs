@@ -42,7 +42,11 @@ pub const TERMS: &[Term] = &[
     term(r"QAM\b", "every morning", "cada mañana"),
     term(r"QPM\b", "every afternoon or evening", "cada tarde o noche"),
     term(r"P\.R\.N\b\.?|PRN\b", "as needed", "solo si lo necesita"),
-    term(r"(?:as|if|when) needed\b", "", "solo si lo necesita"),
+    term(
+        r"(?:as|if|when) (?:needed|necessary|required)\b",
+        "",
+        "solo si lo necesita",
+    ),
     term(r"once[ -](?:daily|a day|per day)\b", "", "una vez al día"),
     term(
         r"twice[ -](?:daily|a day|per day)\b",
@@ -122,6 +126,37 @@ pub const TIMES_PER: &[(&str, &str)] = &[
     ("month|monthly", "al mes"),
 ];
 
+/// Limits that stay with the number after them, so that the model cannot turn them around.
+/// "Below 70" becomes "menos de 70". The first one that matches wins.
+pub const LIMITS: &[(&str, &str)] = &[
+    (
+        r"(?:do not|don['’]t|never|not to|not) exceed(?:ing)?|limit to|(?:no|not) (?:more|greater|higher|longer|heavier) than",
+        "no más de",
+    ),
+    ("(?:no|not) (?:less|fewer|lower) than", "no menos de"),
+    (
+        "(?:more|greater|higher|longer|heavier|older) than|exceed(?:s|ing)|over|above",
+        "más de",
+    ),
+    (
+        "(?:less|fewer|lower|shorter|lighter|younger) than|under|below",
+        "menos de",
+    ),
+    ("up to", "hasta"),
+    ("at most|(?:an? )?max(?:imum)?(?: of)?", "como máximo"),
+    ("at least|(?:a )?minimum(?: of)?", "al menos"),
+];
+
+/// Words that join the numbers of one amount, such as "1 to 2" and "between 70 and 100".
+pub const JOINS: &[(&str, &str)] = &[
+    ("or (?:more|greater|higher|above|over|longer)", "o más"),
+    ("or (?:less|fewer|lower|below|under|shorter)", "o menos"),
+    ("between", "entre"),
+    ("to", "a"),
+    ("or", "o"),
+    ("and", "y"),
+];
+
 pub const MONTH_FIRST: (&str, &str) = ("", "mes/día/año");
 pub const DAY_FIRST: (&str, &str) = ("day/month/year", "día/mes/año");
 pub const UNCLEAR_DATE: (&str, &str) = (
@@ -161,6 +196,7 @@ pub const NUMBER_WORDS: &[(&str, &str)] = &[
     ("fifteen", "quince"),
     ("twenty", "veinte"),
     ("thirty", "treinta"),
+    ("one half", "la mitad"),
     ("half", "la mitad"),
 ];
 pub const AND_A_HALF: &str = "y medio";
@@ -170,7 +206,7 @@ pub const AND_A_HALF: &str = "y medio";
 pub const REWORDINGS: &[(&str, &str)] = &[
     (
         // Only with an ending that fits a pause, because "hold" can also mean "keep in place".
-        r"\bhold (MEDICINE)( ?[.,;]| ?$| for \d| if\b| before\b| prior to\b| until (?:after|your|the|you|\d)| the (?:morning|night|day)\b| on the (?:morning|day)\b| today\b| tomorrow\b| tonight\b)",
+        r"\bhold (MEDICINE)( ?[.,;]| ?$| for \d+ (?:hours?|days?|weeks?|months?|doses?)\b| if\b| before\b| prior to\b| until (?:after|your|the|you|\d)| the (?:morning|night|day)\b| on the (?:morning|day)\b| today\b| tomorrow\b| tonight\b)",
         "do not take $1$2",
     ),
     (r"\bdiscontinue (MEDICINE)", "stop taking $1"),
@@ -191,14 +227,15 @@ pub const REWORDINGS: &[(&str, &str)] = &[
 /// Uses of "hold" that do not mean "do not take".
 pub const SAFE_HOLDS: &str = r"\bhold (?:firm |steady )?(?:pressure (?:on|over|for|to|until)|your breath|(?:on to |onto )?(?:the|a) (?:hand)?rail(?:ing)?)\b";
 
-/// Uses of "hold" that keep something in place, such as a medicine in the mouth.
-pub const HOLD_IN_PLACE: &str = r"\bhold\b[^.;]*\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|spit\w*|swish\w*|rins\w*|chew\w*|dissolv\w*|secs?|seconds?|mins?|minutes?|still|upright|in place|against)\b";
+/// Words that show that "hold" keeps something in place, such as a medicine in the mouth.
+pub const IN_PLACE: &str = r"\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|spit\w*|swish\w*|rins\w*|chew\w*|dissolv\w*|secs?|seconds?|mins?|minutes?|still|upright|in place|against)\b|\d ?(?:s|secs?|mins?)\b";
 
 /// If one of these is still in the text after the rewording, only the original is safe to show.
 /// "D/C" can mean "discharge" or "discontinue". "AC" can mean "before meals" or a joint in the
 /// shoulder. "OD" can mean "right eye", "once a day", or "overdose".
-pub const UNCLEAR_PHRASES: &str =
-    r"\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
+/// "With food, not on an empty stomach" has a "not" without a verb, so the checks cannot tell which
+/// of the two it belongs to.
+pub const UNCLEAR_PHRASES: &str = r"(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
-pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\b(?:every|each) \{|\bx ?daily\b";
+pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\bper (?:hour|day|week|month)\b|\b(?:every|each) \{|\bx ?daily\b";

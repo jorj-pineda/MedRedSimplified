@@ -14,9 +14,10 @@ use regex::Captures;
 
 pub use checks::Rejection;
 use patterns::{
-    DATE_ORDER, FRACTION_OF_NEXT, HOLD_AFTER_NOT, HOLD_IN_PLACE, MONTH_DATE, NOT_AN_AMOUNT_NEXT,
-    PLACEHOLDER, REWORDINGS, SAFE_HOLD, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNKNOWN_AMOUNT,
-    UNKNOWN_FREQUENCY, VALUE, is_word,
+    AMOUNT_PART, DATE_ORDER, FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE,
+    LIMIT_ELSEWHERE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, PLACEHOLDER, REWORDINGS, SAFE_HOLD,
+    TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_LIMIT, UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY,
+    VALUE, is_amount_before, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,6 +102,12 @@ fn is_real_day(day: &str, month: &str, year: &str) -> bool {
 struct Value {
     source: String,
     is_number: bool,
+    /// A number without its own unit, such as the 2 in "2 weeks".
+    is_bare_number: bool,
+    /// How often, or another term from the glossary.
+    is_term: bool,
+    /// Has a limit such as "more than" in it.
+    is_limit: bool,
     english: String,
     spanish: String,
 }
@@ -156,27 +163,37 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
         return Err(LeaveOriginal::Braces);
     }
     let reworded = reword(&source)?;
-    if let Some(problem) = VALUE
-        .captures_iter(&reworded)
-        .find_map(|value| problem(&value, &reworded[value.get_match().end()..]))
-    {
+
+    let mut values: Vec<Value> = Vec::new();
+    let mut problem = None;
+    let masked = VALUE.replace_all(&reworded, |found: &Captures| {
+        let place = found.get_match();
+        match kind(found, &reworded[..place.start()], &reworded[place.end()..]) {
+            Kind::Value => {
+                values.push(explain(found, dates));
+                format!("{{{}}}", values.len())
+            }
+            Kind::PlainText => found[0].to_string(),
+            Kind::Unclear(reason) => {
+                problem = problem.or(Some(reason));
+                String::new()
+            }
+        }
+    });
+    if let Some(problem) = problem {
         return Err(problem);
     }
-
-    let mut values = Vec::new();
-    let masked = VALUE.replace_all(&reworded, |found: &Captures| {
-        let end = found.get_match().end();
-        // "One" can also mean "a certain", as in "on one side".
-        let is_plain_one =
-            found[0].eq_ignore_ascii_case("one") && NOT_AN_AMOUNT_NEXT.is_match(&reworded[end..]);
-        if found.name("po_box").is_some() || is_plain_one {
-            return found[0].to_string();
-        }
-        values.push(explain(found, dates));
-        format!("{{{}}}", values.len())
-    });
     let rest = PLACEHOLDER.replace_all(&masked, "");
     if rest.contains(char::is_numeric) || UNKNOWN_AMOUNT.is_match(&masked) {
+        return Err(LeaveOriginal::UnknownNumber);
+    }
+    let has_number = values.iter().any(|value| value.is_number);
+    let loses_a_limit = LIMIT_ELSEWHERE.captures_iter(&masked).any(|found| {
+        // "Limit salt to {1}" is fine when the value is "less than 2,000 mg".
+        let limit = found.get(1).and_then(|index| index.as_str().parse().ok());
+        limit.map_or(has_number, |index: usize| !values[index - 1].is_limit)
+    });
+    if loses_a_limit {
         return Err(LeaveOriginal::UnknownNumber);
     }
     if UNKNOWN_FREQUENCY.is_match(&masked) {
@@ -189,26 +206,86 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
     })
 }
 
-/// Finds values that look right but cannot be explained.
-fn problem(value: &Captures, next: &str) -> Option<LeaveOriginal> {
-    let text = |group: &str| value.name(group).map(|found| found.as_str());
-    if let Some(date) = text("month_date")
-        && !is_real_month_date(date)
-    {
-        return Some(LeaveOriginal::UnknownNumber);
+/// What to do with a match of `VALUE`.
+enum Kind {
+    Value,
+    /// Looks like a value but is not one, so the model can translate it.
+    PlainText,
+    /// Cannot be explained.
+    Unclear(LeaveOriginal),
+}
+
+/// `before` and `next` are the text around the match.
+fn kind(found: &Captures, before: &str, next: &str) -> Kind {
+    let unknown_number = Kind::Unclear(LeaveOriginal::UnknownNumber);
+    let unknown_frequency = Kind::Unclear(LeaveOriginal::UnknownFrequency);
+    let text = |group: &str| found.name(group).map(|part| part.as_str());
+
+    // "One" can also mean "a certain", as in "on one side".
+    let is_certain_one = text("amount").is_some_and(|one| one.eq_ignore_ascii_case("one"))
+        && NOT_AN_AMOUNT_NEXT.is_match(next);
+    let is_a_period = text("per").is_some_and(|per| !per.to_lowercase().starts_with("per"));
+    if text("limit").is_some() {
+        // "At least a week". The checks compare a limit without a number.
+        if is_a_period {
+            return Kind::PlainText;
+        }
+        // "Up to twice a day", but not "up to every 4 hours" or "up to PO BID".
+        let has_times = text("terms").is_some_and(|terms| {
+            let spanish = explain_terms(terms).1;
+            let first = spanish.split(',').next().unwrap_or_default();
+            first.contains("vez") || first.contains("veces")
+        });
+        let is_clear = (text("amount").is_some() && !is_certain_one) || has_times;
+        if !is_clear || UNCLEAR_LIMIT.is_match(&format!("{}{next}", &found[0])) {
+            return unknown_number;
+        }
     }
-    if let Some(number) = text("number") {
-        if UNCLEAR_SLASH.is_match(number) && !FRACTION_OF_NEXT.is_match(next) {
-            return Some(LeaveOriginal::UnknownNumber);
+    if text("po_box").is_some() || is_certain_one {
+        return Kind::PlainText;
+    }
+    if text("month_date").is_some_and(|date| !is_real_month_date(date)) {
+        return unknown_number;
+    }
+    if let Some(amount) = text("amount") {
+        if UNCLEAR_SLASH.is_match(amount) && !FRACTION_OF_NEXT.is_match(next) {
+            return unknown_number;
         }
         // "3x" without "a day" or "a week".
-        if number.ends_with(['x', 'X']) {
-            return Some(LeaveOriginal::UnknownFrequency);
+        if amount.ends_with(['x', 'X']) {
+            return unknown_frequency;
+        }
+        // "Twenty four" and "1 half".
+        if spanish_amount(amount).is_none() {
+            return unknown_number;
         }
     }
+    if let Some(per) = text("per") {
+        // "For a day" is not how often.
+        if is_a_period && !is_amount_before(before) {
+            return Kind::PlainText;
+        }
+        if per.to_lowercase().ends_with("hour") {
+            // "2 tablets an hour before meals" is clear, but "2 tablets an hour" has no entry.
+            let is_time = [" before", " after", " prior"];
+            return match is_time.iter().any(|word| next.starts_with(word)) {
+                true => Kind::PlainText,
+                false => unknown_frequency,
+            };
+        }
+        if !HOW_OFTEN_NEXT.is_match(next) {
+            return unknown_frequency;
+        }
+    }
+    // "As required by your doctor" does not mean "only if you need it".
+    if text("terms").is_some() && next.starts_with(" by ") && found[0].ends_with("ed") {
+        return unknown_frequency;
+    }
     // "q12" without "h".
-    let is_frequency = text("word").is_some_and(|word| word.starts_with(['q', 'Q']));
-    is_frequency.then_some(LeaveOriginal::UnknownFrequency)
+    if text("word").is_some_and(|word| word.starts_with(['q', 'Q'])) {
+        return unknown_frequency;
+    }
+    Kind::Value
 }
 
 /// Characters that are unreadable, invisible, or able to change the order of the text on screen.
@@ -222,7 +299,7 @@ fn reword(source: &str) -> Result<String, LeaveOriginal> {
     if HOLD_AFTER_NOT.is_match(source) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
-    if HOLD_IN_PLACE.is_match(&SAFE_HOLD.replace_all(source, "")) {
+    if HOLD.is_match(&SAFE_HOLD.replace_all(source, "")) && IN_PLACE.is_match(source) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
     let mut text = source.to_string();
@@ -244,8 +321,15 @@ fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
     let both = |(english, spanish): (&str, &str)| (english.to_string(), spanish.to_string());
     let has = |group: &str| found.name(group).is_some();
     let source = &found[0];
-    let (english, spanish) = if has("terms") {
-        explain_terms(source)
+    let (english, spanish) = if let Some(terms) = found.name("terms") {
+        explain_terms(terms.as_str())
+    } else if let Some(amount) = found.name("amount") {
+        let spanish = spanish_amount(amount.as_str()).unwrap_or_default();
+        // A number alone needs no explanation.
+        let is_copy = spanish == amount.as_str() && !has("limit");
+        (String::new(), if is_copy { String::new() } else { spanish })
+    } else if has("per") {
+        (String::new(), spanish_per(source))
     } else if has("date") {
         match dates.filter(|order| is_real_date(source, *order)) {
             Some(DateOrder::MonthFirst) => both(glossary::MONTH_FIRST),
@@ -256,17 +340,78 @@ fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
         both(glossary::UNCLEAR_DATE)
     } else if has("month_date") {
         (String::new(), spanish_date(source))
-    } else if has("number_word") {
-        (String::new(), spanish_number(source))
     } else {
         (String::new(), String::new())
     };
-    Value {
+    let amount = found.name("amount").map(|amount| amount.as_str());
+    let mut value = Value {
         source: source.to_string(),
-        is_number: has("number") || has("number_word"),
+        is_number: amount.is_some(),
+        is_bare_number: amount.is_some_and(|amount| !has_own_unit(amount)),
+        is_term: has("terms") || has("per"),
+        is_limit: has("limit"),
         english,
         spanish,
+    };
+    if let Some(limit) = found.name("limit") {
+        let limit = limit.as_str();
+        value.spanish = format!(
+            "{} {}",
+            spanish_word(limit, glossary::LIMITS),
+            value.spanish
+        );
+        if !value.english.is_empty() {
+            value.english = format!("{} {}", limit.to_lowercase(), value.english);
+        }
     }
+    value
+}
+
+/// Whether the last number has its unit, as in "5 mg" and "1 to 2 mL".
+fn has_own_unit(amount: &str) -> bool {
+    let last = AMOUNT_PART
+        .captures_iter(amount)
+        .filter_map(|part| part.name("number"))
+        .last();
+    last.is_some_and(|number| {
+        let number = number.as_str();
+        number.contains(|c: char| c.is_alphabetic() || c == '%') && !number.contains(" and ")
+    })
+}
+
+/// Finds a word or phrase in a glossary list of English patterns and Spanish text.
+fn spanish_word(word: &str, list: &'static [(&str, &str)]) -> &'static str {
+    list.iter()
+        .find(|(choices, _)| is_word(word, choices))
+        .map_or("", |(_, spanish)| spanish)
+}
+
+/// "A day" becomes "al día".
+fn spanish_per(words: &str) -> String {
+    let period = words.split(' ').next_back().unwrap_or_default();
+    spanish_word(period, glossary::TIMES_PER).to_string()
+}
+
+/// "1 to 2" becomes "1 a 2", and "two or more" becomes "dos o más". Copies every number with digits.
+/// Returns nothing if a part has no explanation, such as "twenty four".
+fn spanish_amount(amount: &str) -> Option<String> {
+    let mut is_known = true;
+    let spanish = AMOUNT_PART.replace_all(amount, |part: &Captures| {
+        let text = &part[0];
+        let spanish = if part.name("number").is_some() {
+            is_known &= !text.to_lowercase().ends_with("half");
+            text.to_string()
+        } else if part.name("word").is_some() {
+            spanish_number(text)
+        } else if let Some(limit) = part.name("limit") {
+            format!("o {}", spanish_word(limit.as_str(), glossary::LIMITS))
+        } else {
+            spanish_word(text, glossary::JOINS).to_string()
+        };
+        is_known &= !spanish.trim().is_empty();
+        spanish
+    });
+    is_known.then(|| spanish.into_owned())
 }
 
 /// The day, the number of the month from 1 to 12, and the year of a date such as "March 4, 2026".
@@ -326,11 +471,8 @@ fn spanish_number(words: &str) -> String {
         Some(number) => (number, true),
         None => (words.as_str(), false),
     };
-    let spanish = glossary::NUMBER_WORDS
-        .iter()
-        .find(|(english, _)| *english == number)
-        .map_or("", |(_, spanish)| spanish);
-    if half {
+    let spanish = spanish_word(number, glossary::NUMBER_WORDS);
+    if half && !spanish.is_empty() {
         format!("{spanish} {}", glossary::AND_A_HALF)
     } else {
         spanish.to_string()

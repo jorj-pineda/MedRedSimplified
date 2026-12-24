@@ -21,8 +21,12 @@ pub static PLACEHOLDER: Pattern = LazyLock::new(|| pattern(r"\{(\d+)\}"));
 const DATE: &str = r"\b\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})\b";
 pub static DATE_ORDER: Pattern = LazyLock::new(|| pattern(r"^(\d+)[/-](\d+)[/-](\d+)$"));
 
-/// "5/6" alone. It could be a date, a score, or a fraction.
-pub static UNCLEAR_SLASH: Pattern = LazyLock::new(|| pattern(r"^\d{1,2} ?/ ?\d{1,2}$"));
+/// "5/6" without a unit could be a date, a score, or a fraction, also inside "3/4–3/5". A whole date
+/// inside a range, as in "between 3/1/2026 and 3/5/2026", would lose its explanation.
+pub static UNCLEAR_SLASH: Pattern = LazyLock::new(|| {
+    let short = r"(?:^|[-–—:^] ?|[a-z] )\d{1,2} ?/ ?\d{1,2}(?:$| ?[-–—:^]| (?:to|or|and)\b)";
+    pattern(&format!("{short}|{DATE}"))
+});
 
 /// After "1/2", shows that it is an amount.
 pub static FRACTION_OF_NEXT: Pattern = LazyLock::new(|| {
@@ -50,7 +54,7 @@ fn number() -> String {
     // Units after a slash, as in 5 mg/5 mL and mL/min/1.73.
     let per = format!(r"(?: ?/ ?(?:[\d.]+ ?)?(?:{UNIT}|min|kg|hr|h)\b| ?/ ?[\d.]+)");
     format!(
-        r"(?:[<>≤≥] ?)?{one}(?: ?[-–—/:^] ?{one})*(?: ?(?:[AP]M\b|[ap]\.m\.))?(?: ?(?:{UNIT}\b{per}*|%|° ?[FC]\b)|/{UNIT}\b|\w+)?"
+        r"(?:[<>≤≥] ?)?{one}(?: ?[-–—/:^] ?{one})*(?: ?(?:[AP]M\b|[ap]\.m\.))?(?: ?(?:{UNIT}\b{per}*|%|° ?[FC]\b)|/{UNIT}\b|\w+|[ -]half\b)?"
     )
 }
 
@@ -62,10 +66,38 @@ fn drug() -> String {
     format!(r"\b(?:{names})(?:[ -](?:{forms}))*\b")
 }
 
+/// Also matches "twenty four" and "two and one half", which have no explanation, so that they are
+/// never explained as two numbers.
 fn number_word() -> String {
     let words = either(glossary::NUMBER_WORDS.iter().map(|(english, _)| *english));
-    format!(r"\b(?:{words})\b(?: and a half\b)?")
+    format!(r"\b(?:{words})(?:[ -](?:{words}))*\b(?: and (?:a|one)[ -]half\b)?")
 }
+
+fn limits() -> String {
+    either(glossary::LIMITS.iter().map(|(english, _)| *english))
+}
+
+/// One number, or a range such as "1 to 2", "2 or more", "between 70 and 100", and the part after
+/// "below" in "below 70 or above 250".
+fn amount() -> String {
+    let one = format!("(?:{}|{})", number(), number_word());
+    let or_more = either(glossary::JOINS.iter().map(|(english, _)| *english).take(2));
+    let limits = limits();
+    format!(
+        r"(?:between {one} and {one}|{one}(?: (?:(?:to|or) (?:(?:{limits}) )?{one}|(?:{or_more})\b))?)"
+    )
+}
+
+/// The parts of an amount that have an explanation.
+pub static AMOUNT_PART: Pattern = LazyLock::new(|| {
+    let joins = either(glossary::JOINS.iter().map(|(english, _)| *english));
+    pattern(&format!(
+        r"(?P<number>{})|(?P<word>{})|\bor (?P<limit>{})\b|\b(?P<join>{joins})\b",
+        number(),
+        number_word(),
+        limits()
+    ))
+});
 
 /// "6", "4-6", "two", or "4 to 6". Not "twenty-four", which looks like a range.
 fn count() -> String {
@@ -73,7 +105,7 @@ fn count() -> String {
         glossary::NUMBER_WORDS
             .iter()
             .map(|(english, _)| *english)
-            .filter(|word| *word != "half"),
+            .filter(|word| !word.contains("half")),
     );
     let one = format!(r"(?:\d+|(?:{words})\b)");
     format!(r"(?:\d+ ?[-–—] ?\d+|{one}(?: (?:to|or) {one})?)")
@@ -105,9 +137,10 @@ pub static VALUE: Pattern = LazyLock::new(|| {
             text.replace(&format!("?P<{name}>"), "?:")
         });
     let term = format!("(?:{counted}|{})", terms());
+    let limits = limits();
     // The first alternative that matches wins, so the longer forms come first.
     // The last one is a word with a digit in it, such as SpO2 or x3.
-    pattern(&either(
+    let values = either(
         [
             r"(?P<po_box>\bP\.?O\.? Box\b)",
             &format!(r"(?P<terms>\b{term}(?: {term})*)"),
@@ -116,12 +149,13 @@ pub static VALUE: Pattern = LazyLock::new(|| {
             &format!("(?P<date>{DATE})"),
             &format!("(?P<month_date>{})", month_date()),
             r"(?P<short_date>\b(?:0\d/\d{2}|\d{1,2}/0\d)\b)",
-            &format!("(?P<number>{})", number()),
-            &format!("(?P<number_word>{})", number_word()),
+            &format!("(?P<amount>{})", amount()),
+            r"(?P<per>\b(?:an?|per) (?:hour|day|week|month)\b)",
             r"(?P<word>\b[A-Z]+\d\w*)",
         ]
         .into_iter(),
-    ))
+    );
+    pattern(&format!(r"(?:\b(?P<limit>{limits}) )?(?:{values})"))
 });
 
 pub static TERMS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
@@ -137,10 +171,50 @@ pub static NOT_AN_AMOUNT_NEXT: Pattern = LazyLock::new(|| {
     pattern(r"^ (?:side|arm|leg|eye|ear|hand|foot|knee|hip|breast|lung|kidney|of|or more of)\b")
 });
 
+/// "Over 2 hours" can mean "during 2 hours", and "below 2nd" is not an amount.
+pub static UNCLEAR_LIMIT: Pattern = LazyLock::new(|| {
+    pattern(
+        r"\bover \S+(?: (?:to|or) \S+)? ?(?:h|hrs?|hours?|min|mins|minutes?|sec\w*|days?|weeks?|months?|years?)\b|\d(?:h|min|st|nd|rd|th)\b",
+    )
+});
+
+/// Before "a day", shows that it is how often, as in "1 tablet a day" and "8 glasses of water a
+/// day". The words between cannot be ones that start another idea, as in "1 tablet for a day".
+pub fn is_amount_before(text: &str) -> bool {
+    static AMOUNT: Pattern = LazyLock::new(|| {
+        let words = either(glossary::NUMBER_WORDS.iter().map(|(english, _)| *english));
+        pattern(&format!(
+            r"(?:\d\S*|[½¼¾⅓⅔]|\b(?:{words})|\ban? [a-z]+)(?P<between>(?: [a-z]+){{0,5}}) $"
+        ))
+    });
+    static OTHER_IDEA: Pattern = LazyLock::new(|| {
+        pattern(
+            r"\b(?:and|or|then|for|in|within|after|before|about|with|without|if|when|until|at|on|by|to|from|than|take|rest|wait)\b",
+        )
+    });
+    AMOUNT
+        .captures(text)
+        .is_some_and(|found| !OTHER_IDEA.is_match(&found["between"]))
+}
+
+/// After "a day", shows that it is how often. "A day before surgery" is a point in time.
+pub static HOW_OFTEN_NEXT: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:$|[.,;:)]| (?:for|with|if|in|by|as|to|unless|until|while|when|at|on|and|or|PO|PRN)\b)",
+    )
+});
+
+/// A limit that is not next to its number, as in "the maximum dose is 4 tablets".
+pub static LIMIT_ELSEWHERE: Pattern = LazyLock::new(|| {
+    pattern(
+        r"\b(?:max(?:imum)?|minimum|exceed\w*)\b|\blimit\w*\b(?:[^.;{]* (?:to|of|is|at))?:? \{(\d+)\}",
+    )
+});
+
 /// Amounts that `VALUE` does not cover, and numbers that it covered only in part.
 pub static UNKNOWN_AMOUNT: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:thirteen|fourteen|sixteen|seventeen|eighteen|nineteen|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|double|triple|quarter)\b|\}/[a-z]|\}(?: ?[-–—/] ?|[:.]| [:.] ?)\{|\}-[a-z]|\} and (?:an? )?\{\d+\} (?:tab|pill|cap)",
+        r"\b(?:thirteen|fourteen|sixteen|seventeen|eighteen|nineteen|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|double|triple|quarters?|thirds|fourths)\b|\}/[a-z]|\}(?: ?[-–—/] ?|[:.]| [:.] ?)\{|\}-[a-z]|\} and (?:an? )?\{\d+\} (?:tab|pill|cap)",
     )
 });
 
@@ -148,14 +222,16 @@ pub static UNKNOWN_FREQUENCY: Pattern = LazyLock::new(|| pattern(glossary::UNKNO
 
 pub static UNCLEAR: Pattern = LazyLock::new(|| pattern(glossary::UNCLEAR_PHRASES));
 
-pub static HOLD_IN_PLACE: Pattern = LazyLock::new(|| pattern(glossary::HOLD_IN_PLACE));
+pub static HOLD: Pattern = LazyLock::new(|| pattern(r"\bhold\b"));
+
+pub static IN_PLACE: Pattern = LazyLock::new(|| pattern(glossary::IN_PLACE));
 
 pub static SAFE_HOLD: Pattern = LazyLock::new(|| pattern(glossary::SAFE_HOLDS));
 
 /// "Do not hold" and "no longer hold" would turn into a double negative.
 pub static HOLD_AFTER_NOT: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:not|no|never|stop|without|unless|cannot|\w+n['’]t)\b[^.;]*\b(?:hold\w*|discontinu\w*|NPO)\b",
+        r"\b(?:not|no|never|stop|without|unless|cannot|\w+n['’]t)\b(?:[^.;]|\.\d)*\b(?:hold\w*|discontinu\w*|NPO)\b",
     )
 });
 
