@@ -314,7 +314,7 @@ pub fn guard(text: &str) -> Guard {
 pub fn casts_doubt(text: &str) -> bool {
     static NOT_TAKING: Pattern = LazyLock::new(|| {
         pattern(
-            r"\b(?:not|never|don['’\x{FFFD}]?t) (?:be |to |yet |need to )?(?:take|taking|use|using|start|continue|resume|restart|allowed)\b|\b(?:except\w*|exception|instead|restart\w*|come off|skip)\b",
+            r"\b(?:not|never|don['’\x{FFFD}]?t) (?:be |to |yet |need to )?(?:take|taking|use|using|start|continue|resume|restart|allowed)\b|\b(?:except\w*|exception|instead|replac(?:ed|es|ing)|restart\w*|come off|skip)\b",
         )
     });
     let words = text.split_whitespace().count();
@@ -322,6 +322,17 @@ pub fn casts_doubt(text: &str) -> bool {
     let could_hide_a_word = words <= 3 && text.contains(crate::UNKNOWN_CHARACTER);
     let text = HARMLESS.replace_all(text, " ");
     could_hide_a_word || STOP_WORD.is_match(&text) || NOT_TAKING.is_match(&text)
+}
+
+/// "amlodipine 5 mg", and not only a name, as in "Commonly known as: Glucotrol".
+pub fn names_strength(text: &str) -> bool {
+    HAS_STRENGTH.is_match(text)
+}
+
+/// "Do not stop taking apixaban". The next sentence often says why, as in "Stopping it can cause a
+/// stroke".
+pub fn says_not_to_stop(text: &str) -> bool {
+    STOP_WORD.is_match(text) && !casts_doubt(text)
 }
 
 pub fn starts_with_medicine(text: &str) -> bool {
@@ -940,6 +951,11 @@ pub fn heading(text: &str) -> Option<Topic> {
     introduces.then(|| own.map(Topic::Items))?
 }
 
+/// Words that `SYMPTOMS` has, but that name no sign of their own.
+static GENERAL_SIGN: Pattern = LazyLock::new(|| {
+    pattern(r"\b(?:signs?|symptoms?|infection|(?:red|yellow|orange|green) zone)\b")
+});
+
 /// "RED ZONE: EMERGENCY" and "YELLOW ZONE: CALL YOUR DOCTOR" say what to do, but not when.
 fn ends_with_call(name: &str) -> bool {
     name.split_once(": ")
@@ -969,10 +985,7 @@ fn careful_heading(name: &str, own: Option<Category>) -> Option<Topic> {
         return None;
     }
     // "Black stools   Go to the emergency room" is a row of a table, with its own sign.
-    static GENERAL: Pattern = LazyLock::new(|| {
-        pattern(r"\b(?:signs?|symptoms?|infection|(?:red|yellow|orange|green) zone)\b")
-    });
-    let names_sign_and_call = names_symptom(&GENERAL.replace_all(name, " "))
+    let names_sign_and_call = names_symptom(&GENERAL_SIGN.replace_all(name, " "))
         && matches!(own, Some(WarningSign(Emergency | CallNow | Call)));
     if DANGER.is_match(name)
         && !NOT_DANGER.is_match(name)
@@ -1076,14 +1089,39 @@ pub fn is_whole_warning(text: &str) -> bool {
     text.ends_with(['.', '!']) && (names_symptom(text) || LOOKS_BACK.is_match(text))
 }
 
+static LIST_INTRODUCTION: Pattern = LazyLock::new(|| {
+    pattern(r"\b(?:signs? of|these|any of|(?:the )?following|such as|also|problems?|reasons?)\b|:$")
+});
+
 /// Whether the text needs the list below it, and is not a row such as "Chest pain - call 911".
 pub fn introduces_list(text: &str) -> bool {
-    static INTRODUCTION: Pattern = LazyLock::new(|| {
-        pattern(
-            r"\b(?:signs? of|these|any of|(?:the )?following|such as|also|problems?|reasons?)\b|:$",
-        )
-    });
-    !is_whole_warning(text) && (INTRODUCTION.is_match(text) || !names_symptom(text))
+    !is_whole_warning(text) && (LIST_INTRODUCTION.is_match(text) || !names_symptom(text))
+}
+
+/// Whether a line such as "RED ZONE: Call 911 if you have chest pain" already names its sign.
+/// "RED ZONE - call 911 if you have" does not.
+pub fn is_zone_with_sign(text: &str) -> bool {
+    static CONDITION_AND_SIGN: Pattern = LazyLock::new(|| pattern(r"\b(?:if|when) \w"));
+    if !starts_with_zone(text) || introduces_signs(text.trim_end_matches(':')) {
+        return false;
+    }
+    let introduces = LIST_INTRODUCTION.is_match(text);
+    if names_symptom(&GENERAL_SIGN.replace_all(&ZONE_START.replace(text, " "), " ")) {
+        return is_whole_warning(text) || !introduces;
+    }
+    // "if you gain 3 pounds" is a sign in words that no list has.
+    !introduces && CONDITION_AND_SIGN.is_match(text)
+}
+
+/// Whether a line below a warning with its own sign is one more sign.
+pub fn is_another_sign(text: &str, bulleted: bool) -> bool {
+    let could_be_sign = match category(text) {
+        None | Some(WarningSign(_)) => bulleted || names_own_symptom(text),
+        // "- You cannot wake up", but not "- Weigh yourself every morning".
+        Some(Restriction | Precaution) => bulleted && !starts_with_instruction(text),
+        _ => false,
+    };
+    could_be_sign && heading(text).is_none() && !ends_warning_list(text, bulleted)
 }
 
 static CALL_START: Pattern =
@@ -1143,6 +1181,13 @@ fn question_topic(name: &str) -> Option<Topic> {
 pub fn inline_heading(text: &str) -> Option<(&str, Topic)> {
     let colon = text.find(": ")?;
     let prefix = &text[..=colon];
+    // The medicines of an old list can start on the line of its heading.
+    static BEFORE_THE_STAY: Pattern = LazyLock::new(|| {
+        pattern(r"^(?:prior to|before|on|pre-?) ?(?:admission|admit|arrival|hospital)\b")
+    });
+    if BEFORE_THE_STAY.is_match(prefix) && !SAYS_TO_CONTINUE.is_match(prefix) {
+        return Some((prefix, Topic::Items(UnclearMedication)));
+    }
     // "NEW:" and "STOP:" label one medicine in a list. They do not start a section.
     if MEDICATION_LABEL.is_match(prefix) || !prefix.contains(' ') && STOP_START.is_match(prefix) {
         return None;

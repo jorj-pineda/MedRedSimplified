@@ -143,8 +143,8 @@ fn scores_the_newest_summaries() {
     ]);
     let expected = Score {
         right: 43,
-        unclear: 15,
-        unsorted: 8,
+        unclear: 16,
+        unsorted: 7,
         wrong: 8,
         dangerous: 0,
     };

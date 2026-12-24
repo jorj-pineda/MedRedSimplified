@@ -534,10 +534,13 @@ fn keeps_a_wrapped_date_with_its_sentence() {
 
 #[test]
 fn leaves_out_the_numbers_of_a_list() {
-    let document = "1. Keep the leg up\n2. Walk every day\n3. Do not drive";
+    let document = "1. Keep the leg up.\n2. Walk every day.\n3. Do not drive.";
     let found = checklist::find(&document.lines().collect::<Vec<_>>());
     let texts: Vec<&str> = found.items.iter().map(|item| item.text.as_str()).collect();
-    assert_eq!(texts, ["Keep the leg up", "Walk every day", "Do not drive"]);
+    assert_eq!(
+        texts,
+        ["Keep the leg up.", "Walk every day.", "Do not drive."]
+    );
     assert!(found.unsorted.is_empty());
 }
 
@@ -710,4 +713,175 @@ fn does_not_doubt_a_medicine_above_the_row_of_a_stopped_one() {
         "Medicine Dose How often Status\nMetoprolol 25 mg daily CONTINUE\nAmlodipine 5 mg daily STOP\nAspirin 81 mg daily CONTINUE",
         "take stop take",
     )]);
+}
+
+#[test]
+fn keeps_a_zone_line_with_its_own_sign_as_a_warning() {
+    let warnings = [
+        "RED ZONE: Call 911 if you have chest pain or trouble breathing.",
+        "RED ZONE - Call 911 if you have chest pain",
+        "RED ZONE: chest pain, fainting, or blue lips. Call 911.",
+        "RED ZONE - Chest pain or fainting: call 911",
+        "RED ZONE - Chest pain",
+        "Red Zone: Go to the emergency room if you cannot catch your breath.",
+        "RED: Call 911 for chest pain or fainting.",
+        "YELLOW ZONE: Call your doctor if you gain 3 pounds in one day.",
+        "YELLOW ZONE - call the clinic if your ankles are more swollen",
+    ];
+    // A line that is not a sign, and its category without the zone line above it.
+    let others = [
+        ("Stop taking ibuprofen.", "stop"),
+        ("Take aspirin 81 mg daily.", "take"),
+        ("- Take aspirin 81 mg daily.", "take"),
+        ("See Dr. Sample on May 3.", "visit"),
+        ("Do not drive for 2 weeks.", "activity"),
+        ("- Weigh yourself every morning.", "care"),
+        ("Your nurse was Ana.", ""),
+        ("MEDICATIONS\nLisinopril 10 mg daily", "take"),
+        ("Follow-up appointments\nDr. Sample, May 3", "visit"),
+        ("", ""),
+    ];
+    for warning in warnings {
+        let urgency = if warning.starts_with("YELLOW") {
+            "call"
+        } else {
+            "911"
+        };
+        for (other, category) in others {
+            for gap in ["\n", "\n\n"] {
+                let document = format!("{warning}{gap}{other}");
+                let expected = format!("{urgency} {category}");
+                check(&[(document.as_str(), expected.trim())]);
+                let items = common::items(&document);
+                assert_eq!(items[0].text, warning);
+                assert!(
+                    items[1..].iter().all(|item| {
+                        let heading = item.heading.as_ref();
+                        heading.is_none_or(|heading| heading.text != warning)
+                    }),
+                    "in: {document}"
+                );
+            }
+        }
+    }
+    check(&[
+        (
+            "RED ZONE: Call 911 if you have chest pain.\n- Blue lips\n- You cannot wake up\nYour nurse was Ana.",
+            "911 911 911",
+        ),
+        (
+            "RED ZONE - Emergency! Call 911.\nHold metformin 1,000 mg until your scan.",
+            "911 stop",
+        ),
+        (
+            "STOP taking these medicines\nIbuprofen 200 mg daily\nRED ZONE: Call 911 if you faint.\nNaproxen 250 mg daily",
+            "stop 911 unclear",
+        ),
+        (
+            "RED ZONE - call 911 if you have any of these\nCannot lift your arm",
+            "911",
+        ),
+    ]);
+}
+
+#[test]
+fn doubts_a_medicine_above_a_stop_with_other_lines_between() {
+    let between = [
+        "For diabetes",
+        "For Diabetes",
+        "Commonly known as: Glucotrol",
+        "Commonly known as: GLUCOTROL",
+        "Purpose: diabetes",
+        "Used for: diabetes",
+        "(for diabetes)",
+        "Glucotrol",
+        "Page 2 of 3",
+        "For diabetes\nCommonly known as: Glucotrol\nTake it with food",
+    ];
+    let stops = [
+        "** STOP - replaced by insulin **",
+        "STOP",
+        "Stop taking this medicine",
+        "Replaced by insulin.",
+        "Insulin replaces this medicine.",
+        "Insulin glargine 10 units at bedtime. Stop taking glipizide.",
+        "Changed to insulin. Do not take both.",
+    ];
+    for heading in ["", "MEDICATIONS\n", "Medicines to take\n"] {
+        for stop in stops {
+            let mut documents = vec![format!("{heading}Glipizide 10 mg twice daily\n{stop}")];
+            for line in between {
+                let above = format!("{heading}Glipizide 10 mg twice daily\n{line}\n{stop}");
+                documents.push(format!("{above}\nMetoprolol 25 mg daily"));
+                documents.push(above);
+            }
+            for document in documents {
+                let items = common::items(&document);
+                assert!(
+                    matches!(items[0].category, UnclearMedication | StopMedication),
+                    "in: {document}"
+                );
+                common::check_safety(&document);
+            }
+        }
+    }
+    // The search ends at the next medicine, at a heading, and at a blank line.
+    check(&[
+        (
+            "MEDICATIONS\nLisinopril 10 mg daily\nFor blood pressure\nAmlodipine 5 mg daily STOP",
+            "take stop",
+        ),
+        (
+            "MEDICATIONS\nLisinopril 10 mg daily\nFor blood pressure\nSTOP taking these medicines\nIbuprofen 200 mg daily",
+            "take stop",
+        ),
+        (
+            "MEDICATIONS\nLisinopril 10 mg daily\nFor blood pressure\n\nStop taking ibuprofen.",
+            "take stop",
+        ),
+    ]);
+}
+
+#[test]
+fn doubts_a_medicine_after_an_old_list_on_the_same_line() {
+    check(&[
+        ("Prior to admission: warfarin 5 mg daily", "unclear"),
+        (
+            "Prior to admission: warfarin 5 mg daily\nNaproxen 500 mg daily",
+            "unclear unclear",
+        ),
+        ("Before breakfast: omeprazole 20 mg daily", "take"),
+    ]);
+}
+
+#[test]
+fn lists_a_number_that_the_line_above_might_need() {
+    let texts = |document: &str| -> Vec<String> {
+        let found = checklist::find(&document.lines().collect::<Vec<_>>());
+        found.unsorted.into_iter().map(|entry| entry.text).collect()
+    };
+    for above in [
+        "See Dr. Park in Suite",
+        "Call the nurse at extension",
+        "Your pain score should stay under",
+        "Keep your INR above",
+        "Never drink more than",
+        "Take the elevator to level",
+        "Your insulin is now unit strength",
+    ] {
+        for (first, second) in [("1.", "2."), ("1)", "2)"), ("(1)", "(2)")] {
+            for gap in ["\n", "\n\n", "\nPage 2 of 3\n"] {
+                let document = format!("{first} {above}{gap}{second} Bring your insurance card.");
+                let found = checklist::find(&document.lines().collect::<Vec<_>>());
+                assert!(
+                    texts(&document).iter().any(|text| text == second)
+                        || found.items.iter().any(|item| item.text.contains(second)),
+                    "{second} is lost in: {document}"
+                );
+            }
+        }
+    }
+    // After a full sentence, the number is only the mark of the next entry.
+    let list = "1. Keep the leg up.\n2. Walk every day.\n\n3. Do not drive.";
+    assert!(texts(list).is_empty());
 }
