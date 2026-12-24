@@ -182,7 +182,7 @@ static EVEN_IF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\beven if\b"
 static TAKE: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
         r"tak\w+|us[ei]\w*|continu\w*|keep\w*|resum\w*|start\w*|restart\w*|but|instead",
-        r"tom[ae]\w*|us[ae]\w*|contin\w+|sig[au]\w*|reanud\w*|empie\w*|comien[cz]\w*|pero|sino",
+        r"tom[ae]\w*|us[ae]\w*|contin\w+|sig[au]\w*|reanud\w*|empie\w*|empez\w*|comien[cz]\w*|inici\w*|vuelv\w*|pero|sino",
     )
 });
 static OR: LazyLock<Idea> = LazyLock::new(|| Idea::new("or|nor", "o|u|ni"));
@@ -231,6 +231,20 @@ static WHEN: LazyLock<Idea> = LazyLock::new(|| {
     Idea::exact(
         r"\b(?:in|within)(?: the (?:next|first|last))? $",
         r"\b(?:en|dentro de|a|cada)(?: l[oa]s(?: (?:próxim|primer|últim)[oa]s)?)? $",
+    )
+});
+
+/// "Increase the dose to 20 mg" must not become "increase the dose by 20 mg".
+static CHANGE_TO: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::exact(
+        r"\b(?:increas|rais|decreas|reduc|lower|chang)\w*\b.* to $",
+        r"\ba $",
+    )
+});
+static CHANGE_BY: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::exact(
+        r"\b(?:increas|rais|decreas|reduc|lower|chang)\w*\b.* by $",
+        r"\b(?:en|por) $",
     )
 });
 
@@ -553,6 +567,9 @@ fn changes_what_a_value_means(segment: &LockedSegment, rewrite: &str, language: 
             (value.is_term && changes_role)
                 || (value.is_number && changes_role && expected != nothing)
                 || (value.is_number && LIMIT_BEFORE.is_match(written))
+                || [&CHANGE_TO, &CHANGE_BY].iter().any(|change| {
+                    change.is_in(source, Language::English) && !change.is_in(written, language)
+                })
         })
 }
 
@@ -604,9 +621,10 @@ fn changes_a_link(source: &str, rewrite: &str, language: Language) -> bool {
         }
         // "No driving or alcohol" can become "no maneje y no beba alcohol".
         let changes_or = has_or != had_or && !(had_or && can_end);
-        let adds_take =
-            index > 0 && can_end && TAKE.is_in(written, language) && !TAKE.is_in(source, english);
-        changes_or || adds_take
+        // "Stop A and start B" must not become "stop A and B".
+        let changes_take =
+            index > 0 && can_end && TAKE.is_in(written, language) != TAKE.is_in(source, english);
+        changes_or || changes_take
     })
 }
 

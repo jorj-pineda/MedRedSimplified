@@ -10,7 +10,7 @@ Take 1 tablet every morning, at least 30 minutes before eating. | Tome {1} table
 Avoid lifting more than 5 pounds until your next visit. | Levante {1} libras hasta su próxima visita.
 If you do not feel better in 3 days, call the clinic. | Si se siente mejor en {1} días, no llame a la clínica.
 If you do not feel better in 3 days, call the clinic. | Si no se siente mejor después de {1} días, llame a la clínica.
-Use 1 or 2 sprays in each nostril twice a day. | Aplique {1} atomizaciones en una fosa nasal {2}.
+Use 1 or 2 sprays in each nostril twice a day. | Aplique {1} o {2} atomizaciones en una fosa nasal {3}.
 Keep your oxygen level between 90 and 95%. | Mantenga su nivel de oxígeno por debajo de {1}.
 Take 2 tablets a day for the first week, then 1 tablet a day. | Tome {1} tabletas {2} después de la primera semana, luego {3} tableta {4}.
 Stop taking lisinopril if you have swelling of the lips. | Deje de tomar {1} si no se le hinchan los labios.

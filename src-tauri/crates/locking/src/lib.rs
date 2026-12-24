@@ -9,15 +9,18 @@
 mod checks;
 mod glossary;
 mod patterns;
+#[cfg(test)]
+mod tests;
 
 use regex::Captures;
 
 pub use checks::Rejection;
 use patterns::{
-    AMOUNT_PART, DATE_ORDER, FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE,
-    LIMIT_ELSEWHERE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, PLACEHOLDER, REWORDINGS, SAFE_HOLD,
-    TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_LIMIT, UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY,
-    VALUE, is_amount_before, is_word,
+    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, COMPARES_TIMES, DATE_ORDER, DOSE_BEFORE,
+    FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE, MONTH_DATE,
+    NOT_AN_AMOUNT_NEXT, NOT_ONE_AMOUNT, ORDINAL, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
+    TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE,
+    is_amount_before, is_limit_changed_by, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -221,34 +224,45 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
     let unknown_frequency = Kind::Unclear(LeaveOriginal::UnknownFrequency);
     let text = |group: &str| found.name(group).map(|part| part.as_str());
 
-    // "One" can also mean "a certain", as in "on one side".
-    let is_certain_one = text("amount").is_some_and(|one| one.eq_ignore_ascii_case("one"))
-        && NOT_AN_AMOUNT_NEXT.is_match(next);
-    let is_a_period = text("per").is_some_and(|per| !per.to_lowercase().starts_with("per"));
-    if text("limit").is_some() {
-        // "At least a week". The checks compare a limit without a number.
-        if is_a_period {
-            return Kind::PlainText;
+    if let Some(terms) = text("terms") {
+        if let Some(limit) = text("limit")
+            && (is_limit_changed_by(before, limit) || !starts_with_count(terms))
+        {
+            return unknown_frequency;
         }
-        // "Up to twice a day", but not "up to every 4 hours" or "up to PO BID".
-        let has_times = text("terms").is_some_and(|terms| {
-            let spanish = explain_terms(terms).1;
-            let first = spanish.split(',').next().unwrap_or_default();
-            first.contains("vez") || first.contains("veces")
-        });
-        let is_clear = (text("amount").is_some() && !is_certain_one) || has_times;
-        if !is_clear || UNCLEAR_LIMIT.is_match(&format!("{}{next}", &found[0])) {
-            return unknown_number;
+        let is_rule = AS_REQUIRED.is_match(terms)
+            && !(DOSE_BEFORE.is_match(before) && AS_REQUIRED_NEXT.is_match(next));
+        if is_rule {
+            return unknown_frequency;
         }
     }
-    if text("po_box").is_some() || is_certain_one {
+    if text("po_box").is_some() {
         return Kind::PlainText;
     }
     if text("month_date").is_some_and(|date| !is_real_month_date(date)) {
         return unknown_number;
     }
     if let Some(amount) = text("amount") {
-        if UNCLEAR_SLASH.is_match(amount) && !FRACTION_OF_NEXT.is_match(next) {
+        // "One" can also mean "a certain", as in "on one side".
+        if NOT_AN_AMOUNT_NEXT.is_match(next) && amount.to_lowercase().ends_with("one") {
+            return match amount.eq_ignore_ascii_case("one") {
+                true => Kind::PlainText,
+                false => unknown_number,
+            };
+        }
+        if NOT_ONE_AMOUNT.is_match(amount)
+            || (UNCLEAR_SLASH.is_match(amount) && !FRACTION_OF_NEXT.is_match(next))
+            || (POSITION.is_match(amount) && !is_reading(amount, before, next))
+        {
+            return unknown_number;
+        }
+        let limits: Vec<&str> = limits_in(amount).collect();
+        let is_unclear = |limit: &&str| is_limit_changed_by(before, limit);
+        if limits.iter().any(is_unclear)
+            || (!limits.is_empty() && (ORDINAL.is_match(amount) || COMPARES_TIMES.is_match(next)))
+            // "5 or more than 10".
+            || next.to_lowercase().starts_with(" than ")
+        {
             return unknown_number;
         }
         // "3x" without "a day" or "a week".
@@ -261,8 +275,9 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
         }
     }
     if let Some(per) = text("per") {
+        let has_article = !per.to_lowercase().starts_with("per");
         // "For a day" is not how often.
-        if is_a_period && !is_amount_before(before) {
+        if has_article && !is_amount_before(before) {
             return Kind::PlainText;
         }
         if per.to_lowercase().ends_with("hour") {
@@ -273,13 +288,9 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
                 false => unknown_frequency,
             };
         }
-        if !HOW_OFTEN_NEXT.is_match(next) {
+        if has_article && !HOW_OFTEN_NEXT.is_match(next) {
             return unknown_frequency;
         }
-    }
-    // "As required by your doctor" does not mean "only if you need it".
-    if text("terms").is_some() && next.starts_with(" by ") && found[0].ends_with("ed") {
-        return unknown_frequency;
     }
     // "q12" without "h".
     if text("word").is_some_and(|word| word.starts_with(['q', 'Q'])) {
@@ -322,11 +333,14 @@ fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
     let has = |group: &str| found.name(group).is_some();
     let source = &found[0];
     let (english, spanish) = if let Some(terms) = found.name("terms") {
-        explain_terms(terms.as_str())
+        explain_terms(
+            terms.as_str(),
+            found.name("limit").map(|limit| limit.as_str()),
+        )
     } else if let Some(amount) = found.name("amount") {
         let spanish = spanish_amount(amount.as_str()).unwrap_or_default();
         // A number alone needs no explanation.
-        let is_copy = spanish == amount.as_str() && !has("limit");
+        let is_copy = spanish == amount.as_str();
         (String::new(), if is_copy { String::new() } else { spanish })
     } else if has("per") {
         (String::new(), spanish_per(source))
@@ -344,27 +358,21 @@ fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {
         (String::new(), String::new())
     };
     let amount = found.name("amount").map(|amount| amount.as_str());
-    let mut value = Value {
+    Value {
         source: source.to_string(),
         is_number: amount.is_some(),
         is_bare_number: amount.is_some_and(|amount| !has_own_unit(amount)),
         is_term: has("terms") || has("per"),
-        is_limit: has("limit"),
+        is_limit: has("limit") || amount.is_some_and(|amount| limits_in(amount).next().is_some()),
         english,
         spanish,
-    };
-    if let Some(limit) = found.name("limit") {
-        let limit = limit.as_str();
-        value.spanish = format!(
-            "{} {}",
-            spanish_word(limit, glossary::LIMITS),
-            value.spanish
-        );
-        if !value.english.is_empty() {
-            value.english = format!("{} {}", limit.to_lowercase(), value.english);
-        }
     }
-    value
+}
+
+/// The limits in an amount, such as "below" and "above" in "below 70 or above 250".
+fn limits_in(amount: &str) -> impl Iterator<Item = &str> {
+    let parts = AMOUNT_PART.captures_iter(amount);
+    parts.filter_map(|part| part.name("limit").map(|limit| limit.as_str()))
 }
 
 /// Whether the last number has its unit, as in "5 mg" and "1 to 2 mL".
@@ -400,11 +408,19 @@ fn spanish_amount(amount: &str) -> Option<String> {
         let text = &part[0];
         let spanish = if part.name("number").is_some() {
             is_known &= !text.to_lowercase().ends_with("half");
-            text.to_string()
+            // "1 and 1/2".
+            text.replace(" and ", " y ")
         } else if part.name("word").is_some() {
             spanish_number(text)
         } else if let Some(limit) = part.name("limit") {
-            format!("o {}", spanish_word(limit.as_str(), glossary::LIMITS))
+            let list = match POSITION.is_match(limit.as_str()) {
+                true => glossary::POSITIONS,
+                false => glossary::LIMITS,
+            };
+            let or = if part.name("or").is_some() { "o " } else { "" };
+            format!("{or}{} ", spanish_word(limit.as_str(), list))
+        } else if part.name("or_more").is_some() {
+            spanish_word(text, glossary::OR_MORE).to_string()
         } else {
             spanish_word(text, glossary::JOINS).to_string()
         };
@@ -479,24 +495,38 @@ fn spanish_number(words: &str) -> String {
     }
 }
 
-/// Explains a run of terms such as "PO TID".
-fn explain_terms(run: &str) -> (String, String) {
+/// Whether the first term says how many times, so that "up to" can come before it. "Up to every 4
+/// hours" and "up to PO BID" are not clear.
+fn starts_with_count(run: &str) -> bool {
+    TERM_IN_RUN.captures(run).is_some_and(|first| {
+        let term = TERMS.iter().position(|term| term.is_match(&first[0]));
+        first.name("times").is_some() || term.is_some_and(|index| glossary::TERMS[index].is_count)
+    })
+}
+
+/// Explains a run of terms such as "PO TID". The limit belongs only to the first term.
+fn explain_terms(run: &str, limit: Option<&str>) -> (String, String) {
     let mut english = Vec::new();
     let mut spanish = Vec::new();
-    for found in TERM_IN_RUN.captures_iter(run) {
-        if let Some((in_english, in_spanish)) = explain_counted_term(&found) {
-            english.extend(in_english);
-            spanish.push(in_spanish);
-            continue;
+    for (index, found) in TERM_IN_RUN.captures_iter(run).enumerate() {
+        let (mut in_english, mut in_spanish) =
+            explain_counted_term(&found).unwrap_or_else(|| explain_term(&found[0]));
+        if let Some(limit) = limit.filter(|_| index == 0) {
+            in_spanish = format!("{} {in_spanish}", spanish_word(limit, glossary::LIMITS));
+            in_english = in_english.map(|text| format!("{} {text}", limit.to_lowercase()));
         }
-        let index = TERMS.iter().position(|term| term.is_match(&found[0]));
-        let term = &glossary::TERMS[index.expect("TERM_IN_RUN is built from TERMS")];
-        if !term.english.is_empty() {
-            english.push(term.english.to_string());
-        }
-        spanish.push(term.spanish.to_string());
+        english.extend(in_english);
+        spanish.push(in_spanish);
     }
     (english.join(", "), spanish.join(", "))
+}
+
+/// The English explanation is missing when the term is already plain English.
+fn explain_term(text: &str) -> (Option<String>, String) {
+    let index = TERMS.iter().position(|term| term.is_match(text));
+    let term = &glossary::TERMS[index.expect("TERM_IN_RUN is built from TERMS")];
+    let english = Some(term.english.to_string()).filter(|text| !text.is_empty());
+    (english, term.spanish.to_string())
 }
 
 /// Explains "every 6 hours", "q6h", "3 times a day", and "3x weekly".

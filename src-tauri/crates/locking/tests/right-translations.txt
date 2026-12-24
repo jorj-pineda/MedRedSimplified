@@ -6,7 +6,7 @@ Do not take this medicine if you are pregnant. | No tome este medicamento si est
 Take 1 tablet every morning, at least 30 minutes before eating. | Tome {1} tableta {2}, {3} minutos antes de comer.
 Avoid lifting more than 5 pounds until your next visit. | Evite levantar {1} libras hasta su próxima visita.
 If you do not feel better in 3 days, call the clinic. | Si no se siente mejor en {1} días, llame a la clínica.
-Use 1 or 2 sprays in each nostril twice a day. | Aplique {1} atomizaciones en cada fosa nasal {2}.
+Use 1 or 2 sprays in each nostril twice a day. | Aplique {1} o {2} atomizaciones en cada fosa nasal {3}.
 Keep your oxygen level between 90 and 95%. | Mantenga su nivel de oxígeno {1}.
 Take 2 tablets a day for the first week, then 1 tablet a day. | Tome {1} tabletas {2} durante la primera semana, luego {3} tableta {4}.
 Stop taking lisinopril if you have swelling of the lips. | Deje de tomar {1} si se le hinchan los labios.
@@ -31,7 +31,7 @@ Check your blood pressure once a week. | Mida su presión arterial {1}.
 Take one tablet a week on Sunday. | Tome {1} tableta {2} el domingo.
 Do not give aspirin to children under 12 years. | No dé {1} a niños de {2} años.
 Return in 10 to 14 days to have your stitches removed. | Regrese en {1} días para que le quiten los puntos.
-Rest for 2 or 3 days. | Descanse por {1} días.
+Rest for 2 or 3 days. | Descanse por {1} o {2} días.
 No more than 2 drinks of coffee a day. | {1} tazas de café {2}.
 Use the inhaler only if you are short of breath. | Use el inhalador solo si le falta el aire.
 Do not use the heating pad for longer than 20 minutes. | No use la almohadilla térmica por {1} minutos.

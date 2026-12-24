@@ -21,17 +21,21 @@ pub static PLACEHOLDER: Pattern = LazyLock::new(|| pattern(r"\{(\d+)\}"));
 const DATE: &str = r"\b\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})\b";
 pub static DATE_ORDER: Pattern = LazyLock::new(|| pattern(r"^(\d+)[/-](\d+)[/-](\d+)$"));
 
-/// "5/6" without a unit could be a date, a score, or a fraction, also inside "3/4–3/5". A whole date
-/// inside a range, as in "between 3/1/2026 and 3/5/2026", would lose its explanation.
+/// "5/6" without a unit could be a date, a score, or a fraction, also inside "3/4–3/5".
 pub static UNCLEAR_SLASH: Pattern = LazyLock::new(|| {
-    let short = r"(?:^|[-–—:^] ?|[a-z] )\d{1,2} ?/ ?\d{1,2}(?:$| ?[-–—:^]| (?:to|or|and)\b)";
-    pattern(&format!("{short}|{DATE}"))
+    pattern(r"(?:^|[-–—:^] ?|[a-z] )\d{1,2} ?/ ?\d{1,2}(?:$| ?[-–—:^]| (?:to|or|and)\b)")
 });
 
+/// A date inside an amount, as in "between 3/1/2026 and 3/5/2026", would lose its explanation. A
+/// dash after a range can start the dose, as in "151 to 200 - 2 units".
+pub static NOT_ONE_AMOUNT: Pattern =
+    LazyLock::new(|| pattern(&format!(r"{DATE}|\b(?:to|or|and) .* [-–—] ")));
+
+const DOSE_FORM: &str = "(?:tab|pill|cap|teaspoon|tsp|tablespoon|tbsp|cup|patch|dose|dropper|puff|spray|drop|lozenge|glass|packet)";
+
 /// After "1/2", shows that it is an amount.
-pub static FRACTION_OF_NEXT: Pattern = LazyLock::new(|| {
-    pattern(r"^ (?:of\b|an?\b|tab|pill|cap|teaspoon|tsp|tablespoon|tbsp|cup|patch|dose|dropper)")
-});
+pub static FRACTION_OF_NEXT: Pattern =
+    LazyLock::new(|| pattern(&format!("^ (?:of )?(?:(?:an?|the|your|each) )?{DOSE_FORM}")));
 
 const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?";
 
@@ -49,12 +53,12 @@ const UNIT: &str =
 fn number() -> String {
     let fraction = "[½¼¾⅓⅔]";
     let one = format!(
-        r"(?:\d+ (?:and )?\d+ ?/ ?\d+|\d+ ?{fraction}|{fraction}|\.?\d+(?:,\d{{3}})*(?:\.\d+)?)"
+        r"(?:\d+ (?:and )?\d ?/ ?\d{{1,2}}\b|\d+ ?{fraction}|{fraction}|\.?\d+(?:,\d{{3}})*(?:\.\d+)?)"
     );
     // Units after a slash, as in 5 mg/5 mL and mL/min/1.73.
     let per = format!(r"(?: ?/ ?(?:[\d.]+ ?)?(?:{UNIT}|min|kg|hr|h)\b| ?/ ?[\d.]+)");
     format!(
-        r"(?:[<>≤≥] ?)?{one}(?: ?[-–—/:^] ?{one})*(?: ?(?:[AP]M\b|[ap]\.m\.))?(?: ?(?:{UNIT}\b{per}*|%|° ?[FC]\b)|/{UNIT}\b|\w+|[ -]half\b)?"
+        r"(?:[<>≤≥] ?)?{one}(?:(?: ?[-–—/^] ?|:| : ){one})*(?: ?(?:[AP]M\b|[ap]\.m\.))?(?: ?(?:{UNIT}\b{per}*|%|° ?[FC]\b)|/{UNIT}\b|\w+|[ -]half\b)?"
     )
 }
 
@@ -73,29 +77,37 @@ fn number_word() -> String {
     format!(r"\b(?:{words})(?:[ -](?:{words}))*\b(?: and (?:a|one)[ -]half\b)?")
 }
 
-fn limits() -> String {
-    either(glossary::LIMITS.iter().map(|(english, _)| *english))
+fn english(list: &'static [(&str, &str)]) -> String {
+    either(list.iter().map(|(english, _)| *english))
 }
 
-/// One number, or a range such as "1 to 2", "2 or more", "between 70 and 100", and the part after
-/// "below" in "below 70 or above 250".
+/// One number, a range such as "1 to 2" and "between 70 and 100", "2 or more", or a limit such as
+/// "more than 2" and "below 70 or above 250". "Or" does not join two
+/// numbers, because it can start another instruction, as in "if more than 150 or 12 units".
 fn amount() -> String {
     let one = format!("(?:{}|{})", number(), number_word());
-    let or_more = either(glossary::JOINS.iter().map(|(english, _)| *english).take(2));
-    let limits = limits();
+    let limit = format!(
+        r"\b(?:{}|{})",
+        english(glossary::LIMITS),
+        english(glossary::POSITIONS)
+    );
+    let or_more = english(glossary::OR_MORE);
     format!(
-        r"(?:between {one} and {one}|{one}(?: (?:(?:to|or) (?:(?:{limits}) )?{one}|(?:{or_more})\b))?)"
+        r"(?:{limit} {one}(?: or {limit} {one})?|\bbetween {one} and {one}|{one}(?: (?:to {one}|(?:{or_more})\b))?)"
     )
 }
 
-/// The parts of an amount that have an explanation.
+/// The parts of an amount that have an explanation. A limit has a space after it, so that the
+/// "or above" in "100 or above" is not one.
 pub static AMOUNT_PART: Pattern = LazyLock::new(|| {
-    let joins = either(glossary::JOINS.iter().map(|(english, _)| *english));
     pattern(&format!(
-        r"(?P<number>{})|(?P<word>{})|\bor (?P<limit>{})\b|\b(?P<join>{joins})\b",
+        r"(?P<number>{})|(?P<word>{})|\b(?P<or>or )?(?P<limit>{}|{}) |\b(?P<or_more>{})\b|\b(?P<join>{})\b",
         number(),
         number_word(),
-        limits()
+        english(glossary::LIMITS),
+        english(glossary::POSITIONS),
+        english(glossary::OR_MORE),
+        english(glossary::JOINS),
     ))
 });
 
@@ -137,13 +149,13 @@ pub static VALUE: Pattern = LazyLock::new(|| {
             text.replace(&format!("?P<{name}>"), "?:")
         });
     let term = format!("(?:{counted}|{})", terms());
-    let limits = limits();
+    let limits = english(glossary::LIMITS);
     // The first alternative that matches wins, so the longer forms come first.
     // The last one is a word with a digit in it, such as SpO2 or x3.
-    let values = either(
+    pattern(&either(
         [
             r"(?P<po_box>\bP\.?O\.? Box\b)",
-            &format!(r"(?P<terms>\b{term}(?: {term})*)"),
+            &format!(r"(?:\b(?P<limit>{limits}) )?(?P<terms>\b{term}(?: {term})*)"),
             &format!("(?P<drug>{})", drug()),
             &format!(r"(?P<triple_dose>\b\d+/\d+/\d+ ?{UNIT}\b)"),
             &format!("(?P<date>{DATE})"),
@@ -154,8 +166,7 @@ pub static VALUE: Pattern = LazyLock::new(|| {
             r"(?P<word>\b[A-Z]+\d\w*)",
         ]
         .into_iter(),
-    );
-    pattern(&format!(r"(?:\b(?P<limit>{limits}) )?(?:{values})"))
+    ))
 });
 
 pub static TERMS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
@@ -171,12 +182,74 @@ pub static NOT_AN_AMOUNT_NEXT: Pattern = LazyLock::new(|| {
     pattern(r"^ (?:side|arm|leg|eye|ear|hand|foot|knee|hip|breast|lung|kidney|of|or more of)\b")
 });
 
-/// "Over 2 hours" can mean "during 2 hours", and "below 2nd" is not an amount.
-pub static UNCLEAR_LIMIT: Pattern = LazyLock::new(|| {
+pub static POSITION: Pattern =
+    LazyLock::new(|| pattern(&format!(r"\b(?:{})\b", english(glossary::POSITIONS))));
+
+/// Before "over 100", shows that it is a reading or an age, and not a place or a length of time.
+static READING_BEFORE: Pattern = LazyLock::new(|| {
     pattern(
-        r"\bover \S+(?: (?:to|or) \S+)? ?(?:h|hrs?|hours?|min|mins|minutes?|sec\w*|days?|weeks?|months?|years?)\b|\d(?:h|min|st|nd|rd|th)\b",
+        r"\b(?:(?:sugar|glucose|(?:blood|systolic|diastolic) pressure|temperature|temp|fever|heart rate|pulse|(?:oxygen|pain|sugar|potassium|sodium) (?:level|saturation|score)|SpO2|O2 sat|INR|A1C|BP|HR|sodium|potassium|hemoglobin|(?:top|bottom|first|second) number)(?: (?:levels?|readings?|is|are|was|were|be|been|should|must|stays?|goes|go|gets?|drops?|falls?|rises?|remains?|reads?|of|ever|still)){0,3}|it (?:is|goes|drops|falls|rises|reads|stays)) $",
     )
 });
+static AGE_BEFORE: Pattern = LazyLock::new(|| {
+    pattern(r"\b(?:children|kids|babies|infants|adults|people|patients|anyone) $")
+});
+static CLINICAL_UNIT: Pattern =
+    LazyLock::new(|| pattern(r"(?:mg/dL|mmol/L|mEq/L|mmHg|bpm|° ?[FC])(?: or \w+)?$"));
+
+/// A number that a reading can have. "Over 30 mL" and "over 2h" are not readings.
+static READING: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:[a-z]+ )*[\d.,/]+ ?(?:mg/dL|mmol/L|mEq/L|g/dL|mmHg|bpm|%|° ?[FC]|[FC])?(?: or \w+(?: than)?(?: [\d.,/]+ ?(?:mg/dL|mmol/L|mEq/L|g/dL|mmHg|bpm|%|° ?[FC]|[FC])?)?)?$",
+    )
+});
+
+/// After a reading. A noun or a number would show that it was not one, as in "over 2 weeks".
+static READING_NEXT: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:$|[.,;:)]| (?:degrees?|percent|on|at|with|after|before|when|while|if|unless|call|tell|go)\b| for (?:more|\d)| (?:or|and) (?:if|you|your|have|has|feel|are|is|the|it|do|call|tell|go)\b)",
+    )
+});
+static AGE_NEXT: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?: (?:years?|months?)(?: old| of age)?)?(?:$|[.,;:)]| (?:with|who|if|unless|should)\b)",
+    )
+});
+/// "Follow the steps below 1. Wash your hands."
+static LIST_NEXT: Pattern = LazyLock::new(|| pattern(r"^[.:)] ?\S"));
+static ONE_DIGIT: Pattern = LazyLock::new(|| pattern(r"(?:^|\D )\d$"));
+
+/// Whether "over", "above", "under", or "below" in an amount can only be a limit.
+pub fn is_reading(amount: &str, before: &str, next: &str) -> bool {
+    let is_list = ONE_DIGIT.is_match(amount) && LIST_NEXT.is_match(next);
+    let is_age = AGE_BEFORE.is_match(before) && AGE_NEXT.is_match(next);
+    let is_measured = (READING_BEFORE.is_match(before) || CLINICAL_UNIT.is_match(amount))
+        && READING_NEXT.is_match(next);
+    READING.is_match(amount) && !is_list && (is_age || is_measured)
+}
+
+/// Words before a limit that change what it means, as in "wake up to 3 times" and "do not take no
+/// more than 2". "Limit to" must start an instruction, unlike in "do not limit to 2".
+pub fn is_limit_changed_by(before: &str, limit: &str) -> bool {
+    static PHRASAL_UP: Pattern = LazyLock::new(|| {
+        pattern(
+            r"\b(?:get|gets|getting|wake|wakes|waking|stand|standing|sit|sitting|add|adds|adding|follow|sign|stay|staying|step|catch|keep|close|set|go|goes|come|comes|pick|call|look|back|line) $",
+        )
+    });
+    static NOT_BEFORE: Pattern =
+        LazyLock::new(|| pattern(r"\b(?:not|no|never|without|cannot|\w+n['’]t)\b[^.;,]*$"));
+    static NEW_INSTRUCTION: Pattern = LazyLock::new(|| pattern(r"(?:^|[.,;:(] ?)$"));
+    static NEGATIVE: Pattern = LazyLock::new(|| pattern(r"\b(?:no|not|never|\w+n['’]t)\b"));
+    match limit.to_lowercase().as_str() {
+        "up to" => PHRASAL_UP.is_match(before),
+        "limit to" => !NEW_INSTRUCTION.is_match(before),
+        limit => NEGATIVE.is_match(limit) && NOT_BEFORE.is_match(before),
+    }
+}
+
+/// "More than 2 weeks ago" can compare two times, and "up to 2nd" has no amount.
+pub static COMPARES_TIMES: Pattern = LazyLock::new(|| pattern(r"^ \w+ ago\b"));
+pub static ORDINAL: Pattern = LazyLock::new(|| pattern(r"\d(?:st|nd|rd|th)\b"));
 
 /// Before "a day", shows that it is how often, as in "1 tablet a day" and "8 glasses of water a
 /// day". The words between cannot be ones that start another idea, as in "1 tablet for a day".
@@ -184,7 +257,7 @@ pub fn is_amount_before(text: &str) -> bool {
     static AMOUNT: Pattern = LazyLock::new(|| {
         let words = either(glossary::NUMBER_WORDS.iter().map(|(english, _)| *english));
         pattern(&format!(
-            r"(?:\d\S*|[½¼¾⅓⅔]|\b(?:{words})|\ban? [a-z]+)(?P<between>(?: [a-z]+){{0,5}}) $"
+            r"(?:\d\S*|[½¼¾⅓⅔]|\b(?:{words})|\ban? {DOSE_FORM}[a-z]*)(?P<between>(?: [a-z]+){{0,5}}) $"
         ))
     });
     static OTHER_IDEA: Pattern = LazyLock::new(|| {
@@ -197,10 +270,26 @@ pub fn is_amount_before(text: &str) -> bool {
         .is_some_and(|found| !OTHER_IDEA.is_match(&found["between"]))
 }
 
-/// After "a day", shows that it is how often. "A day before surgery" is a point in time.
+/// After "a day", shows that it is how often. "A day or two before surgery" is a point in time.
 pub static HOW_OFTEN_NEXT: Pattern = LazyLock::new(|| {
     pattern(
-        r"^(?:$|[.,;:)]| (?:for|with|if|in|by|as|to|unless|until|while|when|at|on|and|or|PO|PRN)\b)",
+        r"^(?:$|[.;:)]|, (?:and|then|but|unless|if|with|for|even|as|\d+ days)\b| (?:for|with|if|by|as|unless|until|while|when|on|PO|PRN|in the (?:morning|afternoon|evening)|at (?:bedtime|night|noon))\b)",
+    )
+});
+
+/// "As required" can be a rule, as in "wear a mask as required".
+pub static AS_REQUIRED: Pattern = LazyLock::new(|| pattern(r"\b(?:required|necessary)\b"));
+
+/// Before "as required", shows that it is about a dose. A frequency can come between them.
+pub static DOSE_BEFORE: Pattern = LazyLock::new(|| {
+    let words = either(glossary::NUMBER_WORDS.iter().map(|(english, _)| *english));
+    pattern(&format!(
+        r"(?:\d ?{UNIT}|(?:[\d½¼¾⅓⅔]|\b(?:{words}|an?)) {DOSE_FORM}[a-z]*)(?: by mouth)? $"
+    ))
+});
+pub static AS_REQUIRED_NEXT: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:$|[.,;)]| for (?:pain|cough|fever|nausea|vomiting|itching|wheezing|anxiety|sleep|headaches?|spasms|diarrhea|constipation|allergies|swelling)\b)",
     )
 });
 
@@ -214,7 +303,7 @@ pub static LIMIT_ELSEWHERE: Pattern = LazyLock::new(|| {
 /// Amounts that `VALUE` does not cover, and numbers that it covered only in part.
 pub static UNKNOWN_AMOUNT: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:thirteen|fourteen|sixteen|seventeen|eighteen|nineteen|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|double|triple|quarters?|thirds|fourths)\b|\}/[a-z]|\}(?: ?[-–—/] ?|[:.]| [:.] ?)\{|\}-[a-z]|\} and (?:an? )?\{\d+\} (?:tab|pill|cap)",
+        r"\b(?:thirteen|fourteen|sixteen|seventeen|eighteen|nineteen|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|double|triple|quarters?|thirds|fourths)\b|\}/[a-z]|\}(?: ?[-–—/] ?|[:.]| [:.] ?)\{|\}-[a-z]|\} and an? \{|\} and \{\d+\} (?:tab|pill|cap)",
     )
 });
 

@@ -670,8 +670,6 @@ fn keeps_a_limit_and_its_number_together() {
         ("two or fewer", "dos o menos"),
         ("1 to 2", "1 a 2"),
         ("one to two", "uno a dos"),
-        ("1 or 2", "1 o 2"),
-        ("up to 1 to 2", "hasta 1 a 2"),
         ("between 2 and 4", "entre 2 y 4"),
     ] {
         let sentence = format!("Take {source} tablets.");
@@ -939,6 +937,28 @@ fn tells_wrong_translations_from_right_ones() {
         assert!(!is_accepted, "{source} {rewrite}");
     }
     for (source, rewrite) in sentences(include_str!("right-translations.txt")) {
+        assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
+    }
+}
+
+#[test]
+fn keeps_what_happens_to_each_medicine_and_dose() {
+    let start = "Stop taking lisinopril and start losartan 50 mg daily.";
+    let increase = "Increase the dose to 20 mg.";
+    let decrease = "Decrease the dose by 5 mg.";
+    for (source, rewrite) in [
+        (start, "Deje de tomar {1} y {2} {3} {4}."),
+        (increase, "Aumente la dosis en {1}."),
+        (decrease, "Disminuya la dosis a {1}."),
+    ] {
+        assert!(rejection(source, rewrite).is_some(), "{source} {rewrite}");
+    }
+    for (source, rewrite) in [
+        (start, "Deje de tomar {1} y empiece a tomar {2} {3} {4}."),
+        (start, "Deje de tomar {1} e inicie {2} {3} {4}."),
+        (increase, "Aumente la dosis a {1}."),
+        (decrease, "Disminuya la dosis en {1}."),
+    ] {
         assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
     }
 }
