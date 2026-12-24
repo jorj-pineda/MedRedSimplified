@@ -8,7 +8,8 @@ rust-version = "1.92"
 publish = false
 
 [dependencies]
-# Without the default features, the build leaves out the parts of llama.cpp with networking code.
+# The build still compiles a helper library with networking code, because this crate cannot turn that
+# off. Nothing uses it, so the linker leaves it out of the app.
 # The exact version matters, because each release changes the interface and the results.
 llama-cpp-2 = { version = "=0.1.161", default-features = false }
 locking = { path = "../locking" }

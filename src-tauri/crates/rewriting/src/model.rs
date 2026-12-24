@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
@@ -56,18 +57,40 @@ pub struct Model {
 }
 
 impl Model {
-    /// Checks the whole file, then loads it. This takes several seconds.
+    /// Checks the whole file, then loads it. This takes a few seconds.
+    ///
+    /// The check catches a wrong or damaged file. It cannot stop another program on this computer
+    /// from changing the file afterward.
     pub fn load(path: &Path) -> Result<Self, ModelError> {
         check_file(path, MODEL_BYTES, MODEL_SHA256)?;
         let backend = BACKEND.as_ref().ok_or(ModelError::CannotLoad)?;
-        let load = |gpu_layers| {
-            let params = LlamaModelParams::default().with_n_gpu_layers(gpu_layers);
-            LlamaModel::load_from_file(backend, path, &params)
-        };
-        // Use the GPU for every layer if there is one, and the processor if that fails.
-        let model = load(u32::MAX >> 1).or_else(|_| load(0));
-        let model = model.map_err(|_| ModelError::CannotLoad)?;
-        Ok(Self { model, backend })
+        Self::start(path, backend, LlamaModelParams::default())
+            .or_else(|| {
+                // The GPU failed, so use only the processor. An empty list means no GPU.
+                let processor = LlamaModelParams::default().with_devices(&[]).ok()?;
+                Self::start(path, backend, processor)
+            })
+            .ok_or(ModelError::CannotLoad)
+    }
+
+    /// Also makes a context, because a GPU can have room for the model but not for the work.
+    fn start(
+        path: &Path,
+        backend: &'static LlamaBackend,
+        params: LlamaModelParams,
+    ) -> Option<Self> {
+        let model = LlamaModel::load_from_file(backend, path, &params).ok()?;
+        let model = Self { model, backend };
+        model.new_context()?;
+        Some(model)
+    }
+
+    fn new_context(&self) -> Option<LlamaContext<'_>> {
+        let size = u32::try_from(LONGEST_PROMPT + LONGEST_ANSWER).ok()?;
+        let params = LlamaContextParams::default()
+            .with_n_ctx(NonZeroU32::new(size))
+            .with_n_batch(size);
+        self.model.new_context(self.backend, params).ok()
     }
 
     /// Translates one segment into plain Spanish. `dates` comes from `DateOrder::of_document`.
@@ -84,11 +107,7 @@ impl Model {
         }
 
         // A new context for each segment, so that nothing carries over from the last one.
-        let size = u32::try_from(LONGEST_PROMPT + LONGEST_ANSWER).ok()?;
-        let params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(size))
-            .with_n_batch(size);
-        let mut context = self.model.new_context(self.backend, params).ok()?;
+        let mut context = self.new_context()?;
         let mut sampler = match attempt {
             Try::First => LlamaSampler::greedy(),
             Try::Second => {
