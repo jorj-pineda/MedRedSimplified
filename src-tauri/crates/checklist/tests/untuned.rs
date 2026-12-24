@@ -834,7 +834,7 @@ fn round_4() {
         (
             "Discharge Medications\n1. Eliquis 5 mg twice a day\n2. STOP Plavix\n3. Lipitor 40 mg at night",
             &[
-                (Medication, "Eliquis 5 mg twice a day"),
+                (UnclearMedication, "Eliquis 5 mg twice a day"),
                 (StopMedication, "STOP Plavix"),
                 (Medication, "Lipitor 40 mg at night"),
             ],

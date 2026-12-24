@@ -56,12 +56,8 @@ pub fn read(lines: &[&str]) -> Vec<Block> {
     for (index, line) in lines.iter().enumerate() {
         let line = line.trim();
         let (mut bulleted, mut text) = rules::split_bullet(line);
-        // In "Increase to" and "10. Then rest", the number belongs to the sentence.
-        let is_open = !after_break
-            && blocks.last().is_some_and(|block| {
-                rules::ends_mid_sentence(tail(&block.text)) && rules::heading(&block.text).is_none()
-            });
-        if bulleted && is_open && line.starts_with(|c: char| c.is_ascii_digit()) {
+        // In "until March" and "12. Then rest", the number belongs to the sentence.
+        if bulleted && list_mark(line).is_some() && !is_list_mark(lines, index) {
             (bulleted, text) = (false, line);
         }
         if rules::is_page_header(text) {
@@ -102,6 +98,42 @@ pub fn read(lines: &[&str]) -> Vec<Block> {
     blocks
 }
 
+/// The value of "12." or "b)" at the start of a line, whether it is a letter, and its last
+/// character. Letters count from 1.
+fn list_mark(line: &str) -> Option<(u32, bool, char)> {
+    let mark = line.split_whitespace().next()?;
+    let end = mark.chars().next_back()?;
+    let name = mark.trim_start_matches('(').strip_suffix(['.', ')'])?;
+    let letter = name.chars().next().filter(char::is_ascii_lowercase);
+    match letter {
+        Some(letter) if name.len() == 1 => Some((letter as u32 - 'a' as u32 + 1, true, end)),
+        None if name.len() <= 2 => Some((name.parse().ok()?, false, end)),
+        _ => None,
+    }
+}
+
+/// Whether the number at the start of a line belongs to a list, and not to the sentence above.
+fn is_list_mark(lines: &[&str], index: usize) -> bool {
+    let Some((value, is_letter, end)) = list_mark(lines[index].trim()) else {
+        return false;
+    };
+    let above = index.checked_sub(1).map_or("", |above| lines[above].trim());
+    if rules::needs_a_number(above) && rules::heading(above).is_none() {
+        return false;
+    }
+    if above.is_empty() || above.ends_with(['.', '!', '?', ':', ';']) || value == 1 {
+        return true;
+    }
+    let mark = |line: &&str| {
+        let (value, letter, other_end) = list_mark(line)?;
+        (letter == is_letter && other_end == end).then_some(value)
+    };
+    let mark_above = lines[..index].iter().rev().find_map(mark);
+    let mark_below = lines[index + 1..].iter().find_map(mark);
+    mark_above.is_some_and(|above| above + 1 == value)
+        || mark_below.is_some_and(|below| below == value + 1)
+}
+
 /// The end of a text. Only this part decides whether the next line continues it, and checking
 /// more would make a long paragraph slow.
 fn tail(text: &str) -> &str {
@@ -119,7 +151,7 @@ fn continues(block: &Block, next: &str, in_warning_signs: bool) -> bool {
     if block.text.is_empty() || rules::ends_list_introduction(next) {
         return true;
     }
-    if rules::heading(next).is_some() {
+    if rules::heading(next).is_some() || rules::starts_with_zone(next) {
         return false;
     }
     let previous = tail(&block.text);
@@ -137,8 +169,26 @@ fn continues(block: &Block, next: &str, in_warning_signs: bool) -> bool {
     if rules::heading(&block.text).is_some() {
         return false;
     }
+    // "Medicines from now on" is a heading, although it ends like an open sentence.
+    if rules::starts_with_medicine(next)
+        && rules::names_medicine_list(&block.text)
+        && rules::could_be_about_medicines_below(&block.text, block.bulleted)
+    {
+        return false;
+    }
+    // So is "Go to the emergency room for problems such as".
+    let next_is_uppercase = next.starts_with(char::is_uppercase);
+    if next_is_uppercase
+        && previous.ends_with(" such as")
+        && rules::urgent_heading(&block.text).is_some()
+    {
+        return false;
+    }
     if rules::ends_mid_sentence(previous) {
         return true;
+    }
+    if next.starts_with(char::is_uppercase) && rules::urgent_heading(next).is_some() {
+        return false;
     }
     if previous.ends_with(',') {
         // "Chest pain," and "Fainting," are often separate signs. Anywhere else, a separate line

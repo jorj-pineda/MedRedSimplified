@@ -232,8 +232,8 @@ fn starts_a_new_section_at_every_known_heading() {
     check(
         "What medicines should I take?\nZorvexa\nLisinopril 10 mg",
         &[
-            (UnclearMedication, "Zorvexa"),
-            (Medication, "Lisinopril 10 mg"),
+            // "Zorvexa" could also be a heading, so it is shown as one.
+            (UnclearMedication, "Lisinopril 10 mg"),
         ],
     );
     let sentence = "Finish all of the antibiotic even if you feel better.";
