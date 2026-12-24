@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `locking` crate protects values during a rewrite, but the app does not use it yet. Everything else below describes the agreed design, not existing code.
+The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `rewriting` crate translates one segment into plain Spanish with a local model, and the `locking` crate protects its values. The app does not use either one yet. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -99,8 +99,9 @@ Items marked "planned" do not exist yet.
 │   ├── deny.toml         Allowed licenses and blocked networking crates
 │   ├── crates/
 │   │   ├── extraction/   Reads text and its position from PDFs, and draws their pages
-│   │   └── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
-│   │                     Planned crates: rewriting, checklist, storage
+│   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
+│   │   └── rewriting/    Runs the language model, checks each translation, and falls back to the original
+│   │                     Planned crates: checklist, storage
 │   ├── pdfium/           Downloaded PDFium library, not committed
 │   └── resources/        Planned: OCR data files (no language model weights)
 ├── src/                  React frontend
@@ -129,6 +130,7 @@ Install these tools first:
 - Node.js 24.15 or later in the 24 series, 22.22.2 or later in the 22 series, or 26 or later
 - Rust 1.92 or later, with `rustfmt` and `clippy`
 - The [Tauri system dependencies](https://v2.tauri.app/start/prerequisites/) for your platform. On macOS, install the Xcode Command Line Tools.
+- [CMake](https://cmake.org/download/), to build `llama.cpp`. On Windows, also install [LLVM](https://github.com/llvm/llvm-project/releases). The first build takes a few minutes.
 
 Run these commands from the repository root:
 
@@ -152,6 +154,12 @@ Run these commands from `src-tauri/`:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked # Needs the PDFium library
+```
+
+To test a change to the prompt, the model, or the checks, download [Qwen3.5-4B-Q4_K_M.gguf](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.7 GB) and translate a text file. The command prints the text, so use invented text only:
+
+```bash
+cargo run --release -p rewriting --example translate -- <model.gguf> ../tests/fixtures/discharge-summary.txt
 ```
 
 Pull requests also run a dependency check. To run it locally, install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and use these commands:

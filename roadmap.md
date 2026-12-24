@@ -83,9 +83,12 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Add a model download that the user starts, with progress and checksum verification
 - [ ] Add "Import model from file" with the same verification
 - [ ] Offer basic mode when the model is missing or the device has too little memory
-- [ ] Rewrite one segment at a time with locked values as placeholders
+- [x] Translate one segment at a time into Spanish with locked values as placeholders
+- [ ] Do the same for plain English
 - [x] Validate placeholders, new numbers, and negations in both languages
-- [ ] Retry a failed segment once, then show the original with a note
+- [x] Retry a failed segment once, then keep the original
+- [ ] Show a note beside a segment that stays in the original
+- [ ] Read the model's instructions once per document. They take a third of the time now.
 - [ ] Show each verified segment as soon as it is ready
 - [ ] Use the model to suggest checklist items that the rules miss, with a required link to the original text
 - [ ] Treat document text as untrusted model input, and test documents that contain hidden instructions
