@@ -12,15 +12,16 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 
-use regex::Captures;
+use regex::{Captures, Regex};
 
 pub use checks::Rejection;
 use patterns::{
-    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, DATE_ORDER, DOSE_BEFORE, FRACTION_OF_NEXT, HOLD,
-    HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE, MONTH_DATE, NOT_A_DATE_NEXT,
-    NOT_AN_AMOUNT_NEXT, NOT_ONE_AMOUNT, ORDINAL, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
-    TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_MONTH, UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY,
-    VALUE, compares_with_the_past, is_amount_before, is_limit_changed_by, is_reading, is_word,
+    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, DATE_ORDER, DOSE_BEFORE, ENDS_WITH_DIGIT,
+    FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE,
+    MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, NOT_ONE_AMOUNT, ORDINAL,
+    PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR,
+    UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, compares_with_the_past,
+    is_amount_before, is_clear_month, is_limit_changed_by, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,6 +191,17 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
     if rest.contains(char::is_numeric) || UNKNOWN_AMOUNT.is_match(&masked) {
         return Err(LeaveOriginal::UnknownNumber);
     }
+    let is_beside_a_month = |month: &Regex, digit: &Regex| {
+        month.captures_iter(&masked).any(|found| {
+            let index: Option<usize> = found[1].parse().ok();
+            index.is_some_and(|index| digit.is_match(&values[index - 1].source))
+        })
+    };
+    if is_beside_a_month(&MONTH_BEFORE_VALUE, &STARTS_WITH_DIGIT)
+        || is_beside_a_month(&MONTH_AFTER_VALUE, &ENDS_WITH_DIGIT)
+    {
+        return Err(LeaveOriginal::UnknownNumber);
+    }
     let has_number = values.iter().any(|value| value.is_number);
     let loses_a_limit = LIMIT_ELSEWHERE.captures_iter(&masked).any(|found| {
         // "Limit salt to {1}" is fine when the value is "less than 2,000 mg".
@@ -240,7 +252,7 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
         return Kind::PlainText;
     }
     if text("month_date")
-        .is_some_and(|date| !is_real_month_date(date) || NOT_A_DATE_NEXT.is_match(next))
+        .is_some_and(|date| !is_real_month_date(date) || !is_clear_month(date, before, next))
     {
         return unknown_number;
     }
@@ -322,7 +334,7 @@ fn reword(source: &str) -> Result<String, LeaveOriginal> {
     for (pattern, plain) in REWORDINGS.iter() {
         text = pattern.replace_all(&text, *plain).into_owned();
     }
-    if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) || UNCLEAR_MONTH.is_match(source) {
+    if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
     if let Some(first) = text.chars().next()

@@ -37,7 +37,7 @@ const DOSE_FORM: &str = "(?:tab|pill|cap|teaspoon|tsp|tablespoon|tbsp|cup|patch|
 pub static FRACTION_OF_NEXT: Pattern =
     LazyLock::new(|| pattern(&format!("^ (?:of )?(?:(?:an?|the|your|each) )?{DOSE_FORM}")));
 
-const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|(?-i:Mar(?:ch)?|MAR(?:CH)?|May|MAY)|Apr(?:il)?|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?";
+const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?";
 
 fn month_date() -> String {
     format!(
@@ -46,22 +46,42 @@ fn month_date() -> String {
 }
 pub static MONTH_DATE: Pattern = LazyLock::new(|| pattern(&month_date()));
 
-/// "March 12" in lowercase can be a date or a verb. "Take 1 may repeat" is only a verb.
-pub static UNCLEAR_MONTH: Pattern = LazyLock::new(|| {
-    pattern(
-        r"(?-i:\b(?:may|mar|march)\.? \d|\d(?:st|nd|rd|th)?(?: of)? (?:mar|march)\b|\d(?:st|nd|rd|th)?(?: of)? may,? (?:19|20)\d\d\b)",
-    )
-});
-
-/// "Take 1 May repeat in 5 minutes" and "March 10 minutes in place" have no date.
-pub static NOT_A_DATE_NEXT: Pattern = LazyLock::new(|| {
-    pattern(
-        r"^ (?:repeat|take|use|give|cause|be|need|have|increase|minutes?|seconds?|hours?|times|steps|tablets?|capsules?|pills?)\b",
-    )
-});
-
 const UNIT: &str =
     r"(?:mg|mcg|µg|μg|ug|ng|pg|g|kg|mL|dL|uL|µL|μL|L|cc|mEq|mmol|IU|mmHg|bpm|lbs?|oz|cm|mm|fL)";
+
+/// "May" and "march" are also verbs, as in "Take 1 May repeat" and "DAY 3 MAY SHOWER". Beside a
+/// number they are a month only with a year, or after a word such as "on" and before no unit.
+pub fn is_clear_month(date: &str, before: &str, next: &str) -> bool {
+    static MAY_OR_MARCH: Pattern = LazyLock::new(|| pattern(r"\b(?:may|mar|march)\b"));
+    static YEAR: Pattern = LazyLock::new(|| pattern(r"\d{4}$"));
+    static PROOF_BEFORE: Pattern = LazyLock::new(|| {
+        pattern(
+            r"\b(?:(?:on|by|until|before|after|since|from|(?:mon|tues|wednes|thurs|fri|satur|sun)day,?) |date:? )$",
+        )
+    });
+    static MORE_NEXT: Pattern = LazyLock::new(|| {
+        pattern(&format!(
+            r"^(?:[.:/–—-]\d| ?(?:[-–—]|to|or|and) \d| ?(?:{UNIT}|{DOSE_FORM}[a-z]*|units?|(?:second|minute|hour|day|week|month|year|time|step)s?)\b| ?%)"
+        ))
+    });
+    static END_NEXT: Pattern = LazyLock::new(|| pattern(r"^(?:$|[.,;:)])"));
+    if !MAY_OR_MARCH.is_match(date) {
+        return true;
+    }
+    // "If it hurts after 2 May repeat."
+    let is_day_first = date.starts_with(|c: char| c.is_ascii_digit());
+    let has_proof = YEAR.is_match(date)
+        || (PROOF_BEFORE.is_match(before) && (!is_day_first || END_NEXT.is_match(next)));
+    has_proof && !MORE_NEXT.is_match(next)
+}
+
+/// "May" or "march" beside a number that is not part of a date, as in "12-May" and "May 5mg".
+pub static MONTH_BEFORE_VALUE: Pattern =
+    LazyLock::new(|| pattern(r"\b(?:may|mar|march)\b\.?[ /-]?\{(\d+)\}"));
+pub static MONTH_AFTER_VALUE: Pattern =
+    LazyLock::new(|| pattern(r"\{(\d+)\}(?: of)?[ /-]?(?:may|mar|march)\b"));
+pub static STARTS_WITH_DIGIT: Pattern = LazyLock::new(|| pattern(r"^\d"));
+pub static ENDS_WITH_DIGIT: Pattern = LazyLock::new(|| pattern(r"\d(?:st|nd|rd|th)?$"));
 
 /// A number, a fraction, a range, a time, or a reading such as 128/76, with its unit.
 fn number() -> String {
@@ -263,14 +283,14 @@ pub fn is_limit_changed_by(before: &str, limit: &str) -> bool {
 
 /// "Lower than 3 months before" and "lower than 2024 levels" compare with the past, so the number
 /// is not a limit. Before a length of time, "than" is a limit only after a word such as "for".
+/// After it, a word such as "before" can always make it a comparison with the past.
 pub fn compares_with_the_past(amount: &str, limit: &str, before: &str, next: &str) -> bool {
     static THAN: Pattern = LazyLock::new(|| pattern(r"\bthan$|^exceed"));
     static YEAR: Pattern = LazyLock::new(|| pattern(r"\b(?:19|20)\d\d$"));
-    static PAST: Pattern = LazyLock::new(|| {
-        pattern(
-            r"^[^.;,]*\b(?:ago|since|last (?:year|month|week|night|visit|time|test)|(?:your|the) (?:last|previous|prior))\b",
-        )
-    });
+    // "2.5 weeks" and "vs. before" do not end a sentence.
+    static SENTENCE_END: Pattern = LazyLock::new(|| pattern(r"[.!?] (?-i:[^a-z])"));
+    static PAST: Pattern =
+        LazyLock::new(|| pattern(r"\b(?:before|earlier|prior|previous(?:ly)?|ago|last|since)\b"));
     const TIME: &str =
         "(?:h|hrs?|hours?|mins?|minutes?|seconds?|days?|nights?|weeks?|wks?|months?|years?|yrs?)";
     static TIME_IN: Pattern = LazyLock::new(|| pattern(&format!(r"\d{TIME}$")));
@@ -280,13 +300,9 @@ pub fn compares_with_the_past(amount: &str, limit: &str, before: &str, next: &st
         ))
     });
     static LASTS_BEFORE: Pattern = LazyLock::new(|| {
-        pattern(
-            r"\b(?:for|by|in|after|within|every|lasts?|lasted|lasting|takes?|been|wait|waiting) $",
-        )
+        pattern(r"\b(?:for|by|in|after|within|every|lasts?|lasted|lasting|takes?|wait|waiting) $")
     });
     static AGE: Pattern = LazyLock::new(|| pattern("^(?:older|younger) than$"));
-    static EARLIER_NEXT: Pattern =
-        LazyLock::new(|| pattern(r"^[^.;,]*\b(?:before|earlier|prior)\b"));
 
     if YEAR.is_match(amount) {
         return true;
@@ -301,8 +317,11 @@ pub fn compares_with_the_past(amount: &str, limit: &str, before: &str, next: &st
                 [" a", " per", " each", " every"].contains(&word.as_str().to_lowercase().as_str())
             })
         });
-    let is_age = AGE.is_match(limit) && !EARLIER_NEXT.is_match(next);
-    PAST.is_match(next) || (is_time && !is_age && !LASTS_BEFORE.is_match(before))
+    let end = SENTENCE_END
+        .find(next)
+        .map_or(next.len(), |end| end.start());
+    PAST.is_match(&next[..end])
+        || (is_time && !AGE.is_match(limit) && !LASTS_BEFORE.is_match(before))
 }
 
 /// "Up to 2nd" has no amount.

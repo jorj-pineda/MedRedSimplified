@@ -220,7 +220,7 @@ static EVEN_IF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\beven if\b"
 static TAKE: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
         r"tak\w+|us[ei]\w*|continu\w*|keep\w*|resum\w*|start\w*|restart\w*|begin\w*|switch\w*|chang\w*|go(?:ing)? back|try|trying|replac\w*|add\w*|but|instead",
-        r"t[oó]m[ae]\w*|[uú]s[ae]\w*|util[ií][cz]\w*|contin\w+|s[ií]g[au]\w*|rean[uú]d\w*|rein[ií]ci\w*|empi[eé]\w*|empez\w*|comi[eé]n[cz]\w*|comenz\w*|in[ií]ci\w*|vu[eé]lv\w*|c[aá]mbi\w*|pru[eé]be\w*|probar|reempl[aá][cz]\w*|sustit[uú]\w*|agreg\w*|agrég\w*|añ[aá]d\w*|pero|sino|lugar",
+        r"t[oó]m[ae]\w*|[uú]s[ae]\w*|util[ií][cz]\w*|contin\w+|s[ií]g[au]\w*|rean[uú]d\w*|rein[ií]ci\w*|empi[eé]\w*|empez\w*|comi[eé]n[cz]\w*|comenz\w*|in[ií]ci\w*|vu[eé]lv\w*|c[aá]mbi\w*|pru[eé]be\w*|probar|reempl[aá][cz]\w*|sustit[uú]\w*|agreg\w*|agrég\w*|añ[aá]d\w*|pero|sino",
     )
 });
 static OR: LazyLock<Idea> = LazyLock::new(|| Idea::new("or|nor", "o|u|ni"));
@@ -272,19 +272,17 @@ static WHEN: LazyLock<Idea> = LazyLock::new(|| {
     )
 });
 
-/// "Increase the dose to 20 mg" must not become "increase the dose by 20 mg".
-static CHANGE_TO: LazyLock<Idea> = LazyLock::new(|| {
-    Idea::exact(
-        r"\b(?:(?:increas|rais|decreas|reduc|lower|chang|taper|titrat|cut)\w*|go (?:up|down))\b.* to $",
-        r"\ba $",
-    )
-});
-static CHANGE_BY: LazyLock<Idea> = LazyLock::new(|| {
-    Idea::exact(
-        r"\b(?:(?:increas|rais|decreas|reduc|lower|chang|taper|titrat|cut)\w*|go (?:up|down))\b.* by $",
-        r"\b(?:en|por) $",
-    )
-});
+/// Directly before an amount. "Increase the dose to 20 mg" must not become "increase it by 20 mg".
+static TO: LazyLock<Idea> =
+    LazyLock::new(|| Idea::exact(r"\bto $", r"\b(?:al?|hasta)(?: las?)? $"));
+/// "Up to 20 mg" is one value, so "to" is inside it.
+static UP_TO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^up to\b").unwrap());
+static IN_OR_BY: LazyLock<Idea> =
+    LazyLock::new(|| Idea::exact(r"\b(?:in|by) $", r"\b(?:en|por) $"));
+static BY: LazyLock<Idea> = LazyLock::new(|| Idea::exact(r"\bby $", r"\ben $"));
+/// "By 8 PM" is when, not how much.
+static CLOCK_TIME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\d:\d|\d ?[ap]\.?m\b").unwrap());
 
 /// "5 days to 7 days" must stay a range.
 static ONLY_TO: LazyLock<Idea> =
@@ -604,12 +602,18 @@ fn changes_what_a_value_means(segment: &LockedSegment, rewrite: &str, language: 
         .any(|((source, written), value)| {
             let (expected, found) = (role(source, Language::English), role(written, language));
             let changes_role = expected != found && found != nothing;
+            let adds_in = IN_OR_BY.is_in(written, language)
+                && !IN_OR_BY.is_in(source, Language::English)
+                && !HOW_LONG.is_in(source, Language::English);
+            let loses = |idea: &Idea| {
+                idea.is_in(source, Language::English) && !idea.is_in(written, language)
+            };
             (value.is_term && changes_role)
                 || (value.is_number && changes_role && expected != nothing)
                 || (value.is_number && LIMIT_BEFORE.is_match(written))
-                || [&CHANGE_TO, &CHANGE_BY].iter().any(|change| {
-                    change.is_in(source, Language::English) && !change.is_in(written, language)
-                })
+                || (UP_TO.is_match(&value.source) && adds_in)
+                || ((value.is_number || value.is_term) && loses(&TO))
+                || (value.is_number && !CLOCK_TIME.is_match(&value.source) && loses(&BY))
         })
 }
 
