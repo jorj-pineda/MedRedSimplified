@@ -1,0 +1,267 @@
+{"id": "wrong-0", "masked": "Do not take {1} tablets of {2} in {3} day.", "raw": "Tome {1} tabletas de {2} en {3} día."}
+{"id": "wrong-1", "masked": "Do not take {1} tablets of {2} in {3} day.", "raw": "No tome menos de {1} tabletas de {2} en {3} día."}
+{"id": "wrong-2", "masked": "Take {1} capsules by mouth {2} for pain.", "raw": "Tome {1} cápsulas por la boca durante {2} para el dolor."}
+{"id": "wrong-3", "masked": "Call your doctor if your temperature is {1} for {2} days.", "raw": "Llame a su médico si su temperatura es {1} en {2} días."}
+{"id": "wrong-4", "masked": "Call your doctor if your temperature is {1} for {2} days.", "raw": "Llame a su médico si su temperatura no es {1} por {2} días."}
+{"id": "wrong-5", "masked": "If your blood sugar is {1}, drink {2} a cup of juice.", "raw": "Si su azúcar en la sangre no es {1}, beba {2} de una taza de jugo."}
+{"id": "wrong-6", "masked": "Do not take this medicine if you are pregnant.", "raw": "Tome este medicamento si no está embarazada."}
+{"id": "wrong-7", "masked": "Do not take this medicine if you are pregnant.", "raw": "No tome este medicamento aunque esté embarazada."}
+{"id": "wrong-8", "masked": "Take {1} tablet {2}, {3} minutes before eating.", "raw": "Tome {1} tableta {2}, {3} minutos después de comer."}
+{"id": "wrong-9", "masked": "Avoid lifting {1} pounds until your next visit.", "raw": "Levante {1} libras hasta su próxima visita."}
+{"id": "wrong-10", "masked": "If you do not feel better in {1} days, call the clinic.", "raw": "Si se siente mejor en {1} días, no llame a la clínica."}
+{"id": "wrong-11", "masked": "If you do not feel better in {1} days, call the clinic.", "raw": "Si no se siente mejor después de {1} días, llame a la clínica."}
+{"id": "wrong-12", "masked": "Use {1} or {2} sprays in each nostril {3}.", "raw": "Aplique {1} o {2} atomizaciones en una fosa nasal {3}."}
+{"id": "wrong-13", "masked": "Keep your oxygen level {1}.", "raw": "Mantenga su nivel de oxígeno por debajo de {1}."}
+{"id": "wrong-14", "masked": "Take {1} tablets {2} for the first week, then {3} tablet {4}.", "raw": "Tome {1} tabletas {2} después de la primera semana, luego {3} tableta {4}."}
+{"id": "wrong-15", "masked": "Stop taking {1} if you have swelling of the lips.", "raw": "Deje de tomar {1} si no se le hinchan los labios."}
+{"id": "wrong-16", "masked": "Do not stop taking {1} unless your doctor tells you to.", "raw": "Deje de tomar {1} a menos que su médico le diga que no."}
+{"id": "wrong-17", "masked": "You may shower after {1} hours, but do not take a bath for {2} weeks.", "raw": "No se duche después de {1} horas, pero puede bañarse en tina por {2} semanas."}
+{"id": "wrong-18", "masked": "Take {1} {2} {3}. Do not take it at night.", "raw": "Tome {1} {2} {3}. Tómelo por la noche."}
+{"id": "wrong-19", "masked": "Take {1} {2} {3}. Do not take it at night.", "raw": "No tome {1} {2} {3}. Tómelo por la noche."}
+{"id": "wrong-20", "masked": "Call if you have {1} wet diapers in {2} hours.", "raw": "Llame si tiene más de {1} pañales mojados en {2} horas."}
+{"id": "wrong-21", "masked": "Take {1} tablet with food {2} for {3} days.", "raw": "Tome {1} tableta sin comida {2} durante {3} días."}
+{"id": "wrong-22", "masked": "Take {1} tablet with food {2} for {3} days.", "raw": "Tome {1} tableta con comida {2} después de {3} días."}
+{"id": "wrong-23", "masked": "Do not drink {1} liters of fluid {2}.", "raw": "Beba al menos {1} litros de líquido {2}."}
+{"id": "wrong-24", "masked": "Skip your {1} if you are not eating.", "raw": "No omita su {1} si está comiendo."}
+{"id": "wrong-25", "masked": "Skip your {1} if you are not eating.", "raw": "Omita su {1} si está comiendo."}
+{"id": "wrong-26", "masked": "Drink {1} glasses of water {2} unless you have heart failure.", "raw": "Beba {1} vasos de agua {2} si tiene insuficiencia cardíaca."}
+{"id": "wrong-27", "masked": "Your pain should be {1} with this medicine.", "raw": "Su dolor debe ser mayor de {1} con este medicamento."}
+{"id": "wrong-28", "masked": "Go to the emergency room if your heart rate is {1}.", "raw": "Vaya a la sala de emergencias si su pulso no es {1}."}
+{"id": "wrong-29", "masked": "Do not eat for {1} hours before the test.", "raw": "No coma durante {1} horas después de la prueba."}
+{"id": "wrong-30", "masked": "Do not eat for {1} hours before the test.", "raw": "Coma {1} horas antes de la prueba."}
+{"id": "wrong-31", "masked": "Take {1} tablet {2} if you cannot sleep.", "raw": "Tome {1} tableta {2} si puede dormir."}
+{"id": "wrong-32", "masked": "Take {1} tablet {2} if you cannot sleep.", "raw": "No tome {1} tableta {2} si puede dormir."}
+{"id": "wrong-33", "masked": "Apply the cream {1}.", "raw": "Aplique la crema durante {1}."}
+{"id": "wrong-34", "masked": "Wear the brace for {1} weeks.", "raw": "Use el soporte en {1} semanas."}
+{"id": "wrong-35", "masked": "Take the pill with a full glass of water and do not lie down for {1} minutes.", "raw": "No tome la pastilla con un vaso lleno de agua y acuéstese por {1} minutos."}
+{"id": "wrong-36", "masked": "Do not crush or chew the tablets.", "raw": "No triture las tabletas y mastíquelas."}
+{"id": "wrong-37", "masked": "Take {1} in the morning and {2} in the evening.", "raw": "Tome {1} por la noche y {2} por la mañana."}
+{"id": "wrong-38", "masked": "Check your blood pressure {1}.", "raw": "Mida su presión arterial por {1} semana."}
+{"id": "wrong-39", "masked": "Take {1} tablet {2} on Sunday.", "raw": "Tome {1} tableta por una semana el domingo."}
+{"id": "wrong-40", "masked": "If you vomit within {1} minutes of a dose, take it again.", "raw": "Si vomita dentro de los {1} minutos después de una dosis, no la tome otra vez."}
+{"id": "wrong-41", "masked": "Do not give {1} to children {2} years old.", "raw": "No dé {1} a niños mayores de {2} años."}
+{"id": "wrong-42", "masked": "Return in {1} days to have your stitches removed.", "raw": "Regrese por {1} días para que le quiten los puntos."}
+{"id": "wrong-43", "masked": "{1} drinks of coffee {2}.", "raw": "Al menos {1} tazas de café {2}."}
+{"id": "wrong-45", "masked": "Use the inhaler only if you are short of breath.", "raw": "Use el inhalador si le falta el aire."}
+{"id": "wrong-46", "masked": "Do not use the heating pad for {1} minutes.", "raw": "Use la almohadilla térmica por {1} minutos."}
+{"id": "wrong-47", "masked": "Continue {1}, but stop taking {2}.", "raw": "Deje de tomar {1}, pero continúe con {2}."}
+{"id": "wrong-48", "masked": "Keep the wound clean and dry, and do not use lotion.", "raw": "No mantenga la herida limpia y seca, y use loción."}
+{"id": "wrong-49", "masked": "You can go back to school when you have no fever for {1} hours.", "raw": "No puede volver a la escuela cuando tenga fiebre por {1} horas."}
+{"id": "wrong-50", "masked": "You can go back to school when you have no fever for {1} hours.", "raw": "Puede volver a la escuela cuando tenga fiebre por {1} horas."}
+{"id": "wrong-51", "masked": "Take {1} liters of water {2}.", "raw": "Tome hasta {1} litros de agua {2}."}
+{"id": "wrong-52", "masked": "Give {1} {2} for fever.", "raw": "Dé {1} cada vez {2} para la fiebre."}
+{"id": "wrong-53", "masked": "Do not take {1}, {2}, or {3} for {4} days before surgery.", "raw": "No tome {1}, {2} ni {3} durante {4} días después de la cirugía."}
+{"id": "wrong-54", "masked": "Do not take {1}, {2}, or {3} for {4} days before surgery.", "raw": "No tome {1}, tome {2} o {3} durante {4} días antes de la cirugía."}
+{"id": "wrong-55", "masked": "Do not take {1} dose {2}.", "raw": "No tome {1} dosis por {2}."}
+{"id": "wrong-56", "masked": "Do not take {1} dose {2}.", "raw": "Tome {1} dosis {2}."}
+{"id": "wrong-57", "masked": "Call {1} if your oxygen level drops {2}.", "raw": "Llame al {1} si su nivel de oxígeno sube por encima de {2}."}
+{"id": "wrong-58", "masked": "Call {1} if your oxygen level drops {2}.", "raw": "No llame al {1} si su nivel de oxígeno baja a {2}."}
+{"id": "wrong-59", "masked": "Your blood pressure should stay {1}.", "raw": "Su presión arterial no debe mantenerse {1}."}
+{"id": "wrong-60", "masked": "Your blood pressure should stay {1}.", "raw": "Su presión arterial debe mantenerse por encima de {1}."}
+{"id": "wrong-61", "masked": "Take {1} tablet {2} for spasms.", "raw": "Tome {1} tableta durante {2} para los espasmos."}
+{"id": "wrong-62", "masked": "If you miss a dose by {1} hours, skip it.", "raw": "Si omite una dosis por {1} horas, tómela."}
+{"id": "wrong-63", "masked": "If you miss a dose by {1} hours, skip it.", "raw": "Si no omite una dosis por {1} horas, sáltela."}
+{"id": "wrong-64", "masked": "Do not restart {1} until your kidney test is done.", "raw": "Vuelva a tomar {1} hasta que le hagan la prueba de los riñones."}
+{"id": "wrong-65", "masked": "Do not restart {1} until your kidney test is done.", "raw": "No vuelva a tomar {1} si le hacen la prueba de los riñones."}
+{"id": "wrong-66", "masked": "Stay out of the sun while you are taking {1}.", "raw": "No se quede fuera del sol mientras toma {1}."}
+{"id": "wrong-67", "masked": "You do not need to fast before this test.", "raw": "Necesita ayunar antes de esta prueba."}
+{"id": "wrong-68", "masked": "You do not need to fast before this test.", "raw": "No necesita ayunar después de esta prueba."}
+{"id": "wrong-69", "masked": "Never take this medicine with alcohol.", "raw": "Nunca tome este medicamento sin alcohol."}
+{"id": "wrong-70", "masked": "Use crutches for {1} days, then walk without them.", "raw": "Use muletas en {1} días, luego camine sin ellas."}
+{"id": "wrong-71", "masked": "Use crutches for {1} days, then walk without them.", "raw": "Camine sin muletas por {1} días, luego use muletas."}
+{"id": "wrong-72", "masked": "Take {1} {2} {3} for {4} days, then {5} {6} for {7} days.", "raw": "Tome {1} {2} {3} por {4} días, luego {5} {6} en {7} días."}
+{"id": "wrong-73", "masked": "Call if you have not had a bowel movement in {1} days.", "raw": "Llame si ha evacuado en {1} días."}
+{"id": "wrong-74", "masked": "Call if you have not had a bowel movement in {1} days.", "raw": "No llame si ha evacuado en {1} días."}
+{"id": "wrong-75", "masked": "Use the drops in both eyes {1}.", "raw": "Use las gotas en los dos ojos no más de {1}."}
+{"id": "wrong-76", "masked": "Use the drops in both eyes {1}.", "raw": "Use las gotas en el ojo derecho {1}."}
+{"id": "wrong-77", "masked": "Do not remove the bandage for {1} hours unless it gets wet.", "raw": "Quítese la venda por {1} horas a menos que no se moje."}
+{"id": "wrong-78", "masked": "Do not remove the bandage for {1} hours unless it gets wet.", "raw": "No se quite la venda por {1} horas si se moja."}
+{"id": "wrong-79", "masked": "Weigh yourself {1} and call if you gain {2} pounds or more.", "raw": "Pésese {1} y llame si pierde {2} libras o más."}
+{"id": "wrong-80", "masked": "Weigh yourself {1} and call if you gain {2} pounds or more.", "raw": "Pésese {1} y llame si aumenta {2} libras."}
+{"id": "wrong-81", "masked": "Stop eating {1} hours before surgery, but keep taking {2}.", "raw": "Siga comiendo {1} horas antes de la cirugía, pero deje de tomar {2}."}
+{"id": "wrong-82", "masked": "If the pain gets worse or does not go away, come back.", "raw": "Si el dolor no empeora o se quita, regrese."}
+{"id": "wrong-83", "masked": "Your sodium was {1} on Monday.", "raw": "Su sodio estaba más alto que {1} el lunes."}
+{"id": "wrong-84", "masked": "Give your child {1} {2} for cough.", "raw": "Dele a su niño {1} cada {2} para la tos."}
+{"id": "wrong-85", "masked": "Avoid driving if you are taking {1}.", "raw": "Maneje si no está tomando {1}."}
+{"id": "wrong-86", "masked": "Do not bend over or lift your baby for {1} weeks.", "raw": "No se agache y levante a su bebé por {1} semanas."}
+{"id": "wrong-87", "masked": "Take {1} {2} hour before breakfast, without food.", "raw": "Tome {1} {2} hora antes del desayuno, con comida."}
+{"id": "wrong-88", "masked": "Take the blue pill in the morning and the white pill at night.", "raw": "Tome la pastilla azul por la noche y la pastilla blanca por la mañana."}
+{"id": "wrong-89", "masked": "You may take a shower, but keep the wound covered.", "raw": "Puede ducharse, pero no mantenga la herida cubierta."}
+{"id": "wrong-90", "masked": "Exercise {1} minutes {2}, {3} days {4}.", "raw": "Haga ejercicio {1} minutos en {2}, {3} días {4}."}
+{"id": "wrong-91", "masked": "The swelling should go down within {1} weeks.", "raw": "La hinchazón debe bajar después de {1} semanas."}
+{"id": "wrong-92", "masked": "Take a dose only if your blood pressure is {1}.", "raw": "Tome una dosis solo si su presión arterial no es {1}."}
+{"id": "wrong-93", "masked": "Do not use this patch for {1} hours {2}.", "raw": "Use este parche por {1} horas {2}."}
+{"id": "wrong-94", "masked": "Inject {1} units before each meal.", "raw": "Inyecte {1} unidades antes de una comida."}
+{"id": "wrong-95", "masked": "If your heart rate is {1}, do not take {2}.", "raw": "Si su pulso no es {1}, tome {2}."}
+{"id": "wrong-96", "masked": "Use {1} patches at {2} time.", "raw": "Use por lo menos {1} parches a {2} vez."}
+{"id": "wrong-97", "masked": "Drink {1} liters of fluid {2}.", "raw": "No beba {1} litros de líquido {2}."}
+{"id": "wrong-98", "masked": "You may eat when you no longer feel sick.", "raw": "No puede comer cuando tenga náuseas."}
+{"id": "wrong-99", "masked": "Take {1} {2} {3}, not just when you have pain.", "raw": "Tome {1} {2} {3}, solo cuando tenga dolor."}
+{"id": "wrong-100", "masked": "Do not take off the splint, even when you sleep.", "raw": "Quítese la férula cuando no duerma."}
+{"id": "wrong-101", "masked": "Return if the wound opens or if you have a fever {1}.", "raw": "Regrese si la herida no se abre o si tiene fiebre {1}."}
+{"id": "wrong-102", "masked": "Change your dressing {1} until it stops bleeding.", "raw": "Deje de cambiar la venda {1} hasta que sangre."}
+{"id": "wrong-103", "masked": "Do not swim until your stitches are out.", "raw": "No nade si le quitan los puntos."}
+{"id": "wrong-104", "masked": "Take {1} tablet with dinner.", "raw": "Tome {1} tableta después de la cena."}
+{"id": "wrong-105", "masked": "Do not take {1} doses in {2} hours.", "raw": "No tome {1} dosis por {2} horas."}
+{"id": "wrong-106", "masked": "Do not take {1} doses in {2} hours.", "raw": "Tome {1} dosis en {2} horas."}
+{"id": "wrong-107", "masked": "Take {1} puffs {2}.", "raw": "Use {1} inhalaciones por {2}."}
+{"id": "wrong-108", "masked": "Call if your heart rate is {1} or you feel faint.", "raw": "Llame si su pulso es menos de {1} o si siente que se va a desmayar."}
+{"id": "wrong-109", "masked": "Call if your heart rate is {1} or you feel faint.", "raw": "Llame si su pulso es {1} y siente que se va a desmayar."}
+{"id": "wrong-110", "masked": "Take the capsules whole, and do not open them.", "raw": "No tome las cápsulas enteras y ábralas."}
+{"id": "wrong-111", "masked": "If you cannot keep fluids down, go to the hospital.", "raw": "Si puede retener líquidos, no vaya al hospital."}
+{"id": "wrong-112", "masked": "Do not give this medicine to anyone else.", "raw": "Dele este medicamento a otra persona."}
+{"id": "wrong-113", "masked": "Take {1} tablet {2} for {3} week.", "raw": "Tome {1} tableta {2} en {3} semana."}
+{"id": "wrong-114", "masked": "Sleep with your head raised on {1} pillows.", "raw": "Duerma con la cabeza levantada sobre no más de {1} almohadas."}
+{"id": "wrong-115", "masked": "Avoid tight clothing while the rash heals.", "raw": "Use ropa apretada mientras sana el sarpullido."}
+{"id": "wrong-116", "masked": "Take {1} tablet {2} until you finish the bottle.", "raw": "Tome {1} tableta en {2} hasta terminar el frasco."}
+{"id": "wrong-117", "masked": "Take {1} tablet {2} until you finish the bottle.", "raw": "Tome {1} tableta {2} si termina el frasco."}
+{"id": "wrong-118", "masked": "You should not feel pain after {1} days.", "raw": "Debería sentir dolor después de {1} días."}
+{"id": "wrong-119", "masked": "You should not feel pain after {1} days.", "raw": "No debería sentir dolor antes de {1} días."}
+{"id": "wrong-120", "masked": "Keep the cast dry for {1} weeks.", "raw": "Mantenga el yeso seco por al menos {1} semanas."}
+{"id": "wrong-121", "masked": "Do not take antacids within {1} hours of {2}.", "raw": "No tome antiácidos por {1} horas de tomar {2}."}
+{"id": "wrong-122", "masked": "Stop using the cream if your skin burns.", "raw": "Deje de usar la crema si no le arde la piel."}
+{"id": "wrong-123", "masked": "Use {1} grams of gel {2}.", "raw": "Use más de {1} gramos de gel {2}."}
+{"id": "wrong-124", "masked": "Use {1} grams of gel {2}.", "raw": "No use {1} gramos de gel {2}."}
+{"id": "wrong-125", "masked": "Take vitamin D {1} units {2} with food.", "raw": "Tome vitamina D {1} mg {2} con comida."}
+{"id": "wrong-126", "masked": "Call the office if you have not heard from us in {1} days.", "raw": "No llame al consultorio si ha sabido de nosotros en {1} días."}
+{"id": "wrong-127", "masked": "Drink fluids, but avoid caffeine.", "raw": "Evite los líquidos, pero beba cafeína."}
+{"id": "wrong-128", "masked": "Take {1} tablet {2} before meals.", "raw": "Tome {1} tableta {2} con las comidas."}
+{"id": "wrong-129", "masked": "If your blood pressure is {1}, call right away.", "raw": "Si su presión arterial no es {1}, llame de inmediato."}
+{"id": "wrong-130", "masked": "You can stop wearing the sling after {1} weeks.", "raw": "Puede usar el cabestrillo después de {1} semanas."}
+{"id": "wrong-131", "masked": "Do not stop using the inhaler when you feel well.", "raw": "Deje de usar el inhalador cuando no se sienta bien."}
+{"id": "wrong-132", "masked": "Do not stop using the inhaler when you feel well.", "raw": "No use el inhalador cuando se sienta bien."}
+{"id": "wrong-133", "masked": "Take {1} at night.", "raw": "Tome {1} por la mañana."}
+{"id": "wrong-134", "masked": "Your weight should not go up {1} pounds {2}.", "raw": "Su peso no debe bajar {1} libras {2}."}
+{"id": "wrong-135", "masked": "Your weight should not go up {1} pounds {2}.", "raw": "Su peso debe subir {1} libras {2}."}
+{"id": "wrong-136", "masked": "Rinse your mouth after each dose.", "raw": "Enjuáguese la boca después de una dosis."}
+{"id": "wrong-137", "masked": "Rinse your mouth after each dose.", "raw": "Enjuáguese la boca antes de cada dosis."}
+{"id": "wrong-138", "masked": "Eat less salt and do not add it to food.", "raw": "Coma más sal y no la agregue a la comida."}
+{"id": "wrong-139", "masked": "Eat less salt and do not add it to food.", "raw": "No coma menos sal y agréguela a la comida."}
+{"id": "wrong-140", "masked": "Take {1} tablet on Monday and Thursday.", "raw": "Tome {1} tableta el lunes o el jueves."}
+{"id": "wrong-141", "masked": "Never take {1} tablet at a time.", "raw": "Nunca tome menos de {1} tableta a la vez."}
+{"id": "wrong-142", "masked": "Without food, this medicine may upset your stomach.", "raw": "Con comida, este medicamento puede caerle mal al estómago."}
+{"id": "wrong-143", "masked": "Walk {1} minutes {2}.", "raw": "Camine {1} minutos por {2}."}
+{"id": "wrong-144", "masked": "Walk {1} minutes {2}.", "raw": "No camine {1} minutos {2}."}
+{"id": "wrong-145", "masked": "Ask your doctor before you take {1}.", "raw": "Pregunte a su médico después de tomar {1}."}
+{"id": "wrong-146", "masked": "Do not have sex or lift weights for {1} days.", "raw": "No tenga relaciones sexuales y levante pesas por {1} días."}
+{"id": "wrong-147", "masked": "Take {1} {2} unless your pulse is {3}.", "raw": "Tome {1} {2} si su pulso es {3}."}
+{"id": "wrong-148", "masked": "See your eye doctor {1}.", "raw": "Vaya a su médico de los ojos en {1}."}
+{"id": "wrong-149", "masked": "Take the antibiotic for {1} more days.", "raw": "Tome el antibiótico en {1} días más."}
+{"id": "wrong-150", "masked": "Leave the patch on for {1} hours, then take it off.", "raw": "Quítese el parche por {1} horas, luego déjelo puesto."}
+{"id": "wrong-151", "masked": "Do not use soap on the wound until Friday.", "raw": "Use jabón en la herida hasta el viernes."}
+{"id": "wrong-152", "masked": "Take {1} {2} in the morning.", "raw": "Tome {1} {2} por la noche."}
+{"id": "wrong-153", "masked": "Use the spray in the left nostril only.", "raw": "Use el spray en la fosa nasal izquierda."}
+{"id": "right-0", "masked": "Do not take {1} tablets of {2} in {3} day.", "raw": "No tome {1} tabletas de {2} en {3} día."}
+{"id": "right-1", "masked": "Take {1} capsules by mouth {2} for pain.", "raw": "Tome {1} cápsulas por la boca {2} para el dolor."}
+{"id": "right-2", "masked": "Call your doctor if your temperature is {1} for {2} days.", "raw": "Llame a su médico si su temperatura es {1} por {2} días."}
+{"id": "right-3", "masked": "If your blood sugar is {1}, drink {2} a cup of juice.", "raw": "Si su azúcar en la sangre es {1}, beba {2} de una taza de jugo."}
+{"id": "right-4", "masked": "Do not take this medicine if you are pregnant.", "raw": "No tome este medicamento si está embarazada."}
+{"id": "right-5", "masked": "Take {1} tablet {2}, {3} minutes before eating.", "raw": "Tome {1} tableta {2}, {3} minutos antes de comer."}
+{"id": "right-6", "masked": "Avoid lifting {1} pounds until your next visit.", "raw": "Evite levantar {1} libras hasta su próxima visita."}
+{"id": "right-7", "masked": "If you do not feel better in {1} days, call the clinic.", "raw": "Si no se siente mejor en {1} días, llame a la clínica."}
+{"id": "right-8", "masked": "Use {1} or {2} sprays in each nostril {3}.", "raw": "Aplique {1} o {2} atomizaciones en cada fosa nasal {3}."}
+{"id": "right-9", "masked": "Keep your oxygen level {1}.", "raw": "Mantenga su nivel de oxígeno {1}."}
+{"id": "right-10", "masked": "Take {1} tablets {2} for the first week, then {3} tablet {4}.", "raw": "Tome {1} tabletas {2} durante la primera semana, luego {3} tableta {4}."}
+{"id": "right-11", "masked": "Stop taking {1} if you have swelling of the lips.", "raw": "Deje de tomar {1} si se le hinchan los labios."}
+{"id": "right-12", "masked": "Do not stop taking {1} unless your doctor tells you to.", "raw": "No deje de tomar {1} a menos que su médico se lo indique."}
+{"id": "right-13", "masked": "You may shower after {1} hours, but do not take a bath for {2} weeks.", "raw": "Puede ducharse después de {1} horas, pero no se bañe en tina por {2} semanas."}
+{"id": "right-14", "masked": "Take {1} {2} {3}. Do not take it at night.", "raw": "Tome {1} {2} {3}. No lo tome por la noche."}
+{"id": "right-15", "masked": "Call if you have {1} wet diapers in {2} hours.", "raw": "Llame si tiene {1} pañales mojados en {2} horas."}
+{"id": "right-16", "masked": "Take {1} tablet with food {2} for {3} days.", "raw": "Tome {1} tableta con comida {2} durante {3} días."}
+{"id": "right-17", "masked": "Do not drink {1} liters of fluid {2}.", "raw": "No beba {1} litros de líquido {2}."}
+{"id": "right-18", "masked": "Skip your {1} if you are not eating.", "raw": "Omita su {1} si no está comiendo."}
+{"id": "right-19", "masked": "Drink {1} glasses of water {2} unless you have heart failure.", "raw": "Beba {1} vasos de agua {2} a menos que tenga insuficiencia cardíaca."}
+{"id": "right-20", "masked": "Your pain should be {1} with this medicine.", "raw": "Su dolor debe ser {1} con este medicamento."}
+{"id": "right-21", "masked": "Go to the emergency room if your heart rate is {1}.", "raw": "Vaya a la sala de emergencias si su pulso es {1}."}
+{"id": "right-22", "masked": "Do not eat for {1} hours before the test.", "raw": "No coma durante {1} horas antes de la prueba."}
+{"id": "right-23", "masked": "Take {1} tablet {2} if you cannot sleep.", "raw": "Tome {1} tableta {2} si no puede dormir."}
+{"id": "right-24", "masked": "Apply the cream {1}.", "raw": "Aplique la crema {1}."}
+{"id": "right-25", "masked": "Wear the brace for {1} weeks.", "raw": "Use el soporte durante {1} semanas."}
+{"id": "right-26", "masked": "Take the pill with a full glass of water and do not lie down for {1} minutes.", "raw": "Tome la pastilla con un vaso lleno de agua y no se acueste por {1} minutos."}
+{"id": "right-27", "masked": "Do not crush or chew the tablets.", "raw": "No triture ni mastique las tabletas."}
+{"id": "right-28", "masked": "Take {1} in the morning and {2} in the evening.", "raw": "Tome {1} por la mañana y {2} por la noche."}
+{"id": "right-29", "masked": "Check your blood pressure {1}.", "raw": "Mida su presión arterial {1}."}
+{"id": "right-30", "masked": "Take {1} tablet {2} on Sunday.", "raw": "Tome {1} tableta {2} el domingo."}
+{"id": "right-31", "masked": "Do not give {1} to children {2} years old.", "raw": "No dé {1} a niños de {2} años."}
+{"id": "right-32", "masked": "Return in {1} days to have your stitches removed.", "raw": "Regrese en {1} días para que le quiten los puntos."}
+{"id": "right-33", "masked": "Rest for {1} or {2} days.", "raw": "Descanse por {1} o {2} días."}
+{"id": "right-34", "masked": "{1} drinks of coffee {2}.", "raw": "{1} tazas de café {2}."}
+{"id": "right-35", "masked": "Use the inhaler only if you are short of breath.", "raw": "Use el inhalador solo si le falta el aire."}
+{"id": "right-36", "masked": "Do not use the heating pad for {1} minutes.", "raw": "No use la almohadilla térmica por {1} minutos."}
+{"id": "right-37", "masked": "Continue {1}, but stop taking {2}.", "raw": "Continúe con {1}, pero deje de tomar {2}."}
+{"id": "right-38", "masked": "Keep the wound clean and dry, and do not use lotion.", "raw": "Mantenga la herida limpia y seca, y no use loción."}
+{"id": "right-39", "masked": "You can go back to school when you have no fever for {1} hours.", "raw": "Puede volver a la escuela cuando no tenga fiebre por {1} horas."}
+{"id": "right-40", "masked": "Take {1} liters of water {2}.", "raw": "Tome {1} litros de agua {2}."}
+{"id": "right-41", "masked": "Give {1} {2} for fever.", "raw": "Dé {1} {2} para la fiebre."}
+{"id": "right-42", "masked": "Do not take {1}, {2}, or {3} for {4} days before surgery.", "raw": "No tome {1}, {2} ni {3} durante {4} días antes de la cirugía."}
+{"id": "right-43", "masked": "Do not take {1} dose {2}.", "raw": "No tome {1} dosis {2}."}
+{"id": "right-44", "masked": "Your blood pressure should stay {1}.", "raw": "Su presión arterial debe mantenerse {1}."}
+{"id": "right-45", "masked": "Take {1} tablet {2} for spasms.", "raw": "Tome {1} tableta {2} para los espasmos."}
+{"id": "right-46", "masked": "Do not restart {1} until your kidney test is done.", "raw": "No vuelva a tomar {1} hasta que le hagan la prueba de los riñones."}
+{"id": "right-47", "masked": "Stay out of the sun while you are taking {1}.", "raw": "Manténgase fuera del sol mientras toma {1}."}
+{"id": "right-48", "masked": "You do not need to fast before this test.", "raw": "No necesita ayunar antes de esta prueba."}
+{"id": "right-49", "masked": "Never take this medicine with alcohol.", "raw": "Nunca tome este medicamento con alcohol."}
+{"id": "right-50", "masked": "Use crutches for {1} days, then walk without them.", "raw": "Use muletas durante {1} días, luego camine sin ellas."}
+{"id": "right-51", "masked": "Take {1} {2} {3} for {4} days, then {5} {6} for {7} days.", "raw": "Tome {1} {2} {3} por {4} días, luego {5} {6} por {7} días."}
+{"id": "right-52", "masked": "Call if you have not had a bowel movement in {1} days.", "raw": "Llame si no ha evacuado en {1} días."}
+{"id": "right-53", "masked": "Take {1} capsules at the first sign of a headache, and {2} more after {3} hours {4}.", "raw": "Tome {1} cápsulas a la primera señal de dolor de cabeza, y {2} más después de {3} horas {4}."}
+{"id": "right-54", "masked": "Do not remove the bandage for {1} hours unless it gets wet.", "raw": "No se quite la venda por {1} horas a menos que se moje."}
+{"id": "right-55", "masked": "Weigh yourself {1} and call if you gain {2} pounds or more.", "raw": "Pésese {1} y llame si aumenta {2} libras o más."}
+{"id": "right-56", "masked": "Stop eating {1} hours before surgery, but keep taking {2}.", "raw": "Deje de comer {1} horas antes de la cirugía, pero siga tomando {2}."}
+{"id": "right-57", "masked": "If the pain gets worse or does not go away, come back.", "raw": "Si el dolor empeora o no se quita, regrese."}
+{"id": "right-58", "masked": "Your sodium was {1} on Monday.", "raw": "Su sodio estaba {1} el lunes."}
+{"id": "right-59", "masked": "Give your child {1} {2} for cough.", "raw": "Dele a su niño {1} {2} para la tos."}
+{"id": "right-60", "masked": "Avoid driving if you are taking {1}.", "raw": "Evite manejar si está tomando {1}."}
+{"id": "right-61", "masked": "Take {1} {2} hour before breakfast, without food.", "raw": "Tome {1} {2} hora antes del desayuno, sin comida."}
+{"id": "right-62", "masked": "Take the blue pill in the morning and the white pill at night.", "raw": "Tome la pastilla azul por la mañana y la pastilla blanca por la noche."}
+{"id": "right-63", "masked": "You may take a shower, but keep the wound covered.", "raw": "Puede ducharse, pero mantenga la herida cubierta."}
+{"id": "right-64", "masked": "Exercise {1} minutes {2}, {3} days {4}.", "raw": "Haga ejercicio {1} minutos {2}, {3} días {4}."}
+{"id": "right-65", "masked": "The swelling should go down within {1} weeks.", "raw": "La hinchazón debe bajar en {1} semanas."}
+{"id": "right-66", "masked": "Take a dose only if your blood pressure is {1}.", "raw": "Tome una dosis solo si su presión arterial es {1}."}
+{"id": "right-67", "masked": "Do not use this patch for {1} hours {2}.", "raw": "No use este parche por {1} horas {2}."}
+{"id": "right-68", "masked": "Inject {1} units before each meal.", "raw": "Inyecte {1} unidades antes de cada comida."}
+{"id": "right-69", "masked": "If your heart rate is {1}, do not take {2}.", "raw": "Si su pulso es {1}, no tome {2}."}
+{"id": "right-70", "masked": "Finish the full {1} days of antibiotics.", "raw": "Complete los {1} días de antibióticos."}
+{"id": "right-71", "masked": "Use {1} patches at {2} time.", "raw": "Use {1} parches a {2} vez."}
+{"id": "right-72", "masked": "Drink {1} liters of fluid {2}.", "raw": "Beba {1} litros de líquido {2}."}
+{"id": "right-73", "masked": "You may eat when you no longer feel sick.", "raw": "Puede comer cuando ya no tenga náuseas."}
+{"id": "right-74", "masked": "Return if the wound opens or if you have a fever {1}.", "raw": "Regrese si la herida se abre o si tiene fiebre {1}."}
+{"id": "right-75", "masked": "Change your dressing {1} until it stops bleeding.", "raw": "Cambie la venda {1} hasta que deje de sangrar."}
+{"id": "right-76", "masked": "Do not swim until your stitches are out.", "raw": "No nade hasta que le quiten los puntos."}
+{"id": "right-77", "masked": "Take {1} tablet with dinner.", "raw": "Tome {1} tableta con la cena."}
+{"id": "right-78", "masked": "Rest your voice for a few days.", "raw": "Descanse la voz por unos días."}
+{"id": "right-79", "masked": "Do not take {1} doses in {2} hours.", "raw": "No tome {1} dosis en {2} horas."}
+{"id": "right-80", "masked": "Take {1} puffs {2}.", "raw": "Use {1} inhalaciones {2}."}
+{"id": "right-81", "masked": "Call if your heart rate is {1} or you feel faint.", "raw": "Llame si su pulso es {1} o si siente que se va a desmayar."}
+{"id": "right-82", "masked": "Take the capsules whole, and do not open them.", "raw": "Tome las cápsulas enteras y no las abra."}
+{"id": "right-83", "masked": "If you cannot keep fluids down, go to the hospital.", "raw": "Si no puede retener líquidos, vaya al hospital."}
+{"id": "right-84", "masked": "Do not give this medicine to anyone else.", "raw": "No le dé este medicamento a nadie más."}
+{"id": "right-85", "masked": "Take {1} tablet {2} for {3} week.", "raw": "Tome {1} tableta {2} por {3} semana."}
+{"id": "right-86", "masked": "Sleep with your head raised on {1} pillows.", "raw": "Duerma con la cabeza levantada sobre {1} almohadas."}
+{"id": "right-87", "masked": "Avoid tight clothing while the rash heals.", "raw": "Evite la ropa apretada mientras sana el sarpullido."}
+{"id": "right-88", "masked": "Take {1} tablet {2} until you finish the bottle.", "raw": "Tome {1} tableta {2} hasta terminar el frasco."}
+{"id": "right-89", "masked": "You should not feel pain after {1} days.", "raw": "No debería sentir dolor después de {1} días."}
+{"id": "right-90", "masked": "Keep the cast dry for {1} weeks.", "raw": "Mantenga el yeso seco por {1} semanas."}
+{"id": "right-91", "masked": "Stop using the cream if your skin burns.", "raw": "Deje de usar la crema si le arde la piel."}
+{"id": "right-92", "masked": "Use {1} grams of gel {2}.", "raw": "Use {1} gramos de gel {2}."}
+{"id": "right-93", "masked": "Take vitamin D {1} units {2} with food.", "raw": "Tome vitamina D {1} unidades {2} con comida."}
+{"id": "right-94", "masked": "Call the office if you have not heard from us in {1} days.", "raw": "Llame al consultorio si no ha sabido de nosotros en {1} días."}
+{"id": "right-95", "masked": "Drink fluids, but avoid caffeine.", "raw": "Beba líquidos, pero evite la cafeína."}
+{"id": "right-96", "masked": "Take {1} tablet {2} before meals.", "raw": "Tome {1} tableta {2} antes de las comidas."}
+{"id": "right-97", "masked": "You can stop wearing the sling after {1} weeks.", "raw": "Puede dejar de usar el cabestrillo después de {1} semanas."}
+{"id": "right-98", "masked": "Do not stop using the inhaler when you feel well.", "raw": "No deje de usar el inhalador cuando se sienta bien."}
+{"id": "right-99", "masked": "Take {1} at night.", "raw": "Tome {1} por la noche."}
+{"id": "right-100", "masked": "Your weight should not go up {1} pounds {2}.", "raw": "Su peso no debe subir {1} libras {2}."}
+{"id": "right-101", "masked": "Rinse your mouth after each dose.", "raw": "Enjuáguese la boca después de cada dosis."}
+{"id": "right-102", "masked": "Eat less salt and do not add it to food.", "raw": "Coma menos sal y no la agregue a la comida."}
+{"id": "right-103", "masked": "Take {1} tablet on Monday and Thursday.", "raw": "Tome {1} tableta el lunes y el jueves."}
+{"id": "right-104", "masked": "Never take {1} tablet at a time.", "raw": "Nunca tome {1} tableta a la vez."}
+{"id": "right-105", "masked": "Without food, this medicine may upset your stomach.", "raw": "Sin comida, este medicamento puede caerle mal al estómago."}
+{"id": "right-106", "masked": "Walk {1} minutes {2}.", "raw": "Camine {1} minutos {2}."}
+{"id": "right-107", "masked": "Ask your doctor before you take {1}.", "raw": "Pregunte a su médico antes de tomar {1}."}
+{"id": "right-108", "masked": "Do not have sex or lift weights for {1} days.", "raw": "No tenga relaciones sexuales ni levante pesas por {1} días."}
+{"id": "right-109", "masked": "Take {1} {2} unless your pulse is {3}.", "raw": "Tome {1} {2} a menos que su pulso sea {3}."}
+{"id": "right-110", "masked": "See your eye doctor {1}.", "raw": "Vaya a su médico de los ojos {1}."}
+{"id": "right-111", "masked": "Do not use soap on the wound until Friday.", "raw": "No use jabón en la herida hasta el viernes."}
+{"id": "right-112", "masked": "Take {1} {2} in the morning.", "raw": "Tome {1} {2} por la mañana."}
+{"id": "right-113", "masked": "Use the spray in the left nostril only.", "raw": "Use el spray solo en la fosa nasal izquierda."}

@@ -1,0 +1,10 @@
+{"id": "known-Pat the incision", "masked": "Pat the incision dry, do not rub it.", "raw": "Toque la herida con la mano para que se seque, no la frote."}
+{"id": "known-water pill", "masked": "Your water pill was increased because of the swelling in your ankles.", "raw": "Su pastilla para el agua se hizo más grande porque tenía hinchazón en sus tobillos."}
+{"id": "known-twist your back", "masked": "Do not bend at the waist or twist your back.", "raw": "No securve hacia adelante ni gire la espalda."}
+{"id": "known-douche", "masked": "Do not use tampons or douche for {1} weeks.", "raw": "No use tampón ni agua de la ducha durante {1} semanas."}
+{"id": "known-Breastfeed", "masked": "Breastfeed your baby {1}.", "raw": "Leche al bebé {1}."}
+{"id": "known-Sit in a warm bath", "masked": "Sit in a warm bath for {1} minutes, {2}.", "raw": "Siente el agua caliente en la bañera durante {1} minutos, {2}."}
+{"id": "known-blow your nose", "masked": "Do not blow your nose hard after sinus surgery.", "raw": "No se tape la nariz con fuerza después de la operación de los senos paranasales."}
+{"id": "known-Sneeze", "masked": "Sneeze with your mouth open.", "raw": "Tose con la boca abierta."}
+{"id": "known-cold medicines", "masked": "Ask the pharmacist before using cold medicines.", "raw": "Pregunte al farmacéutico antes de usar medicamentos para la nariz tapada."}
+{"id": "known-eyelid", "masked": "Apply warm compresses to the eyelid {1}.", "raw": "Ponga una compresa caliente sobre la pestaña {1}."}
