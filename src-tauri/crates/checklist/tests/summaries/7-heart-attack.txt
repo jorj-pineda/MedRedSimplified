@@ -1,0 +1,48 @@
+M|Aspirin 81 mg
+M|Ticagrelor 90 mg
+M|Metoprolol succinate 50 mg
+S|Diltiazem 180 mg
+S|Naproxen
+P|Use a pill box
+R|Walk 5 minutes
+R|No lifting over 10 pounds
+R|Ask before you go back to driving
+A|Cardiology: Dr. Sample
+A|Cardiac rehab
+A|Cholesterol blood test
+E|Chest pressure that lasts more than 5 minutes
+E|You pass out
+N|Your weight goes up 3 pounds in a day
+N|Dizzy spells
+---
+FICTION HEART INSTITUTE                       Page 1 of 2
+Patient: Test, Lee     Acct: 000-111
+Why you were here: heart attack, treated with one stent
+
+Medicines from now on
+- Aspirin 81 mg, 1 tablet each morning
+- Ticagrelor 90 mg, 1 tablet morning and night
+- Metoprolol succinate 50 mg, 1 tablet at bedtime
+Medicines that ended with this stay
+- Diltiazem 180 mg
+- Naproxen
+Tip: Use a pill box so you do not lose track.
+
+Getting stronger
+- Walk 5 minutes, 4 times a day. Add a minute each day.
+- No lifting over 10 pounds until your visit
+- Ask before you go back to driving
+
+Your calendar
+- Cardiology: Dr. Sample, 06/02/2026, 11:00 AM
+- Cardiac rehab: first class 06/09/2026
+- Cholesterol blood test in 6 weeks
+
+Dial 911
+- Chest pressure that lasts more than 5 minutes
+FICTION HEART INSTITUTE                       Page 2 of 2
+Patient: Test, Lee     Acct: 000-111
+- You pass out
+Phone the heart line today (555-0133)
+- Your weight goes up 3 pounds in a day
+- Dizzy spells

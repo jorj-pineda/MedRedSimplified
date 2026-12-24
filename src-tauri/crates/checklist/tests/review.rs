@@ -26,13 +26,12 @@ fn never_shows_a_stopped_medicine_as_one_to_take() {
     check(sentence, &[(Precaution, sentence)]);
     // "D/C" can also mean "discharge", so this is neither one to take nor one to stop.
     let document = "D/C meds:\nLisinopril 10 mg daily";
-    check(document, &[(Precaution, "Lisinopril 10 mg daily")]);
+    check(document, &[(UnclearMedication, "Lisinopril 10 mg daily")]);
 }
 
 #[test]
 fn recognizes_headings_for_stopped_medicines() {
     for heading in [
-        "STOP",
         "Medications Stopped",
         "MEDICATIONS DISCONTINUED",
         "No longer taking:",
@@ -196,7 +195,7 @@ fn reports_unreadable_text_beside_a_good_item() {
     ]);
     assert_eq!(found.items.len(), 1);
     assert!(!found.items[0].fully_readable);
-    assert_eq!(found.unreadable_lines, [1]);
+    assert!(!found.unsorted[0].fully_readable);
 }
 
 #[test]
@@ -204,7 +203,7 @@ fn starts_a_new_section_at_every_known_heading() {
     check(
         "Hospital course\nYou had surgery.\nPATIENT INSTRUCTIONS\nLisinopril 10 mg daily\nWear the brace.",
         &[
-            (Medication, "Lisinopril 10 mg daily"),
+            (UnclearMedication, "Lisinopril 10 mg daily"),
             (Precaution, "Wear the brace."),
         ],
     );
@@ -212,7 +211,6 @@ fn starts_a_new_section_at_every_known_heading() {
         "STOP taking these medications\nIbuprofen 200 mg\nMedications to continue: see below\nLisinopril 10 mg daily",
         &[
             (StopMedication, "Ibuprofen 200 mg"),
-            (Medication, "Medications to continue: see below"),
             (Medication, "Lisinopril 10 mg daily"),
         ],
     );
@@ -233,7 +231,10 @@ fn starts_a_new_section_at_every_known_heading() {
     );
     check(
         "What medicines should I take?\nZorvexa\nLisinopril 10 mg",
-        &[(Medication, "Zorvexa"), (Medication, "Lisinopril 10 mg")],
+        &[
+            (UnclearMedication, "Zorvexa"),
+            (Medication, "Lisinopril 10 mg"),
+        ],
     );
     let sentence = "Finish all of the antibiotic even if you feel better.";
     check(sentence, &[(Medication, sentence)]);
@@ -255,24 +256,36 @@ fn reads_a_long_paragraph_quickly() {
 }
 
 #[test]
-fn applies_a_stop_without_a_name_to_the_medicine_before_it() {
+fn doubts_a_medicine_beside_a_stop_without_a_name() {
+    let medicine = "Warfarin 5 mg daily";
     let cases = [
-        ("Warfarin 5 mg daily\nHOLD until 03/20/2026", StopMedication),
-        ("Warfarin 5 mg daily\nSTOP", StopMedication),
-        ("Warfarin 5 mg daily. This was stopped.", StopMedication),
+        ("\n", "HOLD until 03/20/2026", Some(StopMedication)),
+        ("\n", "STOP TAKING THIS MEDICINE", Some(StopMedication)),
         (
-            "Warfarin 5 mg daily\nDo not take until 03/20/2026",
-            Precaution,
+            "\n",
+            "This medicine has been stopped.",
+            Some(StopMedication),
         ),
-        ("Warfarin 5 mg daily. Do not take until Friday.", Precaution),
-        (
-            "Take amlodipine 5 mg daily. Stop if your ankles swell.",
-            Medication,
-        ),
+        ("\n", "Do not take until 03/20/2026", Some(Precaution)),
+        (". ", "Do not take until Friday.", Some(Precaution)),
+        (". ", "Stop if your ankles swell.", Some(Precaution)),
+        // This stays unsorted.
+        (". ", "This was stopped.", None),
     ];
-    for (document, category) in cases {
-        check(document, &[(category, &document.replace('\n', " "))]);
+    for (separator, stop, category) in cases {
+        let document = format!("{medicine}{separator}{stop}");
+        let name = format!("{medicine}{}", separator.trim());
+        let mut expected = vec![(UnclearMedication, name.as_str())];
+        expected.extend(category.map(|category| (category, stop)));
+        check(&document, &expected);
     }
+    check(
+        "Warfarin 5 mg daily\nSTOP\nLisinopril 10 mg daily",
+        &[
+            (UnclearMedication, medicine),
+            (UnclearMedication, "Lisinopril 10 mg daily"),
+        ],
+    );
 }
 
 #[test]
@@ -296,7 +309,7 @@ fn does_not_move_a_stop_to_another_medicine() {
     check(
         "Lisinopril 10 mg daily\nSTOP Zorvexa",
         &[
-            (Medication, "Lisinopril 10 mg daily"),
+            (UnclearMedication, "Lisinopril 10 mg daily"),
             (StopMedication, "STOP Zorvexa"),
         ],
     );

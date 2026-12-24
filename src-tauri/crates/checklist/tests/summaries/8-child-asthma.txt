@@ -1,0 +1,41 @@
+M|Prednisolone 15 mg
+M|Albuterol 2 puffs every 4 hours
+M|Fluticasone 44 mcg
+S|Montelukast
+P|Rinse the mouth
+P|Keep smoke away
+R|Sam can go back to school
+R|no gym class
+A|See Dr. Example on Thursday
+A|asthma class
+C|needs albuterol more often than every 4 hours
+C|wakes up coughing
+E|skin between the ribs pulls in
+E|cannot say a full sentence
+---
+Going home with asthma
+For: Sam Test (age 7)
+
+Your child had an asthma attack and got breathing treatments and oxygen.
+
+What to give
+Prednisolone 15 mg by mouth once a day for 3 more days.
+Albuterol 2 puffs every 4 hours while awake for 2 days.
+Fluticasone 44 mcg 2 puffs twice a day, every day. Rinse the mouth
+afterward.
+We have taken Sam off Montelukast because of bad dreams.
+
+At home and school
+Keep smoke away from Sam. Sam can go back to school on Monday, but no gym class
+for one week.
+
+Check-ups
+See Dr. Example on Thursday, 09/17/2026 at 3:20 PM.
+Sign up for the asthma class at the library, 555-0188.
+
+Yellow light: phone Dr. Example if Sam
+needs albuterol more often than every 4 hours
+wakes up coughing
+Red light: phone 911 if the
+skin between the ribs pulls in with each breath
+or Sam cannot say a full sentence

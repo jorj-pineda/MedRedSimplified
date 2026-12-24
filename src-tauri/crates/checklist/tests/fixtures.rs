@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+mod common;
+
 use checklist::Category::{self, *};
 use checklist::Urgency::{Call, Emergency};
 
@@ -13,7 +15,7 @@ fn read(name: &str) -> String {
 /// The names that the fixture generator uses. It has one name for all medicines and all signs.
 fn fixture_name(category: Category) -> &'static str {
     match category {
-        Medication | StopMedication => "medication",
+        Medication | UnclearMedication | StopMedication => "medication",
         Appointment => "appointment",
         Restriction => "restriction",
         Precaution => "precaution",
@@ -23,6 +25,7 @@ fn fixture_name(category: Category) -> &'static str {
 
 #[test]
 fn finds_exactly_the_items_of_the_discharge_summary() {
+    common::check_safety_under_any_heading(&read("discharge-summary.txt"));
     let expected = [
         (
             Medication,
@@ -125,7 +128,7 @@ fn finds_exactly_the_items_of_the_discharge_summary() {
         })
         .collect();
     assert_eq!(items, expected);
-    assert!(found.unreadable_lines.is_empty());
+    assert!(found.unsorted.iter().all(|entry| entry.fully_readable));
 
     // The generator marks the category and the lines of each item without using this crate.
     let answers: serde_json::Value = serde_json::from_str(&read("discharge-summary.json")).unwrap();
@@ -153,8 +156,9 @@ fn finds_exactly_the_items_of_the_discharge_summary() {
 #[test]
 fn finds_no_items_in_the_lab_report() {
     let text = read("lab-report.txt");
+    common::check_safety_under_any_heading(&text);
     let found = checklist::find(&text.lines().collect::<Vec<_>>());
     let items: Vec<&str> = found.items.iter().map(|item| item.text.as_str()).collect();
     assert!(items.is_empty(), "{items:?}");
-    assert!(found.unreadable_lines.is_empty());
+    assert!(found.unsorted.iter().all(|entry| entry.fully_readable));
 }

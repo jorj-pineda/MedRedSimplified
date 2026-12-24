@@ -5,7 +5,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::Category::{
-    self, Appointment, Medication, Precaution, Restriction, StopMedication, WarningSign,
+    self, Appointment, Medication, Precaution, Restriction, StopMedication, UnclearMedication,
+    WarningSign,
 };
 use crate::Topic;
 use crate::Urgency::{self, Call, CallNow, Emergency, NotStated};
@@ -19,9 +20,19 @@ fn pattern(text: &str) -> Regex {
 // Layout
 
 static BULLET: Pattern = LazyLock::new(|| {
-    pattern(r"^(?:[•●○◦▪■□☐·*‣–—-]|\[ ?\]|>|(?-i:o)|(?-i:[a-z])[.)]|\(?\d{1,2}[.)])(?:\s+|$)")
+    pattern(r"^(?:[•●○◦▪■□☐☒☑·*‣–—-]|\[ ?x? ?\]|>|(?-i:o)|(?-i:[a-z])[.)]|\(?\d{1,2}[.)])(?:\s+|$)")
 });
-static PAGE_NUMBER: Pattern = LazyLock::new(|| pattern(r"^page \d+(?: of \d+)?$"));
+/// A page number, or the patient's name and record number. They are at the top of every page.
+static PAGE_HEADER: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^page \d+\b|\bpage \d+(?: of \d+)?$|\bprinted(?: on)?:? \d|^(?:patient|patient name|name|mrn|dob|date of birth|acct|account)(?: ?#)? ?:",
+    )
+});
+static FACILITY: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:[\w.&'’-]+ ){0,6}(?:hospital|medical center|health|health system|clinic|center|institute|orthopedics)$",
+    )
+});
 static MID_SENTENCE: Pattern = LazyLock::new(|| {
     pattern(
         r"(?:\b(?:a|an|the|your|and|or|to|of|for|with|without|in|on|at|by|from|if|not|any|than|other|even|such as|like|including|you|should|must|can|may|will|do|never|please|every|until|unless|before|after|take|taking|call|see|is|are|be|when|while|dr\.|mr\.|mrs\.|ms\.)|[a-z]-)$",
@@ -51,8 +62,27 @@ pub fn split_bullet(line: &str) -> (bool, &str) {
     (true, text)
 }
 
-pub fn is_page_number(text: &str) -> bool {
-    PAGE_NUMBER.is_match(text)
+/// A line that a page repeats at its top or bottom. It can split a list or a sentence.
+pub fn is_page_header(text: &str) -> bool {
+    PAGE_HEADER.is_match(text) && category(text).is_none()
+}
+
+/// The name of a hospital or clinic alone on its line.
+pub fn is_facility(text: &str) -> bool {
+    FACILITY.is_match(text) && style(text) != Style::Plain && category(text).is_none()
+}
+
+/// "[ ] Tramadol 50 mg" on a form where other boxes have a mark.
+pub fn is_empty_box(line: &str) -> bool {
+    ["[ ]", "[]", "☐", "□"]
+        .iter()
+        .any(|empty| line.starts_with(empty))
+}
+
+pub fn is_marked_box(line: &str) -> bool {
+    ["[x]", "[X]", "☒", "☑"]
+        .iter()
+        .any(|marked| line.starts_with(marked))
 }
 
 pub fn ends_mid_sentence(text: &str) -> bool {
@@ -68,6 +98,16 @@ pub fn ends_list_introduction(text: &str) -> bool {
     LIST_INTRODUCTION_END.is_match(text)
 }
 
+/// "hours" after "every 6".
+pub fn starts_with_unit(text: &str) -> bool {
+    static UNIT: Pattern = LazyLock::new(|| {
+        pattern(
+            r"^(?:minutes?|hours?|days?|weeks?|months?|times|mg|mcg|ml|units?|tablets?|capsules?|pounds?|lbs?)\b",
+        )
+    });
+    UNIT.is_match(text)
+}
+
 pub fn starts_with_date(text: &str) -> bool {
     DATE_START.is_match(text)
 }
@@ -79,7 +119,9 @@ pub fn only_forbids(text: &str) -> bool {
 
 /// Whether a line starts an instruction of its own, so that it must not join the one above.
 pub fn starts_new_entry(previous: &str, next: &str) -> bool {
-    if HOW_MUCH.is_match(next) && STARTS_WITH_DRUG.is_match(next) {
+    if HOW_MUCH.is_match(next) && STARTS_WITH_DRUG.is_match(next)
+        || STARTS_WITH_STRENGTH.is_match(next)
+    {
         return true;
     }
     if !NEW_COMMAND.is_match(next) {
@@ -147,6 +189,15 @@ static DRUG_NAME: Pattern = LazyLock::new(|| pattern(&drug_names()));
 static MEDICINE: Pattern =
     LazyLock::new(|| pattern(&format!("{}|{DOSE}|{MEDICINE_WORD}", drug_names())));
 static STARTS_WITH_DRUG: Pattern = LazyLock::new(|| pattern(&format!("^{}", drug_names())));
+/// "1,000 mg", but not a lab value such as "9.2 mg/dL".
+const STRENGTH: &str = r"\d[\d,.]* ?(?:mg|mcg|µg|units?|meq|g)(?:/\d* ?ml\b|[^/\w]|$)";
+/// "phenazopyridine 200 mg", for names that no list has.
+static STARTS_WITH_STRENGTH: Pattern =
+    LazyLock::new(|| pattern(&format!(r"^(?:[a-z][\w-]+ ){{1,3}}{STRENGTH}")));
+const KIND: &str = r"\b(?:antibiotics?|blood thinners?|nsaids?|steroids?|opioids?|laxatives?|vitamins?|supplements?|antacids?)\b";
+/// A text about one medicine, not about "this medicine".
+static ONE_MEDICINE: Pattern =
+    LazyLock::new(|| pattern(&format!("{}|{STRENGTH}|{KIND}", drug_names())));
 static HOW_MUCH: Pattern = LazyLock::new(|| pattern(&format!("{DOSE}|{FREQUENCY}")));
 static HOW_OFTEN: Pattern = LazyLock::new(|| pattern(FREQUENCY));
 static DOSE_AND_FREQUENCY: Pattern =
@@ -163,77 +214,122 @@ static MEDICATION_VERB: Pattern = LazyLock::new(|| {
 });
 static TAKE: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:take|taking|use|using|apply|inject|inhale|start|resume|continue|keep|give|finish)\b",
+        r"\b(?:take|taking|use|using|apply|inject|inhale|start|restart|resume|continue|keep|give|finish)\b",
     )
 });
 
-/// A word that turns an instruction around.
+/// Whether a word turns an instruction around.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Guard {
     None,
-    /// "Do not", "avoid", "no", or a stop that depends on something, such as "hold if dizzy".
+    /// "Do not", "avoid", "instead of", or a stop that depends on something or is mixed with "take".
     Forbids,
     /// "Stop", "hold", "discontinued", or "no longer".
     Stops,
 }
 
-/// Uses of the guard words that do not turn an instruction around.
+/// Uses of the guard words that say nothing about whether to take a medicine.
 static HARMLESS: Pattern = LazyLock::new(|| {
-    let not = r"(?:do not|don['’]?t|does not|doesn['’]?t|is not|are not|cannot|can['’]?t)";
+    let not =
+        r"(?:do not|don['’]?t|does not|doesn['’]?t|is not|isn['’]?t|are not|cannot|can['’]?t)";
     pattern(&[
         r"\b(?:no|not) (?:more|less|later) than\b",
-        r"\bno (?:refills?|changes?|known)\b",
+        r"\bno (?:refills?|changes?|known|fasting)\b",
         &format!(r"\b(?:if|when) (?:you|it|they|symptoms|(?:the|your) \w+) (?:still )?{not}(?: stop)?\b"),
-        r"\b(?:does|did|will|has|have|was|were)(?: not|n['’]?t)(?: stop)?\b",
-        r"\bnot sure\b",
+        r"\b(?:does not|doesn['’]?t|did not|will not|won['’]?t) (?:go away|get better|help|improve|work|stop|heal|come up)\b",
+        r"\b(?:do not|don['’]?t|never) (?:stop|skip|miss|hold|pause|discontinue|run out)\b",
+        r"\b(?:do not|don['’]?t) (?:take|use) (?:it |this |this medicine )?(?:with|more than|on an empty|longer than)\b",
         // The end of a course, not a stop now.
-        r"\b(?:until|unless)\b[^.;,]*\b(?:stop|hold|discontinue)(?: (?:it|them|taking (?:it|them)))?\s*(?:[.,;]|$)",
-        r"\bthen (?:stop|discontinue)\s*(?:[.,;]|$)",
+        r"\btells? you to stop\s*(?:[.,;]|$)",
+        r"\bthen (?:stop|discontinue)(?: it)?\s*(?:[.,;]|$)",
         r"\b(?:stop|pause|quit)(?: (?:all|any))? (?:smoking|vaping|drinking|eating|driving|exercis\w*|activit\w*|working|walking|using tobacco|by|in|at)\b",
-        r"\bhold (?:(?:firm |gentle |steady )?pressure|on ?to|still|your (?:arm|breath|head)|the (?:rail|hand)\w*|(?:it |the \w+ |your \w+ )?(?:under|upright|against))\b",
+        r"\bhold (?:(?:firm |gentle |steady )?pressure|on ?to|still|your (?:arm|breath|head|urine)|the (?:rail|hand)\w*|(?:it |the \w+ |your \w+ )?(?:under|upright|against))\b",
+        r"\b(?:stitches|staples|sutures|drain|bandage|dressing|cast)\b[^.]*\bremoved\b",
         r"\bd/?c (?:home|to|date|summary|instructions|diagnos\w*)\b",
+        r"\bwears? off\b",
     ]
     .join("|"))
 });
 static STOP_WORD: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:stop(?:ped|ping)?|hold(?:ing)?|held|discontinu\w*|d/?c['’]?d?|paused?|quit|no longer|cease)\b",
+        r"\b(?:stop(?:ped|ping)?|hold(?:ing)?|held|discontinu\w*|d/?c['’]?d?|paused?|quit|no longer|cease|suspend\w*|removed|come off|taken off|withh[eo]ld|cancel\w*|inactive)\b",
     )
 });
 /// "Do not stop", "before you stop", "hold if your pulse is low", and "D/C meds", which can also
 /// mean "discharge medicines".
 static UNCLEAR_STOP: Pattern = LazyLock::new(|| {
     pattern(&format!(
-        r"\b(?:not|don['’\x{{FFFD}}]?t|never|without|before|if|when)(?: you)?(?: to| ever| suddenly| just)? (?:stop|hold|discontinu)|\b(?:stop|hold|discontinue)(?: \w+){{0,3}} if\b|\bhold for (?:hr|sbp|bp|heart|pulse|blood|low|sedation|loose)\b|\bd/?c (?:{MEDICINE_WORD})"
+        r"\b(?:not|don['’\x{{FFFD}}]?t|never|without|before|if|when)(?: you)?(?: to| ever| suddenly| just)? (?:stop|hold|discontinu)|\b(?:stop|hold|discontinue)(?: \w+){{0,3}} if\b|\bhold for (?:hr|sbp|bp|heart|pulse|blood|low|sedation|loose)\b|\bd/?c (?:{MEDICINE_WORD})|\w/ ?stop\b|\bstop ?/ ?\w"
     ))
 });
-static FORBID_WORD: Pattern = LazyLock::new(|| {
+/// Words that raise a doubt about a medicine. The list is wide, because the only effect is that
+/// the medicine is shown as unclear.
+static DOUBT_WORD: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:not|don['’\x{FFFD}]?t|cannot|(?:can|shouldn|mustn)['’]?t|never|no|none|avoid\w*|refrain|skip|omit|withhold|stay (?:off|away from)|under no circumstances|at no time|nothing by mouth)\b",
+        r"\b(?:not|(?:don|won|can|isn|wasn|aren|shouldn|mustn)['’\x{FFFD}]?ts?|cannot|never|no|none|avoid\w*|refrain|skip|omit|off|except\w*|exception|instead|replac\w*|restart\w*|under no circumstances|at no time|nothing by mouth|ask)\b",
+    )
+});
+/// "STOP" at the end of a table row.
+static STATUS_AT_END: Pattern = LazyLock::new(|| {
+    pattern(
+        r"\b(?:stop(?:ped)?(?: taking)?|on hold|hold|held|discontinued?|no longer needed|suspended|removed)\W*$",
+    )
+});
+/// The "stop" governs these verbs, so they do not mean that the medicine is one to take.
+static STOP_TAKING: Pattern = LazyLock::new(|| {
+    pattern(
+        r"\b(?:stop(?:ped|ping)?|quit|no longer(?: need to| needs? to)?) (?:taking|take|using|use)\b|\bcontinue to (?:hold|stop)\b",
     )
 });
 
 /// Finds a word that turns the instruction in this sentence or heading around.
-/// Nothing with such a word may become a medicine to take.
+/// The position of the word does not matter. A mix of "take" and "stop" is a doubt.
 pub fn guard(text: &str) -> Guard {
     let text = HARMLESS.replace_all(text, " ");
-    // In "Take 1 tablet daily and do not crush it", the guard is not about taking the medicine.
-    let take = TAKE.find(&text).map_or(text.len(), |word| word.start());
-    let turns = |start: usize, end: usize| start < take || MEDICINE.is_match(&text[end..]);
-    let stop = STOP_WORD
-        .find_iter(&text)
-        .any(|word| turns(word.start(), word.end()));
+    let stop = STOP_WORD.is_match(&text);
     if stop && !UNCLEAR_STOP.is_match(&text) {
-        return Guard::Stops;
+        let also_takes = TAKE.is_match(&STOP_TAKING.replace_all(&text, " stop "));
+        if !also_takes || STATUS_AT_END.is_match(&text) || STOP_START.is_match(&text) {
+            return Guard::Stops;
+        }
     }
-    let forbid = FORBID_WORD
-        .find_iter(&text)
-        .any(|word| turns(word.start(), word.end()));
-    if stop || forbid {
+    if stop || DOUBT_WORD.is_match(&text) {
         Guard::Forbids
     } else {
         Guard::None
     }
+}
+
+/// Whether a line without a medicine of its own could be about the medicine on the next line or
+/// the one before it, as "STOP", "Status: held", and "Do not take until Friday" are.
+pub fn casts_doubt(text: &str) -> bool {
+    static NOT_TAKING: Pattern = LazyLock::new(|| {
+        pattern(
+            r"\b(?:not|never|don['’\x{FFFD}]?t) (?:be |to |yet |need to )?(?:take|taking|use|using|start|continue|resume|restart|allowed)\b|\b(?:except\w*|exception|instead|restart\w*|come off|skip)\b",
+        )
+    });
+    let words = text.split_whitespace().count();
+    if words > 15 || ONE_MEDICINE.is_match(text) {
+        return false;
+    }
+    let could_hide_a_word = words <= 3 && text.contains(crate::UNKNOWN_CHARACTER);
+    let text = HARMLESS.replace_all(text, " ");
+    could_hide_a_word || STOP_WORD.is_match(&text) || NOT_TAKING.is_match(&text)
+}
+
+/// "STOP" or "Stop taking this medicine" alone, without "these medicines" or a colon. In some tables it
+/// belongs to the medicine above it, and in others to the one below.
+pub fn is_lone_status(text: &str) -> bool {
+    static LIST_NAME: Pattern = LazyLock::new(|| {
+        pattern(r"\b(?:medications|medicines|meds|prescriptions|drugs|these|following|pills)\b|:$")
+    });
+    static GO_AHEAD: Pattern = LazyLock::new(|| {
+        pattern(r"^(?:x )?(?:continued?|start(?:ed)?|new|resumed?|changed?|same|take)$")
+    });
+    static DO_NOT: Pattern = LazyLock::new(|| pattern(r"^(?:do not|don['’]?t)$"));
+    !LIST_NAME.is_match(text)
+        && !DO_NOT.is_match(text)
+        && (guard(text) != Guard::None || GO_AHEAD.is_match(text))
 }
 
 static STOP_START: Pattern = LazyLock::new(|| {
@@ -246,28 +342,46 @@ pub fn names_medicine(text: &str) -> bool {
     MEDICINE.is_match(text)
 }
 
-/// Whether a line in a list of stopped medicines is about a medicine to take after all.
-pub fn is_new_medicine(text: &str) -> bool {
-    MEDICATION_LABEL.is_match(text) || text.to_lowercase().contains(" instead")
+/// Whether a sentence says in words to take a medicine, and does not only name it with a dose.
+pub fn tells_to_take(text: &str) -> bool {
+    TAKE.is_match(text)
 }
 
-/// "HOLD until Friday" and "Do not take until Friday" name no medicine, so they are about the one
-/// before them. "STOP Zorvexa" is not, although no list has that name.
-pub fn turns_previous_medicine(text: &str) -> Guard {
-    static NO_NAME: Pattern = LazyLock::new(|| {
+/// Whether a line in a list of stopped medicines is about a medicine to take after all.
+pub fn is_new_medicine(text: &str) -> bool {
+    MEDICATION_LABEL.is_match(text) && guard(text) == Guard::None
+}
+
+/// "It can raise your blood pressure" is about the medicine in the sentence before it.
+pub fn starts_with_pronoun(text: &str) -> bool {
+    static PRONOUN: Pattern = LazyLock::new(|| pattern(r"^(?:it|this|these|they)\b"));
+    PRONOUN.is_match(text)
+}
+
+pub fn names_one_medicine(text: &str) -> bool {
+    ONE_MEDICINE.is_match(text)
+}
+
+/// A line about the medicine above it, such as "Take 1 tablet daily" or "Status: Stopped".
+pub fn is_medicine_detail(text: &str) -> bool {
+    static DETAIL: Pattern = LazyLock::new(|| {
         pattern(
-            r"^(?:please |(?:it|this|this medicine) (?:is|was|has been) )?(?:(?:do not|don['’]?t) (?:take|use|start|restart|resume)|stop(?:ped)?(?: taking)?|hold|held|on hold|discontinued?|d/?c['’]?d?|paused?)(?: it| this| any)?(?: (?:until|before|after|for|on|tonight|today|now|yet|anymore|again)\b.*|[.!]?)$",
+            r"^(?:(?:take|chew|swallow|inject|use|apply|inhale|place|put|give|dissolve):? (?:(?:[\d./½¼]+|one|two|three|half|an?)(?: (?:to|or) \w+)? (?:\w+ )?(?:tab|cap|pill|unit|puff|drop|spray|patch|ml|teaspoon|tablespoon|packet)\w*|it\b|this\b|on\b|with\b|before\b|after\b)|(?:next dose|last dose|reason|status|comment|note|what changed|directions|how to take(?: it)?) ?:)",
         )
     });
-    if NO_NAME.is_match(text) && !names_medicine(text) {
-        guard(text)
-    } else {
-        Guard::None
-    }
+    // "Take 1 tablet of Zorvexa" is about another medicine.
+    static OF: Pattern = LazyLock::new(|| pattern(r"\bof\b"));
+    // In "Take 2 tablets (12.5 mg)" and "Inject 14 units", the amount is about the medicine above.
+    static AMOUNT: Pattern = LazyLock::new(|| pattern(r"\([^)]*\)|^\w+ \d[\d.,]* units?\b"));
+    DETAIL.is_match(text)
+        && !ONE_MEDICINE.is_match(&AMOUNT.replace_all(text, " "))
+        && !DRUG_NAME.is_match(text)
+        && !OF.is_match(text)
 }
 
 fn stops_medicine(text: &str) -> bool {
-    guard(text) == Guard::Stops && (STOP_START.is_match(text) || names_medicine(text))
+    guard(text) == Guard::Stops
+        && (STOP_START.is_match(text) || STOP_TAKING.is_match(text) || names_medicine(text))
 }
 
 fn takes_medicine(text: &str) -> bool {
@@ -286,16 +400,21 @@ fn takes_medicine(text: &str) -> bool {
 const SYMPTOMS: &str = r"\b(?:pain|fever|chills|bleed\w*|blood|breath\w*|chok\w*|dizz\w*|faint\w*|pass(?:ing)? out|weak\w*|numb\w*|swell\w*|swollen|red(?:ness)?|pus|drainage|vomit\w*|nause\w*|throw\w* up|diarrhea|constipat\w*|rash|hives|itch\w*|confus\w*|seizures?|headaches?|cough\w*|palpitations|heartbeat|heart rate|stools?|urin\w*|vision|speech|speaking|stroke|infection|temperature|worse\w*|unconscious|suicid\w*|harm\w*|sweat\w*|weight|dehydrat\w*|symptoms?|jaundice|yellow|sob|n/v|lips|tongue|collapse\w*)\b";
 static SYMPTOM: Pattern = LazyLock::new(|| pattern(SYMPTOMS));
 
+/// "Your wife called 911" is a fact.
+static PAST_CALL: Pattern = LazyLock::new(|| pattern(r"\bcalled 9-?1-?1\b"));
+/// "The office will call you" is not a reason to call.
+static CALLS_YOU: Pattern =
+    LazyLock::new(|| pattern(r"\b(?:call|contact|phone|ring|notify) you\b"));
 static EMERGENCY: Pattern = LazyLock::new(|| {
     let place = r"(?:emergency|(?-i:ER|ED)\b|hospital)";
     let go = r"(?:go|return|come|head|get|report|proceed)(?: back| directly| straight| immediately| right away)*";
     pattern(&format!(
-        r"\b(?:call|dial|phone|ring)\b[^.;]*\b9-?1-?1\b|\b9-?1-?1\b.*\b(?:if|for)\b|\b{go} to (?:the |your |an |any )?(?:nearest |closest |local )?{place}|\b(?:seek|get|needs?|requires?|obtain|visit|call|calling)\b[^.]*\b(?:emergency|immediate|urgent)\b|\b(?:seek|get)\b[^.]*\b(?:care|help|attention)\b[^.]*\b(?:immediately|right away|at once|now)\b|\bcall (?:for )?an ambulance|\btake you to (?:the |an )?(?:nearest )?{place}|\b(?:is|are) an? (?:medical )?emergency"
+        r"\b9-?1-?1\b|\b{go} to (?:the |your |an |any )?(?:nearest |closest |local )?{place}|\b(?:seek|get|needs?|requires?|obtain|visit|call|calling)\b[^.]*\b(?:emergency|immediate|urgent)\b|\b(?:seek|get)\b[^.]*\b(?:care|help|attention)\b[^.]*\b(?:immediately|right away|at once|now)\b|\bcall (?:for )?an ambulance|\btake you to (?:the |an )?(?:nearest )?{place}|\b(?:is|are) an? (?:medical )?emergency"
     ))
 });
 static CALL: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:call|ring|contact|notify|tell|phone|alert|inform|page|reach out to|check with)\b|\blet (?:your|us|the)\b[^.]*\bknow\b|\b(?:should|must|needs? to) know\b|\breport(?:ed)?\b[^.]*\b(?:to|any)\b|\breport \w+|\b(?:see|return to|come back to) (?:your|the|our|a) (?:doctor|surgeon|clinic|office|provider)\b",
+        r"\b(?:call|ring|contact|notify|tell|phone|alert|inform|page (?:your|the|us|dr)|reach out to|check with)\b|\blet (?:your|us|the)\b[^.]*\bknow\b|\b(?:should|must|needs? to) know\b|\breport(?:ed)?\b[^.]*\b(?:to|any)\b|\breport \w+|\b(?:see|return to|come back to) (?:your|the|our|a) (?:doctor|surgeon|clinic|office|provider)\b",
     )
 });
 static CONDITION: Pattern = LazyLock::new(|| {
@@ -303,7 +422,7 @@ static CONDITION: Pattern = LazyLock::new(|| {
 });
 static RIGHT_AWAY: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:right away|immediately|at once|now|as soon as possible|promptly|same day|without delay)\b",
+        r"\b(?:right away|immediately|at once|now|as soon as possible|promptly|same day|today|without delay|stat|asap|urgent(?:ly)?)\b",
     )
 });
 static WATCH: Pattern = LazyLock::new(|| {
@@ -340,11 +459,12 @@ pub fn more_urgent(a: Urgency, b: Urgency) -> Urgency {
 }
 
 fn warning(text: &str) -> Option<Category> {
-    if EMERGENCY.is_match(text) {
+    if EMERGENCY.is_match(text) && !PAST_CALL.is_match(text) {
         return Some(WarningSign(Emergency));
     }
     let names_symptom = names_symptom(text);
-    if CALL.is_match(text) && CONDITION.is_match(text) {
+    let calls = CALL.is_match(&CALLS_YOU.replace_all(text, " "));
+    if calls && (names_symptom || CONDITION.is_match(text)) {
         let other_reason = CALL_FOR_VISIT.is_match(text)
             || CALL_WITH_QUESTIONS.is_match(text)
             || ASK_FIRST.is_match(text);
@@ -383,6 +503,21 @@ static VISIT_DETAIL: Pattern = LazyLock::new(|| {
     )
 });
 
+/// Whether an entry in a list of visits looks like one. Other entries stay unsorted.
+pub fn looks_like_visit(text: &str) -> bool {
+    static PLACE: Pattern = LazyLock::new(|| {
+        pattern(&format!(
+            r"\b(?:dr\b|doctor|nurse|clinic|center|hospital|office|pcp|surgeon|surgery|therap\w+|rehab|\w+ology|\w+ologist|exam|{TEST}|tests?|panel|shot|vaccine|monitor|removal|visit|primary care|dentist)\b"
+        ))
+    });
+    static WHEN: Pattern = LazyLock::new(|| {
+        pattern(&format!(
+            r"{TIME}|\b\d+ ?(?:wks?|weeks?|months?|days?)\b|\d:\d\d"
+        ))
+    });
+    PLACE.is_match(text) || WHEN.is_match(text) && !names_symptom(text)
+}
+
 pub fn is_visit_detail(text: &str) -> bool {
     VISIT_DETAIL.is_match(text)
 }
@@ -416,7 +551,7 @@ static NEGATIVE_FACT: Pattern = LazyLock::new(|| {
 });
 static CARE_VERB: Pattern = LazyLock::new(|| {
     pattern(
-        r"^(?:please |try to |also,? |you (?:should|may|can|must|need to|will need to) |(?:until|for|during|when|while|after|before|if)\b[^,]*, )*(?:take|drink|eat|wear|keep|use|change|wash|clean|check|weigh|walk|rest|elevate|raise|apply|measure|monitor|record|bring|increase|remove|limit|sleep|shower|bathe|return|resume|start|continue|gradually|get|stay|ask|talk|tell|consult|check with|call|follow|cover|pat|soak|rinse|leave|go|climb|put|skip|throw|avoid|place|ice|cut|quit|stop|hold|reduce|slowly|cough|breathe|gargle|sit|stand|lie|move|begin|make|report|be sure|be careful|remember|always|only|have)\b",
+        r"^(?:please |try to |also,? |ok(?:ay)? to |you (?:should|may|can|must|need to|will need to) |(?:until|for|during|when|while|after|before|if)\b[^,]*, )*(?:take|drink|eat|wear|keep|use|change|wash|clean|check|weigh|walk|rest|elevate|raise|apply|measure|monitor|record|bring|increase|remove|limit|sleep|shower|bathe|return|resume|start|continue|gradually|get|stay|ask|write|empty|press|bend|talk|tell|consult|check with|call|follow|cover|pat|soak|rinse|leave|go|climb|put|skip|throw|avoid|place|ice|cut|quit|stop|hold|reduce|slowly|cough|breathe|gargle|sit|stand|lie|move|begin|make|report|be sure|be careful|remember|always|only|have)\b",
     )
 });
 static ACTIVITY_LIMIT: Pattern = LazyLock::new(|| {
@@ -455,7 +590,7 @@ static BACKGROUND: Pattern = LazyLock::new(|| {
 });
 static RESULT: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:showed|shows|revealed|was normal|were normal|was negative|was done|were done|was performed|were drawn|unremarkable)\b",
+        r"\b(?:showed|shows|revealed|was normal|were normal|was negative|was done|were done|was performed|were drawn|received|unremarkable)\b",
     )
 });
 
@@ -483,8 +618,14 @@ pub fn is_clear_instruction(text: &str, category: Category) -> bool {
         || category == StopMedication && STOP_START.is_match(text)
 }
 
+static FORBID_START: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:please |important: |you (?:should|must) )?(?:do not|don['’\x{FFFD}]?t|not|never|avoid|no)\b",
+    )
+});
+
 /// What a sentence means without its heading. The order matters: a sentence that names a warning
-/// sign and a medicine is a warning, and `guard` decides before any medicine to take.
+/// sign and a medicine is a warning, and a medicine is one to take only without any doubt.
 pub fn category(text: &str) -> Option<Category> {
     if let Some(warning) = warning(text) {
         return Some(warning);
@@ -493,11 +634,21 @@ pub fn category(text: &str) -> Option<Category> {
         return Some(StopMedication);
     }
     let care = care(text);
+    let guarded = guard(text) != Guard::None;
+    if FORBID_START.is_match(text) && forbids(text) {
+        return care;
+    }
     if takes_medicine(text) {
-        return match guard(text) {
-            Guard::None => Some(Medication),
-            _ => care.or(Some(Precaution)),
-        };
+        if !guarded {
+            return Some(Medication);
+        }
+        // "You should not drive while taking oxycodone every day."
+        let about_activity = care == Some(Restriction) && forbids(text);
+        return Some(if about_activity {
+            Restriction
+        } else {
+            UnclearMedication
+        });
     }
     if forbids(text) {
         return care;
@@ -505,18 +656,21 @@ pub fn category(text: &str) -> Option<Category> {
     if visit(text) {
         return Some(Appointment);
     }
-    care
+    // "Metformin 1,000 mg" or "You will not take warfarin", without a clear instruction.
+    let names_medicine_only = HAS_STRENGTH.is_match(text) || guarded && DRUG_NAME.is_match(text);
+    let is_fact = is_background(text) || RESULT.is_match(text);
+    care.or((names_medicine_only && !is_fact).then_some(UnclearMedication))
 }
+
+static HAS_STRENGTH: Pattern = LazyLock::new(|| pattern(STRENGTH));
 
 /// Whether a line under a warning is an instruction of its own, which ends the list of signs.
 pub fn ends_warning_list(text: &str, bulleted: bool) -> bool {
     static OWN_CALL: Pattern = LazyLock::new(|| {
         pattern(r"^(?:please )?(?:call|dial|ring|contact|notify|tell|go to|seek|get|if)\b")
     });
-    static FORBID_START: Pattern =
-        LazyLock::new(|| pattern(r"^(?:please )?(?:do not|don['’]?t|never|avoid)\b"));
     match category(text) {
-        Some(Medication | StopMedication | Appointment) => {
+        Some(Medication | UnclearMedication | StopMedication | Appointment) => {
             starts_with_instruction(text) && (names_medicine(text) || !names_symptom(text))
         }
         Some(WarningSign(urgency)) => !bulleted && urgency != NotStated && OWN_CALL.is_match(text),
@@ -547,15 +701,13 @@ pub fn bare_call(text: &str) -> Option<Urgency> {
 
 /// Whether a sentence adds to the item before it in the same paragraph.
 pub fn belongs_to_previous(previous: Category, own: Option<Category>, text: &str) -> bool {
-    static VISIT_CALL: Pattern =
-        LazyLock::new(|| pattern(r"^(?:please )?(?:call|bring|arrive|phone|come)\b"));
-    static ABOUT_TAKING: Pattern =
-        LazyLock::new(|| pattern(r"\b(?:take|taking|use|start|resume)\b"));
     match (previous, own) {
-        // "Do not crush it" must stay with the medicine that it is about.
-        (Medication, Some(Precaution)) => !DRUG_NAME.is_match(text) && !ABOUT_TAKING.is_match(text),
-        (Medication | StopMedication, Some(Medication | Precaution)) => !DRUG_NAME.is_match(text),
-        (Appointment, Some(Appointment | Precaution)) => VISIT_CALL.is_match(text),
+        (Medication | UnclearMedication | StopMedication, Some(Medication)) => {
+            is_medicine_detail(text)
+        }
+        (Appointment, Some(Appointment)) => {
+            CALL_START.is_match(text) && text.split_whitespace().count() <= 6
+        }
         // "Do not drive yourself" after "Call 911 if you have chest pain".
         (WarningSign(_), Some(Restriction | Precaution)) => ALONE.is_match(text),
         _ => false,
@@ -572,12 +724,12 @@ static STOP_HEADING: Pattern = LazyLock::new(|| {
 });
 static MEDICATION_HEADING: Pattern = LazyLock::new(|| {
     pattern(&format!(
-        r"^(?:(?:your|discharge|home|current|new|changed?|continued?|active|the|list|of|start|keep|taking|take|how|you|these|following|daily|as needed|scheduled|updated) )*{MEDICINES}(?: (?:list|instructions?|changes|schedule|to (?:take|continue|start|change)|you (?:should|will|need to) take|at (?:home|discharge)|after discharge))*$|^{MEDICINES} (?:we|that (?:we|were)|you)(?: have)? (?:changed|started|added|should take|need to take)$|^(?:new|start|continue|changed?|as needed)$"
+        r"^(?:(?:your|discharge|home|current|new|changed?|continued?|active|the|list|of|start|keep|taking|take|how|you|these|following|daily|as needed|scheduled|updated) )*{MEDICINES}(?: (?:list|table|chart|instructions?|changes|schedule|to (?:take|continue|start|change)|you (?:should|will|need to) take|at (?:home|discharge)|after discharge))*$|^{MEDICINES} (?:we|that (?:we|were)|you)(?: have)? (?:changed|started|added|should take|need to take)$|^(?:new|start|continue|changed?|as needed)$"
     ))
 });
 static VISIT_HEADING: Pattern = LazyLock::new(|| {
     pattern(
-        r"^(?:(?:your|next|upcoming|scheduled|future|recommended|discharge|post-discharge|outpatient) )*(?:follow[- ]?ups?|f/u|appointments?|visits?|referrals?|(?:upcoming|future|scheduled) (?:tests?|labs?|visits?)|tests? (?:to have|you need|to do))(?: (?:care|appointments?|visits?|instructions?|plan|tests?|and|with|your|doctors?|providers?|information|needed))*$",
+        r"^(?:(?:your|next|upcoming|scheduled|future|recommended|discharge|post-discharge|outpatient) )*(?:follow[- ]?ups?|f/u|appts?|appointments?|visits?|referrals?|(?:upcoming|future|scheduled) (?:tests?|labs?|visits?)|tests? (?:to have|you need|to do))(?: (?:care|appointments?|visits?|instructions?|plan|tests?|and|with|your|doctors?|providers?|information|needed))*$",
     )
 });
 static ACTIVITY_HEADING: Pattern = LazyLock::new(|| {
@@ -588,11 +740,6 @@ static ACTIVITY_HEADING: Pattern = LazyLock::new(|| {
 static CARE_HEADING: Pattern = LazyLock::new(|| {
     pattern(
         r"^(?:(?:your|home|special|other|discharge|general|safety|fall) )*(?:diet|nutrition|eating|food|fluids|precautions|safety|self[- ]care|home care|care at home|(?:wound|incision|skin|dressing|cast|drain|catheter) care|special instructions|(?:things|what) to avoid|do not|don['’]?t|avoid|never|pain (?:control|management))(?: (?:and|&|/|instructions?|precautions|nutrition|fluids|diet|restrictions|at home|care))*$",
-    )
-});
-static WARNING_HEADING: Pattern = LazyLock::new(|| {
-    pattern(
-        r"^(?:[a-z,]+ ){0,4}(?:(?:warning|danger|alarm|emergency) (?:signs?|symptoms?)|red flags?|signs of (?:infection|trouble)|(?:signs?|symptoms?|problems?|changes) to (?:report|watch|look))(?: [a-z ]+)?$|^when to (?:call|seek|get|contact|go|return|worry)\b[^.]*$",
     )
 });
 static BACKGROUND_HEADING: Pattern = LazyLock::new(|| {
@@ -645,6 +792,13 @@ pub fn introduces_signs(text: &str) -> bool {
     WARNING_INTRODUCTION.is_match(text)
 }
 
+/// Whether a line has the length and the ending of a heading, and does not name one medicine.
+fn could_be_heading(name: &str, most_words: usize) -> bool {
+    name.split_whitespace().count() <= most_words
+        && !name.ends_with(['.', '!', ';', ','])
+        && !ONE_MEDICINE.is_match(name)
+}
+
 /// The topic of a line that is a heading because of its words.
 pub fn heading(text: &str) -> Option<Topic> {
     let has_colon = text.ends_with(':');
@@ -656,7 +810,7 @@ pub fn heading(text: &str) -> Option<Topic> {
     if EMERGENCY_HEADING.is_match(name) && (has_colon || style(name) == Style::Capitals) {
         return Some(Topic::Items(WarningSign(Emergency)));
     }
-    if !name.starts_with(char::is_uppercase) {
+    if !name.starts_with(char::is_uppercase) && !name.starts_with("911") {
         return None;
     }
     if QUESTION.is_match(name) {
@@ -664,13 +818,10 @@ pub fn heading(text: &str) -> Option<Topic> {
     }
     let own = category(name);
     if let Some(WarningSign(_)) = own {
-        let is_command = name.split_whitespace().count() <= 5 && !names_symptom(name);
-        if has_colon || is_command || WARNING_INTRODUCTION.is_match(name) {
+        let gives_no_reason = !names_symptom(name) && could_be_heading(name, 12);
+        if has_colon || gives_no_reason || WARNING_INTRODUCTION.is_match(name) {
             return own.map(Topic::Items);
         }
-    }
-    if WARNING_HEADING.is_match(name) {
-        return Some(Topic::Items(WarningSign(heading_urgency(name))));
     }
     let is_short = style(name) != Style::Plain || name.split_whitespace().count() <= 4;
     let is_short_call = is_short && !names_symptom(name);
@@ -681,12 +832,7 @@ pub fn heading(text: &str) -> Option<Topic> {
         && !CALL_FOR_VISIT.is_match(name)
         && !CALL_WITH_QUESTIONS.is_match(name)
     {
-        let urgency = if RIGHT_AWAY.is_match(name) {
-            CallNow
-        } else {
-            Call
-        };
-        return Some(Topic::Items(WarningSign(urgency)));
+        return Some(Topic::Items(WarningSign(heading_urgency(name))));
     }
     let known = [
         (&STOP_HEADING, Topic::Items(StopMedication)),
@@ -703,33 +849,125 @@ pub fn heading(text: &str) -> Option<Topic> {
             return Some(topic);
         }
     }
-    static THESE: Pattern = LazyLock::new(|| {
-        pattern(&format!(
-            r"\b(?:these|the following)(?: \w+)? {MEDICINES}\b"
-        ))
-    });
-    // "Avoid these medicines while taking warfarin" has a list below it, with or without a colon.
-    if THESE.is_match(name) && guard(name) != Guard::None {
-        return Some(Topic::Items(StopMedication));
-    }
-    let names_drug = DRUG_NAME.is_match(name);
-    // "Medicines We Have Stopped" and "Pills on hold:".
-    let is_list_name = has_colon || style(name) != Style::Plain;
-    if is_list_name && !names_drug && names_medicine(name) && guard(name) == Guard::Stops {
-        return Some(Topic::Items(StopMedication));
+    if let Some(topic) = careful_heading(name, own) {
+        return Some(topic);
     }
     // "For the next 2 weeks, do not:" gives its meaning to the list below it.
     // "Amoxicillin 500 mg:" is an entry of a list, not an introduction.
-    let introduces = has_colon && (!names_drug || starts_with_instruction(name));
+    let introduces = has_colon && (!ONE_MEDICINE.is_match(name) || starts_with_instruction(name));
     introduces.then(|| own.map(Topic::Items))?
+}
+
+/// "RED ZONE: EMERGENCY" and "YELLOW ZONE: CALL YOUR DOCTOR" say what to do, but not when.
+fn ends_with_call(name: &str) -> bool {
+    name.split_once(": ")
+        .is_some_and(|(_, rest)| bare_call(rest).is_some() || EMERGENCY_HEADING.is_match(rest))
+}
+
+/// Headings in words that no pattern above knows, where missing the heading could cause harm.
+fn careful_heading(name: &str, own: Option<Category>) -> Option<Topic> {
+    static DANGER: Pattern = LazyLock::new(|| {
+        pattern(
+            r"\b(?:zone|warnings?|danger|emergency|urgent|life-threatening|red flags?|alarm|precautions?|return if|signs of (?:infection|trouble)|(?:signs?|symptoms?|problems?|changes) to (?:report|watch|look)|when to (?:call|seek|get|contact|go|return|worry))\b",
+        )
+    });
+    static NOT_DANGER: Pattern =
+        LazyLock::new(|| pattern(r"\b(?:contacts?|course|visit|physician|summary|record)\b"));
+    // "Things You Should Not Do", "DON'TS", "Activities to avoid", and "For 2 weeks you may not".
+    static FORBIDS: Pattern = LazyLock::new(|| {
+        pattern(
+            r"^(?:things|what|activities|foods?|items)\b.*\b(?:not|avoid|never|don['’]?t)\b|^don['’]?ts$|^not allowed$|\b(?:may|should|must|can|do) not(?: do)?$|\bto avoid\b",
+        )
+    });
+    // "Avoid these medicines while taking warfarin" names a medicine, but the list is below it.
+    if guard(name) != Guard::None && THESE.is_match(name) && names_medicine(name) {
+        return Some(Topic::Items(StopMedication));
+    }
+    if !could_be_heading(name, 10) {
+        return None;
+    }
+    // "Black stools   Go to the emergency room" is a row of a table, with its own sign.
+    static GENERAL: Pattern = LazyLock::new(|| {
+        pattern(r"\b(?:signs?|symptoms?|infection|(?:red|yellow|orange|green) zone)\b")
+    });
+    let names_sign_and_call = names_symptom(&GENERAL.replace_all(name, " "))
+        && matches!(own, Some(WarningSign(Emergency | CallNow | Call)));
+    if DANGER.is_match(name)
+        && !NOT_DANGER.is_match(name)
+        && !(name.contains(": ") && !ends_with_call(name))
+        && !names_sign_and_call
+        && matches!(own, None | Some(Precaution | WarningSign(_)))
+    {
+        return Some(Topic::Items(WarningSign(heading_urgency(name))));
+    }
+    if FORBIDS.is_match(name) {
+        return Some(Topic::Items(Precaution));
+    }
+    let names_list = names_medicine(name) || THESE.is_match(name);
+    match guard(name) {
+        Guard::Stops if names_list || STOP_START.is_match(name) || STATUS_AT_END.is_match(name) => {
+            (!names_symptom(name)).then_some(Topic::Items(StopMedication))
+        }
+        Guard::Forbids if THESE.is_match(name) => {
+            let is_about_medicines = names_medicine(name) || TAKE.is_match(name);
+            Some(Topic::Items(if is_about_medicines {
+                StopMedication
+            } else {
+                Precaution
+            }))
+        }
+        // "Ask your doctor about these medicines".
+        Guard::Forbids if names_list && style(name) != Style::Plain => {
+            Some(Topic::Items(UnclearMedication))
+        }
+        _ => None,
+    }
+}
+
+static THESE: Pattern =
+    LazyLock::new(|| pattern(r"\b(?:these|the following)\b(?: \w+)?(?: medic\w+| meds| pills)?"));
+
+/// The topic of a line that is a heading because of its place: a list with bullets starts below
+/// it, or it ends with a colon, or it is written like a heading.
+pub fn heading_by_place(text: &str, before_bullets: bool) -> Option<Topic> {
+    static PILLS: Pattern = LazyLock::new(|| pattern(r"\bpills\b"));
+    static VISITS: Pattern =
+        LazyLock::new(|| pattern(r"\b(?:visits?|appointments?|appts?|follow[- ]?ups?)\b"));
+    let name = text.trim_end_matches(':').trim_end();
+    if !could_be_heading(name, 12) || names_symptom(name) && !before_bullets {
+        return None;
+    }
+    let own = category(name);
+    if !before_bullets && (style(name) == Style::Plain || own.is_some()) {
+        return None;
+    }
+    // The other words of the heading are unknown, so they prove nothing about these medicines.
+    if names_medicine(name) || PILLS.is_match(name) {
+        return Some(Topic::Items(UnclearMedication));
+    }
+    if VISITS.is_match(name) {
+        return Some(Topic::Items(Appointment));
+    }
+    if ABOUT_ACTIVITY.is_match(name) {
+        return Some(Topic::Items(Restriction));
+    }
+    if !before_bullets {
+        return None;
+    }
+    match own {
+        Some(Restriction | Precaution | Appointment | WarningSign(_)) => own.map(Topic::Items),
+        _ if guard(name) != Guard::None => Some(Topic::Items(Precaution)),
+        _ => Some(Topic::Unknown),
+    }
 }
 
 static CALL_START: Pattern =
     LazyLock::new(|| pattern(r"^(?:please )?(?:call|contact|notify|tell|phone|ring)\b"));
 
 fn heading_urgency(name: &str) -> Urgency {
-    static NAMES_EMERGENCY: Pattern =
-        LazyLock::new(|| pattern(r"\b(?:9-?1-?1|emergency|(?-i:ER|ED))\b"));
+    static NAMES_EMERGENCY: Pattern = LazyLock::new(|| {
+        pattern(r"\b(?:9-?1-?1|emergency|life-threatening|red zone|(?-i:ER|ED))\b")
+    });
     if NAMES_EMERGENCY.is_match(name) {
         Emergency
     } else if CALL.is_match(name) {
@@ -750,8 +988,9 @@ fn question_topic(name: &str) -> Option<Topic> {
             r"\b(?:call|contact|worry|get help|emergency|9-?1-?1|(?-i:ER|ED)|doctor right away)\b",
         )
     });
-    static VISITS: Pattern =
-        LazyLock::new(|| pattern(r"\b(?:appointments?|visits?|follow[- ]?up|see my|see the)\b"));
+    static VISITS: Pattern = LazyLock::new(|| {
+        pattern(r"\b(?:appointments?|visits?|follow[- ]?up|see my|see the|need to see)\b")
+    });
     if names_medicine(name) {
         return Some(match guard(name) {
             Guard::None => Topic::Items(Medication),
@@ -784,14 +1023,16 @@ pub fn inline_heading(text: &str) -> Option<(&str, Topic)> {
     }
     // "Do not take: aspirin" is a sentence with a colon, and `guard` understands it.
     let topic = heading(prefix)?;
-    (topic != Topic::Unknown).then_some((prefix, topic))
+    // "Lab: A1c in 3 months" is a visit.
+    let is_instruction = topic == Topic::Background && category(text).is_some();
+    (topic != Topic::Unknown && !is_instruction).then_some((prefix, topic))
 }
 
 /// Whether the next lines also belong to a heading that shares its line with text.
 pub fn inline_heading_continues(topic: Topic) -> bool {
     matches!(
         topic,
-        Topic::Items(WarningSign(_) | StopMedication | Medication)
+        Topic::Items(WarningSign(_) | StopMedication | UnclearMedication | Medication)
     )
 }
 
@@ -813,7 +1054,7 @@ pub fn could_introduce_signs(text: &str) -> bool {
 /// `list` is the style of the entries above it, if there are any under the same heading.
 pub fn looks_like_heading(text: &str, list: Option<Style>) -> bool {
     let name = text.trim_end_matches(':');
-    let is_entry = DRUG_NAME.is_match(name)
+    let is_entry = ONE_MEDICINE.is_match(name)
         || HOW_MUCH.is_match(name)
         || names_symptom(name)
         || is_visit_detail(text)
