@@ -20,7 +20,8 @@ pub enum Rejection {
     NewFrequency,
     /// The model wrote the name of a medicine.
     NewMedicine,
-    /// A unit, a time of day, a side, or "before" or "after" changed.
+    /// A unit, a time of day, a side, a substance, or "before" or "after" changed, or the model
+    /// judged a result.
     ChangedDetail,
     /// A "not" or a "stop" appeared, disappeared, or changed.
     Negation,
@@ -150,6 +151,43 @@ static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
         ),
         ("each|every", "cada|tod[oa]s"),
         ("if", "si|en caso|cuando"),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+
+/// Words that judge a result. The rewrite can have one only if the source has one like it, so that
+/// "above the reference range" does not become "above the normal range".
+static JUDGMENTS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
+        ("normal\\w*|regular\\w*|usual\\w*|typical\\w*", "normal\\w*"),
+        ("abnormal\\w*|unusual\\w*", "anormal\\w*|anómal\\w*"),
+        (
+            "health\\w*|ideal\\w*|adequate\\w*|proper\\w*|appropriate\\w*|enough|right|target|goal",
+            "saludable\\w*|ideal\\w*|adecuad\\w*",
+        ),
+        (
+            "danger\\w*|serious\\w*|severe\\w*|bad\\w*|worse|critical\\w*",
+            "peligr\\w*|grave\\w*|crític\\w*",
+        ),
+        ("concern\\w*|worr\\w*", "preocup\\w*"),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+
+/// What an amount can measure. A limit on sodium is not a limit on salt, so if one side has one of
+/// these, the other side must have it too.
+static SUBSTANCES: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
+        ("sodium", "sodio"),
+        ("salt|salts|salty|salted", "sal|sales|salad[oa]s?"),
+        ("potassium", "potasio"),
+        ("calcium", "calcio"),
+        ("iron", "hierro"),
+        ("sugars?|glucose", "azúcar|azúcares|glucosa|glucemia"),
+        ("protein|proteins", "proteínas?"),
+        ("caffeine", "cafeína"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
     .into()
@@ -403,6 +441,8 @@ pub(crate) fn check(
     if details(segment, source, Language::English) != details(segment, rewrite, language)
         || tied_details(source, Language::English) != tied_details(rewrite, language)
         || changes_a_condition(source, &written, language)
+        || adds_a_judgment(source, &written, language)
+        || differs(&SUBSTANCES, source, &written, language)
         || changes_a_link(source, rewrite, language)
         || changes_a_comparison(source, &written, language)
         || changes_what_a_value_means(segment, rewrite, language)
@@ -594,6 +634,12 @@ fn changes_a_condition(source: &str, written: &str, language: Language) -> bool 
         .iter()
         .any(|idea| idea.is_in(&without_even_if, english) && !idea.is_in(written, language));
     is_lost || differs(&SHARED_CONDITIONS, source, written, language)
+}
+
+fn adds_a_judgment(source: &str, written: &str, language: Language) -> bool {
+    JUDGMENTS
+        .iter()
+        .any(|idea| idea.is_in(written, language) && !idea.is_in(source, Language::English))
 }
 
 fn differs(ideas: &[Idea], source: &str, written: &str, language: Language) -> bool {
