@@ -16,11 +16,11 @@ use regex::Captures;
 
 pub use checks::Rejection;
 use patterns::{
-    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, COMPARES_TIMES, DATE_ORDER, DOSE_BEFORE,
-    FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE, MONTH_DATE,
+    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, DATE_ORDER, DOSE_BEFORE, FRACTION_OF_NEXT, HOLD,
+    HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE, MONTH_DATE, NOT_A_DATE_NEXT,
     NOT_AN_AMOUNT_NEXT, NOT_ONE_AMOUNT, ORDINAL, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
-    TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE,
-    is_amount_before, is_limit_changed_by, is_reading, is_word,
+    TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_MONTH, UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY,
+    VALUE, compares_with_the_past, is_amount_before, is_limit_changed_by, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -239,7 +239,9 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
     if text("po_box").is_some() {
         return Kind::PlainText;
     }
-    if text("month_date").is_some_and(|date| !is_real_month_date(date)) {
+    if text("month_date")
+        .is_some_and(|date| !is_real_month_date(date) || NOT_A_DATE_NEXT.is_match(next))
+    {
         return unknown_number;
     }
     if let Some(amount) = text("amount") {
@@ -257,9 +259,12 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
             return unknown_number;
         }
         let limits: Vec<&str> = limits_in(amount).collect();
-        let is_unclear = |limit: &&str| is_limit_changed_by(before, limit);
+        let is_unclear = |limit: &&str| {
+            is_limit_changed_by(before, limit)
+                || compares_with_the_past(amount, limit, before, next)
+        };
         if limits.iter().any(is_unclear)
-            || (!limits.is_empty() && (ORDINAL.is_match(amount) || COMPARES_TIMES.is_match(next)))
+            || (!limits.is_empty() && ORDINAL.is_match(amount))
             // "5 or more than 10".
             || next.to_lowercase().starts_with(" than ")
         {
@@ -317,7 +322,7 @@ fn reword(source: &str) -> Result<String, LeaveOriginal> {
     for (pattern, plain) in REWORDINGS.iter() {
         text = pattern.replace_all(&text, *plain).into_owned();
     }
-    if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) {
+    if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) || UNCLEAR_MONTH.is_match(source) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
     if let Some(first) = text.chars().next()

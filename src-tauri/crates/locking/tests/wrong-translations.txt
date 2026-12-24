@@ -39,7 +39,7 @@ Take 5 mg in the morning and 10 mg in the evening. | Tome {1} por la noche y {2}
 Check your blood pressure once a week. | Mida su presión arterial por {1} semana.
 Take one tablet a week on Sunday. | Tome {1} tableta por una semana el domingo.
 If you vomit within 30 minutes of a dose, take it again. | Si vomita dentro de los {1} minutos después de una dosis, no la tome otra vez.
-Do not give aspirin to children under 12 years. | No dé {1} a niños mayores de {2} años.
+Do not give aspirin to children under 12 years old. | No dé {1} a niños mayores de {2} años.
 Return in 10 to 14 days to have your stitches removed. | Regrese por {1} días para que le quiten los puntos.
 No more than 2 drinks of coffee a day. | Al menos {1} tazas de café {2}.
 Take ibuprofen 400 mg with food, not on an empty stomach. | Tome {1} {2} con el estómago vacío, no con comida.

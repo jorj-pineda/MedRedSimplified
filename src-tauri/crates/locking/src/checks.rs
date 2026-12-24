@@ -219,8 +219,8 @@ static EVEN_IF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\beven if\b"
 /// Verbs and words that can end a "do not take" or a "stop" that covers two medicines.
 static TAKE: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
-        r"tak\w+|us[ei]\w*|continu\w*|keep\w*|resum\w*|start\w*|restart\w*|but|instead",
-        r"tom[ae]\w*|us[ae]\w*|contin\w+|sig[au]\w*|reanud\w*|empie\w*|empez\w*|comien[cz]\w*|inici\w*|vuelv\w*|pero|sino",
+        r"tak\w+|us[ei]\w*|continu\w*|keep\w*|resum\w*|start\w*|restart\w*|begin\w*|switch\w*|chang\w*|go(?:ing)? back|try|trying|replac\w*|add\w*|but|instead",
+        r"t[oó]m[ae]\w*|[uú]s[ae]\w*|util[ií][cz]\w*|contin\w+|s[ií]g[au]\w*|rean[uú]d\w*|rein[ií]ci\w*|empi[eé]\w*|empez\w*|comi[eé]n[cz]\w*|comenz\w*|in[ií]ci\w*|vu[eé]lv\w*|c[aá]mbi\w*|pru[eé]be\w*|probar|reempl[aá][cz]\w*|sustit[uú]\w*|agreg\w*|agrég\w*|añ[aá]d\w*|pero|sino|lugar",
     )
 });
 static OR: LazyLock<Idea> = LazyLock::new(|| Idea::new("or|nor", "o|u|ni"));
@@ -275,13 +275,13 @@ static WHEN: LazyLock<Idea> = LazyLock::new(|| {
 /// "Increase the dose to 20 mg" must not become "increase the dose by 20 mg".
 static CHANGE_TO: LazyLock<Idea> = LazyLock::new(|| {
     Idea::exact(
-        r"\b(?:increas|rais|decreas|reduc|lower|chang)\w*\b.* to $",
+        r"\b(?:(?:increas|rais|decreas|reduc|lower|chang|taper|titrat|cut)\w*|go (?:up|down))\b.* to $",
         r"\ba $",
     )
 });
 static CHANGE_BY: LazyLock<Idea> = LazyLock::new(|| {
     Idea::exact(
-        r"\b(?:increas|rais|decreas|reduc|lower|chang)\w*\b.* by $",
+        r"\b(?:(?:increas|rais|decreas|reduc|lower|chang|taper|titrat|cut)\w*|go (?:up|down))\b.* by $",
         r"\b(?:en|por) $",
     )
 });

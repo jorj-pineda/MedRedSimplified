@@ -29,7 +29,7 @@ Do not crush or chew the tablets. | No triture ni mastique las tabletas.
 Take 5 mg in the morning and 10 mg in the evening. | Tome {1} por la mañana y {2} por la noche.
 Check your blood pressure once a week. | Mida su presión arterial {1}.
 Take one tablet a week on Sunday. | Tome {1} tableta {2} el domingo.
-Do not give aspirin to children under 12 years. | No dé {1} a niños de {2} años.
+Do not give aspirin to children under 12 years old. | No dé {1} a niños de {2} años.
 Return in 10 to 14 days to have your stitches removed. | Regrese en {1} días para que le quiten los puntos.
 Rest for 2 or 3 days. | Descanse por {1} o {2} días.
 No more than 2 drinks of coffee a day. | {1} tazas de café {2}.

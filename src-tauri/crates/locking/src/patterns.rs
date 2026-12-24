@@ -37,7 +37,7 @@ const DOSE_FORM: &str = "(?:tab|pill|cap|teaspoon|tsp|tablespoon|tbsp|cup|patch|
 pub static FRACTION_OF_NEXT: Pattern =
     LazyLock::new(|| pattern(&format!("^ (?:of )?(?:(?:an?|the|your|each) )?{DOSE_FORM}")));
 
-const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?";
+const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|(?-i:Mar(?:ch)?|MAR(?:CH)?|May|MAY)|Apr(?:il)?|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?";
 
 fn month_date() -> String {
     format!(
@@ -45,6 +45,20 @@ fn month_date() -> String {
     )
 }
 pub static MONTH_DATE: Pattern = LazyLock::new(|| pattern(&month_date()));
+
+/// "March 12" in lowercase can be a date or a verb. "Take 1 may repeat" is only a verb.
+pub static UNCLEAR_MONTH: Pattern = LazyLock::new(|| {
+    pattern(
+        r"(?-i:\b(?:may|mar|march)\.? \d|\d(?:st|nd|rd|th)?(?: of)? (?:mar|march)\b|\d(?:st|nd|rd|th)?(?: of)? may,? (?:19|20)\d\d\b)",
+    )
+});
+
+/// "Take 1 May repeat in 5 minutes" and "March 10 minutes in place" have no date.
+pub static NOT_A_DATE_NEXT: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^ (?:repeat|take|use|give|cause|be|need|have|increase|minutes?|seconds?|hours?|times|steps|tablets?|capsules?|pills?)\b",
+    )
+});
 
 const UNIT: &str =
     r"(?:mg|mcg|µg|μg|ug|ng|pg|g|kg|mL|dL|uL|µL|μL|L|cc|mEq|mmol|IU|mmHg|bpm|lbs?|oz|cm|mm|fL)";
@@ -191,9 +205,7 @@ static READING_BEFORE: Pattern = LazyLock::new(|| {
         r"\b(?:(?:sugar|glucose|(?:blood|systolic|diastolic) pressure|temperature|temp|fever|heart rate|pulse|(?:oxygen|pain|sugar|potassium|sodium) (?:level|saturation|score)|SpO2|O2 sat|INR|A1C|BP|HR|sodium|potassium|hemoglobin|(?:top|bottom|first|second) number)(?: (?:levels?|readings?|is|are|was|were|be|been|should|must|stays?|goes|go|gets?|drops?|falls?|rises?|remains?|reads?|of|ever|still)){0,3}|it (?:is|goes|drops|falls|rises|reads|stays)) $",
     )
 });
-static AGE_BEFORE: Pattern = LazyLock::new(|| {
-    pattern(r"\b(?:children|kids|babies|infants|adults|people|patients|anyone) $")
-});
+static AGED_BEFORE: Pattern = LazyLock::new(|| pattern(r"\b(?:aged?|ages) $"));
 static CLINICAL_UNIT: Pattern =
     LazyLock::new(|| pattern(r"(?:mg/dL|mmol/L|mEq/L|mmHg|bpm|° ?[FC])(?: or \w+)?$"));
 
@@ -210,11 +222,12 @@ static READING_NEXT: Pattern = LazyLock::new(|| {
         r"^(?:$|[.,;:)]| (?:degrees?|percent|on|at|with|after|before|when|while|if|unless|call|tell|go)\b| for (?:more|\d)| (?:or|and) (?:if|you|your|have|has|feel|are|is|the|it|do|call|tell|go)\b)",
     )
 });
-static AGE_NEXT: Pattern = LazyLock::new(|| {
-    pattern(
-        r"^(?: (?:years?|months?)(?: old| of age)?)?(?:$|[.,;:)]| (?:with|who|if|unless|should)\b)",
-    )
+static AGED_NEXT: Pattern = LazyLock::new(|| {
+    pattern(r"^(?: (?:years?|months?))?(?:$|[.,;:)]| (?:with|who|if|unless|should)\b)")
 });
+/// "Over 6 months" alone can also mean "during 6 months", as in "people improve over 6 months".
+static AGE_NEXT: Pattern =
+    LazyLock::new(|| pattern(r"^ (?:years?|months?|weeks?|days?) (?:old|of age)\b"));
 /// "Follow the steps below 1. Wash your hands."
 static LIST_NEXT: Pattern = LazyLock::new(|| pattern(r"^[.:)] ?\S"));
 static ONE_DIGIT: Pattern = LazyLock::new(|| pattern(r"(?:^|\D )\d$"));
@@ -222,7 +235,8 @@ static ONE_DIGIT: Pattern = LazyLock::new(|| pattern(r"(?:^|\D )\d$"));
 /// Whether "over", "above", "under", or "below" in an amount can only be a limit.
 pub fn is_reading(amount: &str, before: &str, next: &str) -> bool {
     let is_list = ONE_DIGIT.is_match(amount) && LIST_NEXT.is_match(next);
-    let is_age = AGE_BEFORE.is_match(before) && AGE_NEXT.is_match(next);
+    let is_age =
+        AGE_NEXT.is_match(next) || (AGED_BEFORE.is_match(before) && AGED_NEXT.is_match(next));
     let is_measured = (READING_BEFORE.is_match(before) || CLINICAL_UNIT.is_match(amount))
         && READING_NEXT.is_match(next);
     READING.is_match(amount) && !is_list && (is_age || is_measured)
@@ -247,8 +261,51 @@ pub fn is_limit_changed_by(before: &str, limit: &str) -> bool {
     }
 }
 
-/// "More than 2 weeks ago" can compare two times, and "up to 2nd" has no amount.
-pub static COMPARES_TIMES: Pattern = LazyLock::new(|| pattern(r"^ \w+ ago\b"));
+/// "Lower than 3 months before" and "lower than 2024 levels" compare with the past, so the number
+/// is not a limit. Before a length of time, "than" is a limit only after a word such as "for".
+pub fn compares_with_the_past(amount: &str, limit: &str, before: &str, next: &str) -> bool {
+    static THAN: Pattern = LazyLock::new(|| pattern(r"\bthan$|^exceed"));
+    static YEAR: Pattern = LazyLock::new(|| pattern(r"\b(?:19|20)\d\d$"));
+    static PAST: Pattern = LazyLock::new(|| {
+        pattern(
+            r"^[^.;,]*\b(?:ago|since|last (?:year|month|week|night|visit|time|test)|(?:your|the) (?:last|previous|prior))\b",
+        )
+    });
+    const TIME: &str =
+        "(?:h|hrs?|hours?|mins?|minutes?|seconds?|days?|nights?|weeks?|wks?|months?|years?|yrs?)";
+    static TIME_IN: Pattern = LazyLock::new(|| pattern(&format!(r"\d{TIME}$")));
+    static TIME_NEXT: Pattern = LazyLock::new(|| {
+        pattern(&format!(
+            r"^(?: (?:to|or) \S+)?(?: \(\w+\))?(?P<word> [a-z]+)? {TIME}\b"
+        ))
+    });
+    static LASTS_BEFORE: Pattern = LazyLock::new(|| {
+        pattern(
+            r"\b(?:for|by|in|after|within|every|lasts?|lasted|lasting|takes?|been|wait|waiting) $",
+        )
+    });
+    static AGE: Pattern = LazyLock::new(|| pattern("^(?:older|younger) than$"));
+    static EARLIER_NEXT: Pattern =
+        LazyLock::new(|| pattern(r"^[^.;,]*\b(?:before|earlier|prior)\b"));
+
+    if YEAR.is_match(amount) {
+        return true;
+    }
+    if !THAN.is_match(limit) {
+        return false;
+    }
+    // "3 full months" is a length of time, but "2,000 mg a day" is how often.
+    let is_time = TIME_IN.is_match(amount)
+        || TIME_NEXT.captures(next).is_some_and(|time| {
+            !time.name("word").is_some_and(|word| {
+                [" a", " per", " each", " every"].contains(&word.as_str().to_lowercase().as_str())
+            })
+        });
+    let is_age = AGE.is_match(limit) && !EARLIER_NEXT.is_match(next);
+    PAST.is_match(next) || (is_time && !is_age && !LASTS_BEFORE.is_match(before))
+}
+
+/// "Up to 2nd" has no amount.
 pub static ORDINAL: Pattern = LazyLock::new(|| pattern(r"\d(?:st|nd|rd|th)\b"));
 
 /// Before "a day", shows that it is how often, as in "1 tablet a day" and "8 glasses of water a
