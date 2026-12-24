@@ -43,6 +43,15 @@ impl Idea {
         }
     }
 
+    /// For patterns that say themselves where words start and end.
+    fn exact(english: &str, spanish: &str) -> Self {
+        let exact = |pattern: &str| Regex::new(&format!("(?i){pattern}")).unwrap();
+        Idea {
+            english: exact(english),
+            spanish: exact(spanish),
+        }
+    }
+
     fn pattern(&self, language: Language) -> &Regex {
         match language {
             Language::English => &self.english,
@@ -128,20 +137,18 @@ static NOT_AN_HOUR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:(?:misma|qué|cualquier) hora|horas? de (?:dormir|acostarse))\b").unwrap()
 });
 
-/// If the source has one of these limits or conditions, the rewrite must have it too.
+/// If the source has one of these limits or conditions, the rewrite must have it too. A limit next
+/// to a number is part of the value, so these are the other ones, such as "at least a week".
 static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
     [
-        (
-            "more than|or more|over|above|higher|greater",
-            "más|mayor|mayores|superior|encima|arriba|sobre",
-        ),
-        (
-            "less than|or less|below|under|lower|fewer",
-            "menos|menor|menores|inferior|debajo|baj[oa]",
-        ),
         ("at least", "al menos|por lo menos|como mínimo|mínimo"),
-        ("up to|at most|maximum", "hasta|máximo"),
+        ("up to|at most", "hasta|máximo"),
         ("until", "hasta"),
+        (
+            "limit\\w*",
+            "l[ií]mit\\w*|reduzc?\\w*|restrin\\w*|menos|poc[oa]s?",
+        ),
+        ("each|every", "cada|tod[oa]s"),
         ("if", "si|en caso|cuando"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
@@ -158,8 +165,12 @@ static SHARED_CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "aunque|incluso si|aun si|aun cuando|incluso cuando",
         ),
         (
-            "than|over|above|below|under|at least|at most|up to|until|maximum|limit|exceed",
+            "than|over|above|below|under|at least|at most|up to|until",
             "(?:más|menos) de|(?:mayor|menor|superior|inferior) (?:de|a|que)|al menos|por lo menos|(?:como )?(?:máximo|mínimo)|hasta|encima|debajo",
+        ),
+        (
+            "or (?:more|less|fewer|higher|greater|lower|longer|shorter|above|below|over|under)",
+            "o (?:más|menos|mayor|menor|superior|inferior)",
         ),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
@@ -171,40 +182,87 @@ static EVEN_IF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\beven if\b"
 static TAKE: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
         r"tak\w+|us[ei]\w*|continu\w*|keep\w*|resum\w*|start\w*|restart\w*|but|instead",
-        r"tom[ae]\w*|us[ae]\w*|contin\w+|sig[au]\w*|reanud\w*|empie\w*|comien\w*|pero|sino",
+        r"tom[ae]\w*|us[ae]\w*|contin\w+|sig[au]\w*|reanud\w*|empie\w*|comien[cz]\w*|pero|sino",
     )
 });
 static OR: LazyLock<Idea> = LazyLock::new(|| Idea::new("or|nor", "o|u|ni"));
 
-/// The source and the rewrite must not say opposite things.
-static OPPOSITES: LazyLock<[(Idea, Idea); 2]> = LazyLock::new(|| {
-    [
-        (
-            Idea::new(
-                "more|over|above|higher|greater",
-                "más|mayor|mayores|superior|encima|arriba",
-            ),
-            Idea::new(
-                "less|below|under|lower|fewer",
-                "menos|menor|menores|inferior|debajo|bajo",
-            ),
-        ),
-        (
-            Idea::new(
-                "increas\\w*|rais\\w*|gain\\w*",
-                "aument\\w*|sub[aei]\\w*|increment\\w*",
-            ),
-            Idea::new(
-                "decreas\\w*|reduc\\w*|lose|losing",
-                "reduc\\w*|reduzc\\w*|dismin\\w*|baj[ae]\\w*",
-            ),
-        ),
-    ]
+/// The rewrite must have these in the same order as the source.
+static LESS: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        "less|below|under|lower|fewer|shorter",
+        "más (?:baj|cort|pequeñ)[oa]s?|menos|menor|menores|inferior|debajo|baj[oa]s?",
+    )
+});
+static MORE: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        "more|over|above|higher|greater|longer",
+        "más(?: (?:alt[oa]s?|arriba|tiempo))?|mayor|mayores|superior|encima|arriba|sobre",
+    )
 });
 
-/// Phrases with "less" or "least" that do not compare amounts.
-static NOT_A_COMPARISON: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(?:a menos que|al menos|por lo menos)\b").unwrap());
+/// The source and the rewrite must not say opposite things.
+static INCREASE: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        "increas\\w*|rais\\w*|gain\\w*|go(?:es)? up",
+        "aument\\w*|sub[aei]\\w*|increment\\w*",
+    )
+});
+static DECREASE: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        "decreas\\w*|reduc\\w*|lose|losing|go(?:es)? down",
+        "reduc\\w*|reduzc\\w*|dismin\\w*|baj[ae]\\w*|pierd\\w*|perd\\w*",
+    )
+});
+
+/// Directly before a number, these would change it. In the source they are part of the value.
+static LIMIT_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:(?:más|menos)(?: (?:alt|baj|larg|cort|pesad)[oa]s?)?|mayor(?:es)?|menor(?:es)?|superior(?:es)?|inferior(?:es)?|encima|debajo|máximo|mínimo)(?: (?:del?|a|que))? $").unwrap()
+});
+
+/// Directly before a value, these show whether it is how long or when.
+static HOW_LONG: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::exact(
+        r"\bfor(?: the (?:next|first|last))? $",
+        r"\b(?:por|durante)(?: l[oa]s(?: (?:próxim|primer|últim)[oa]s)?)? $",
+    )
+});
+static WHEN: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::exact(
+        r"\b(?:in|within)(?: the (?:next|first|last))? $",
+        r"\b(?:en|dentro de|a|cada)(?: l[oa]s(?: (?:próxim|primer|últim)[oa]s)?)? $",
+    )
+});
+
+/// "5 days to 7 days" must stay a range.
+static ONLY_TO: LazyLock<Idea> =
+    LazyLock::new(|| Idea::exact(r"^(?: \w+)? to(?: the)? $", r"^(?: \w+)? al?(?: \w+)? $"));
+
+/// A condition goes from its first word to the next comma or the end of the sentence.
+static CONDITION: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        r"(?:if|unless|when|while|although|though)\b[^,.;!?]*",
+        r"(?:si|a menos que|a no ser que|salvo|excepto|cuando|mientras|en caso|aunque|aun|incluso)\b[^,.;!?]*",
+    )
+});
+static NEW_CLAUSE: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        r"but|however|then",
+        r"pero|sino|sin embargo|y luego|luego|entonces|y después",
+    )
+});
+static NEXT_WORDS: LazyLock<Idea> =
+    LazyLock::new(|| Idea::new("and|or|until|because", "y|e|o|u|hasta|porque"));
+static AND: LazyLock<Idea> = LazyLock::new(|| Idea::new("and", "y|e"));
+static AND_NOT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\by (?:no|evite|tampoco|nunca)\b").unwrap());
+/// "No tome ninguna" is one "not", although it has two words for it.
+static NO_NONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bning[uú]n\w*").unwrap());
+
+/// Phrases with "menos" or "longer" that do not compare amounts.
+static NOT_A_COMPARISON: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:a menos que|al menos|por lo menos|no longer)\b").unwrap()
+});
 
 static NOT: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
@@ -216,7 +274,7 @@ static NOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:ni|nor)\b")
 static WITHOUT: LazyLock<Idea> = LazyLock::new(|| Idea::new("without", "sin"));
 
 const STOP_ENGLISH: &str = r"stop\w*|discontinu\w*|skip\w*|miss(?:es|ed)?";
-const STOP_SPANISH: &str = r"dej[ae]\w*|suspend\w*|par(?:e|en|ar)|deti[ae]\w*|deten\w*|interrump\w*|ces[ae]\w*|salt[ae]\w*|omit\w*";
+const STOP_SPANISH: &str = r"d[eé]j[ae]\w*|suspend\w*|par(?:e|en|ar)|deti[ae]\w*|deten\w*|interrump\w*|ces[ae]\w*|s[aá]lt[ae]\w*|omit\w*";
 static STOP: LazyLock<Idea> = LazyLock::new(|| Idea::new(STOP_ENGLISH, STOP_SPANISH));
 static NOT_STOP: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
@@ -332,7 +390,8 @@ pub(crate) fn check(
         || tied_details(source, Language::English) != tied_details(rewrite, language)
         || changes_a_condition(source, &written, language)
         || changes_a_link(source, rewrite, language)
-        || says_the_opposite(source, &written, language)
+        || changes_a_comparison(source, &written, language)
+        || changes_what_a_value_means(segment, rewrite, language)
     {
         return Err(Rejection::ChangedDetail);
     }
@@ -423,7 +482,7 @@ fn details(segment: &LockedSegment, text: &str, language: Language) -> Vec<Strin
     // that has its own unit, so that "500 mg capsule" becomes "cápsula de 500 mg".
     let bare_numbers: Vec<String> = (1..)
         .zip(&segment.values)
-        .filter(|(_, value)| value.is_number && !has_own_unit(&value.source))
+        .filter(|(_, value)| value.is_bare_number)
         .map(|(index, _)| format!("{{{index}}}"))
         .collect();
     let mut result = Vec::new();
@@ -444,22 +503,57 @@ fn details(segment: &LockedSegment, text: &str, language: Language) -> Vec<Strin
     result
 }
 
-fn has_own_unit(number: &str) -> bool {
-    number.contains(|c: char| c.is_ascii_digit())
-        && number.contains(|c: char| c.is_alphabetic() || c == '%')
+fn changes_a_comparison(source: &str, written: &str, language: Language) -> bool {
+    let english = Language::English;
+    let written = NOT_A_COMPARISON.replace_all(written, "");
+    let order = |text: &str, language: Language| {
+        let places = |idea: &Idea| -> Vec<(usize, usize)> {
+            let found = idea.pattern(language).find_iter(text);
+            found.map(|place| (place.start(), place.end())).collect()
+        };
+        let less = places(&LESS);
+        // "Más bajo" is only "less".
+        let mut found: Vec<(usize, bool)> = places(&MORE)
+            .into_iter()
+            .filter(|(start, _)| !less.iter().any(|(from, to)| from <= start && start < to))
+            .map(|(start, _)| (start, true))
+            .collect();
+        found.extend(less.iter().map(|(start, _)| (*start, false)));
+        found.sort();
+        found.into_iter().map(|(_, more)| more).collect::<Vec<_>>()
+    };
+    let expected = order(&NOT_A_COMPARISON.replace_all(source, ""), english);
+    let flipped = |one: &Idea, other: &Idea| {
+        one.is_in(source, english)
+            && !other.is_in(source, english)
+            && other.is_in(&written, language)
+            && !one.is_in(&written, language)
+    };
+    (!expected.is_empty() && expected != order(&written, language))
+        || flipped(&INCREASE, &DECREASE)
+        || flipped(&DECREASE, &INCREASE)
 }
 
-fn says_the_opposite(source: &str, written: &str, language: Language) -> bool {
-    let written = NOT_A_COMPARISON.replace_all(written, "");
-    OPPOSITES.iter().any(|(one, other)| {
-        let flipped = |a: &Idea, b: &Idea| {
-            a.is_in(source, Language::English)
-                && !b.is_in(source, Language::English)
-                && b.is_in(&written, language)
-                && !a.is_in(&written, language)
-        };
-        flipped(one, other) || flipped(other, one)
-    })
+/// "For 5 days" must not become "in 5 days", "every 6 hours" must not become "for 6 hours", and
+/// nothing may add "more than" to a number.
+fn changes_what_a_value_means(segment: &LockedSegment, rewrite: &str, language: Language) -> bool {
+    let source = PLACEHOLDER.split(segment.text_for_model());
+    let rewrite = PLACEHOLDER.split(rewrite);
+    let role = |stretch: &str, language: Language| {
+        let is_how_long = HOW_LONG.is_in(stretch, language);
+        (is_how_long, !is_how_long && WHEN.is_in(stretch, language))
+    };
+    let nothing = (false, false);
+    source
+        .zip(rewrite)
+        .zip(&segment.values)
+        .any(|((source, written), value)| {
+            let (expected, found) = (role(source, Language::English), role(written, language));
+            let changes_role = expected != found && found != nothing;
+            (value.is_term && changes_role)
+                || (value.is_number && changes_role && expected != nothing)
+                || (value.is_number && LIMIT_BEFORE.is_match(written))
+        })
 }
 
 /// The tied details in each stretch of text between two values.
@@ -491,45 +585,92 @@ fn differs(ideas: &[Idea], source: &str, written: &str, language: Language) -> b
         .any(|idea| idea.is_in(source, Language::English) != idea.is_in(written, language))
 }
 
-/// Between two values, "or" must stay "or", and "do not take A or B" must not become "do not take A
-/// but take B".
+/// "Or" must stay "or", "1 tablet to 2 tablets" must stay a range, and "do not take A or B" must not
+/// become "do not take A but take B".
 fn changes_a_link(source: &str, rewrite: &str, language: Language) -> bool {
     let english = Language::English;
     let can_end = NOT.is_in(source, english) || STOP.is_in(source, english);
     let source: Vec<&str> = PLACEHOLDER.split(source).collect();
     let rewrite: Vec<&str> = PLACEHOLDER.split(rewrite).collect();
     let last = source.len() - 1;
-    source
-        .iter()
-        .zip(&rewrite)
-        .enumerate()
-        .skip(1)
-        .any(|(index, (source, written))| {
-            let changes_or =
-                index < last && OR.is_in(source, english) != OR.is_in(written, language);
-            changes_or || (can_end && TAKE.is_in(written, language) && !TAKE.is_in(source, english))
-        })
+    let mut stretches = source.iter().zip(&rewrite).enumerate();
+    stretches.any(|(index, (source, written))| {
+        let (had_or, has_or) = (OR.is_in(source, english), OR.is_in(written, language));
+        if index > 0 && index < last {
+            let loses_to = ONLY_TO.is_in(source, english) && !ONLY_TO.is_in(written, language);
+            if had_or != has_or || loses_to {
+                return true;
+            }
+        }
+        // "No driving or alcohol" can become "no maneje y no beba alcohol".
+        let changes_or = has_or != had_or && !(had_or && can_end);
+        let adds_take =
+            index > 0 && can_end && TAKE.is_in(written, language) && !TAKE.is_in(source, english);
+        changes_or || adds_take
+    })
 }
 
 /// Compares each stretch of text between two values, so that "take aspirin but do not take
 /// ibuprofen" cannot become "do not take aspirin but take ibuprofen".
 fn changes_a_negation(source: &str, rewrite: &str, language: Language) -> bool {
+    let english = Language::English;
     // "Do not take A or B" can become "No tome A ni B", so "ni" may appear after a "not".
     let without_nor = NOR.replace_all(rewrite, "");
-    let kinds = |stretch: &str, language: Language| {
-        let not_stop = NOT_STOP.count(stretch, language);
-        [
-            NOT.is_in(stretch, language),
-            WITHOUT.is_in(stretch, language),
-            not_stop > 0,
-            STOP.count(stretch, language) > not_stop,
-        ]
-    };
     let same = PLACEHOLDER
         .split(source)
-        .map(|stretch| kinds(stretch, Language::English))
+        .map(|stretch| negations(stretch, english))
         .eq(PLACEHOLDER
             .split(&without_nor)
-            .map(|stretch| kinds(stretch, language)));
-    !same || NOT.count(rewrite, language) < NOT.count(source, Language::English)
+            .map(|stretch| negations(stretch, language)));
+    if !same || clauses(source, english) != clauses(&without_nor, language) {
+        return true;
+    }
+    let expected = NOT.count(source, english);
+    let has_or = OR.is_in(source, english);
+    // "Do not eat or drink" must not become "no coma y beba", which can mean "do not eat, and drink".
+    let and_do = expected > 0
+        && has_or
+        && !AND.is_in(source, english)
+        && AND.is_in(&AND_NOT.replace_all(rewrite, ""), language);
+    // Only a list with "or" can repeat the "not".
+    let adds_not = !has_or && NOT.count(&NO_NONE.replace_all(rewrite, ""), language) > expected;
+    and_do || adds_not || NOT.count(rewrite, language) < expected
+}
+
+/// Whether the text has a "not", a "without", a "do not stop", and a "stop".
+fn negations(text: &str, language: Language) -> [bool; 4] {
+    let not_stop = NOT_STOP.count(text, language);
+    [
+        NOT.is_in(text, language),
+        WITHOUT.is_in(text, language),
+        not_stop > 0,
+        STOP.count(text, language) > not_stop,
+    ]
+}
+
+/// The negations in the first words of a clause, and in all of it.
+type Clause = [[bool; 4]; 2];
+
+/// Where the negations are, in each condition and in each other clause. The rewrite can move a
+/// condition to the front, but "if you have bleeding, do not take it" cannot become "if you do not
+/// have bleeding, take it".
+fn clauses(text: &str, language: Language) -> Option<[Vec<Clause>; 2]> {
+    // Without a negation there is nothing to move, so the clauses do not have to match.
+    if negations(text, language) == [false; 4] {
+        return None;
+    }
+    let has_words = |part: &&str| part.contains(char::is_alphabetic);
+    let read = |clause: &str| {
+        let words = NEXT_WORDS.pattern(language).replace_all(clause, ",");
+        let start = words.split([',', ':']).find(has_words).unwrap_or_default();
+        [negations(start, language), negations(clause, language)]
+    };
+    let conditions = CONDITION.pattern(language).find_iter(text);
+    let rest = CONDITION.pattern(language).replace_all(text, "");
+    let rest = NEW_CLAUSE.pattern(language).replace_all(&rest, ".");
+    let rest = rest.split(['.', ';', '!', '?']).filter(has_words);
+    Some([
+        conditions.map(|found| read(found.as_str())).collect(),
+        rest.map(read).collect(),
+    ])
 }
