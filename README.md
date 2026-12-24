@@ -50,7 +50,7 @@ See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the 
 ## Planned stack
 
 - Rust backend with a Tauri v2 and React desktop app
-- PDFium for PDFs, and either PP-OCRv5 or Tesseract for OCR
+- PDFium for PDFs, and PP-OCRv5 for OCR, with Tesseract as the backup
 - A small language model that runs through `llama.cpp`
 - Encrypted SQLite for saved documents
 
