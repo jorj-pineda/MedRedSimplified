@@ -66,7 +66,7 @@ This plan covers the work from an empty repository to a desktop release, followe
   - Activity restrictions and precautions
   - Warning signs, such as "call your doctor if"
   - The app does not show it yet
-  - On sentences that the rules had not seen, 24 of 40 texts gave exactly the right items. [The tests](src-tauri/crates/checklist/tests/untuned.rs) list the known misses.
+  - On six new summaries, the rules gave 56 of 71 items exactly, and lost one list of warning signs that is now fixed. They are below the release bar for completeness. The tests in `src-tauri/crates/checklist/tests/` list known misses.
 - [ ] Group checklist items by category, and link each one to its source
 - [ ] Show a "no items found" state
 - [ ] Show the disclaimer on every results screen in the chosen language

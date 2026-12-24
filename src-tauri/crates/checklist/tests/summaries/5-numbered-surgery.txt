@@ -1,0 +1,27 @@
+P|Keep the splint dry. Cover it with a plastic bag when you wash.
+R|You must not put any weight on the left foot until we see you.
+P|Prop the foot up on pillows for the first 3 days.
+M|Aspirin 325 mg twice a day for 30 days to prevent blood clots.
+M|Tramadol 50 mg every 6 hours only if you need it. It can make you sleepy.
+P|Do not mix tramadol with alcohol or sleeping pills.
+S|Stop your fish oil and ibuprofen until the bone has healed.
+A|Bone clinic with Dr. Example: March 30, 9:40 AM, Suite 210. X-ray first.
+N|Get help right away for a cold or blue foot, calf swelling, or pain that keeps climbing.
+E|Trouble breathing is an emergency: dial 911.
+---
+Ankle Fracture Repair: Going Home
+
+1. Keep the splint dry. Cover it with a plastic bag when you wash.
+2. You must not put any weight on the left foot until we
+   see you.
+3. Prop the foot up on pillows for the first 3 days.
+4. Aspirin 325 mg twice a day for 30 days to prevent blood clots.
+5. Tramadol 50 mg every 6 hours only if you need it. It can make you
+   sleepy.
+6. Do not mix tramadol with alcohol or sleeping pills.
+7. Stop your fish oil and ibuprofen until the bone has healed.
+8. Bone clinic with Dr. Example: March 30, 9:40 AM, Suite 210. X-ray
+   first.
+9. Get help right away for a cold or blue foot, calf swelling, or pain
+   that keeps climbing.
+10. Trouble breathing is an emergency: dial 911.

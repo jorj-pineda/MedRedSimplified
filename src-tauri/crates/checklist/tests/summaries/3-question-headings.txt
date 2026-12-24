@@ -1,0 +1,35 @@
+M|Start taking azithromycin 250 mg once a day for 4 days.
+M|Keep using your tiotropium inhaler every morning.
+S|Your old cough syrup with codeine
+S|Theophylline 200 mg tablets
+P|Drink warm fluids often.
+P|Do not smoke or let anyone smoke near you.
+R|Climb stairs slowly and rest between floors.
+A|Lung clinic, Tuesday 05/12/2026 at 2:15 PM
+A|Breathing test the same day
+C|Your mucus turns green or brown
+C|You need your rescue inhaler more often than every 4 hours
+E|You are too short of breath to finish a sentence
+E|Your lips look blue or gray
+---
+Why was I in the hospital?
+You had a flare of lung disease (COPD).
+What medicines should I take?
+- Start taking azithromycin 250 mg once a day for 4 days.
+- Keep using your tiotropium inhaler every morning.
+What medicines should I stop?
+- Your old cough syrup with codeine
+- Theophylline 200 mg tablets
+How do I take care of myself?
+- Drink warm fluids often.
+- Do not smoke or let anyone smoke near you.
+- Climb stairs slowly and rest between floors.
+Who do I need to see?
+- Lung clinic, Tuesday 05/12/2026 at 2:15 PM
+- Breathing test the same day
+When should I call my doctor?
+- Your mucus turns green or brown
+- You need your rescue inhaler more often than every 4 hours
+When should I call 911?
+- You are too short of breath to finish a sentence
+- Your lips look blue or gray

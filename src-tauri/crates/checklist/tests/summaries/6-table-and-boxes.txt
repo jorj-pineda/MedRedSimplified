@@ -1,0 +1,41 @@
+M|Levothyroxine 75 mcg 1 tablet Every morning 8 AM
+M|Sertraline 50 mg 1 tablet Every evening
+S|Ibuprofen 400 mg STOPPED - stomach bleeding
+S|Aspirin 81 mg ON HOLD until 04/01/2026
+M|Pantoprazole 40 mg 1 tablet Twice a day NEW
+P|No alcohol
+P|No spicy food
+P|Small meals
+R|Back to work: 03/23/2026
+A|Repeat hemoglobin 03/20/2026 Example Lab
+A|Stomach doctor (Dr. Sample) 04/08/2026 1:00 PM
+E|Vomit that looks like coffee grounds
+E|Black or bloody stools
+E|Fainting
+C|Stomach pain that is not better in 2 days
+---
+DISCHARGE PLAN
+Diagnosis: stomach ulcer with bleeding
+Hemoglobin at discharge 9.8 g/dL
+MEDICINE TABLE
+Name Dose How often Last given
+Levothyroxine 75 mcg 1 tablet Every morning 8 AM
+Sertraline 50 mg 1 tablet Every evening
+Ibuprofen 400 mg STOPPED - stomach bleeding
+Aspirin 81 mg ON HOLD until 04/01/2026
+Pantoprazole 40 mg 1 tablet Twice a day NEW
+FOOD AND DRINK
+[ ] No alcohol
+[ ] No spicy food
+[ ] Small meals
+WORK
+[ ] Back to work: 03/23/2026
+VISITS AND TESTS
+[ ] Repeat hemoglobin 03/20/2026 Example Lab
+[ ] Stomach doctor (Dr. Sample) 04/08/2026 1:00 PM
+GO TO THE EMERGENCY ROOM
+[ ] Vomit that looks like coffee grounds
+[ ] Black or bloody stools
+[ ] Fainting
+CALL THE CLINIC
+[ ] Stomach pain that is not better in 2 days
