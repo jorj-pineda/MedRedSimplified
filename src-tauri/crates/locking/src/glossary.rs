@@ -7,6 +7,8 @@ pub struct Term {
     /// Empty when the term is already plain English.
     pub english: &'static str,
     pub spanish: &'static str,
+    /// Says how many times, so that "up to" can come before it.
+    pub is_count: bool,
 }
 
 const fn term(pattern: &'static str, english: &'static str, spanish: &'static str) -> Term {
@@ -14,6 +16,14 @@ const fn term(pattern: &'static str, english: &'static str, spanish: &'static st
         pattern,
         english,
         spanish,
+        is_count: false,
+    }
+}
+
+const fn count(pattern: &'static str, english: &'static str, spanish: &'static str) -> Term {
+    Term {
+        is_count: true,
+        ..term(pattern, english, spanish)
     }
 }
 
@@ -21,13 +31,13 @@ const fn term(pattern: &'static str, english: &'static str, spanish: &'static st
 pub const TERMS: &[Term] = &[
     term(r"P\.O\b\.?|PO\b", "by mouth", "por la boca"),
     term(r"S\.L\b\.?|SL\b", "under the tongue", "debajo de la lengua"),
-    term(r"B\.I\.D\b\.?|BID\b", "twice a day", "dos veces al día"),
-    term(
+    count(r"B\.I\.D\b\.?|BID\b", "twice a day", "dos veces al día"),
+    count(
         r"T\.I\.D\b\.?|TID\b",
         "three times a day",
         "tres veces al día",
     ),
-    term(
+    count(
         r"Q\.I\.D\b\.?|QID\b",
         "four times a day",
         "cuatro veces al día",
@@ -38,7 +48,7 @@ pub const TERMS: &[Term] = &[
         "every other day",
         "un día sí y un día no",
     ),
-    term(r"Q\.D\b\.?|QD\b", "once a day", "una vez al día"),
+    count(r"Q\.D\b\.?|QD\b", "once a day", "una vez al día"),
     term(r"QAM\b", "every morning", "cada mañana"),
     term(r"QPM\b", "every afternoon or evening", "cada tarde o noche"),
     term(r"P\.R\.N\b\.?|PRN\b", "as needed", "solo si lo necesita"),
@@ -47,24 +57,24 @@ pub const TERMS: &[Term] = &[
         "",
         "solo si lo necesita",
     ),
-    term(r"once[ -](?:daily|a day|per day)\b", "", "una vez al día"),
-    term(
+    count(r"once[ -](?:daily|a day|per day)\b", "", "una vez al día"),
+    count(
         r"twice[ -](?:daily|a day|per day)\b",
         "",
         "dos veces al día",
     ),
     term(r"every other day\b", "", "un día sí y un día no"),
-    term(
+    count(
         r"once[ -](?:weekly|a week|per week)\b",
         "",
         "una vez a la semana",
     ),
-    term(
+    count(
         r"twice[ -](?:weekly|a week|per week)\b",
         "",
         "dos veces a la semana",
     ),
-    term(
+    count(
         r"once[ -](?:monthly|a month|per month)\b",
         "",
         "una vez al mes",
@@ -126,8 +136,8 @@ pub const TIMES_PER: &[(&str, &str)] = &[
     ("month|monthly", "al mes"),
 ];
 
-/// Limits that stay with the number after them, so that the model cannot turn them around.
-/// "Below 70" becomes "menos de 70". The first one that matches wins.
+/// Limits with one meaning, which stay with the number after them, so that the model cannot turn
+/// them around. The first one that matches wins.
 pub const LIMITS: &[(&str, &str)] = &[
     (
         r"(?:do not|don['’]t|never|not to|not) exceed(?:ing)?|limit to|(?:no|not) (?:more|greater|higher|longer|heavier) than",
@@ -135,11 +145,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     ("(?:no|not) (?:less|fewer|lower) than", "no menos de"),
     (
-        "(?:more|greater|higher|longer|heavier|older) than|exceed(?:s|ing)|over|above",
+        "(?:more|greater|higher|longer|heavier|older) than|exceed(?:s|ing)",
         "más de",
     ),
     (
-        "(?:less|fewer|lower|shorter|lighter|younger) than|under|below",
+        "(?:less|fewer|lower|shorter|lighter|younger) than",
         "menos de",
     ),
     ("up to", "hasta"),
@@ -147,15 +157,18 @@ pub const LIMITS: &[(&str, &str)] = &[
     ("at least|(?:a )?minimum(?: of)?", "al menos"),
 ];
 
-/// Words that join the numbers of one amount, such as "1 to 2" and "between 70 and 100".
-pub const JOINS: &[(&str, &str)] = &[
+/// Words that can also mean a place or a length of time, as in "the steps below" and "infuse over
+/// 2 hours". They are limits only in a reading, such as "blood sugar below 70".
+pub const POSITIONS: &[(&str, &str)] = &[("over|above", "más de"), ("under|below", "menos de")];
+
+/// After a number, as in "2 or more".
+pub const OR_MORE: &[(&str, &str)] = &[
     ("or (?:more|greater|higher|above|over|longer)", "o más"),
     ("or (?:less|fewer|lower|below|under|shorter)", "o menos"),
-    ("between", "entre"),
-    ("to", "a"),
-    ("or", "o"),
-    ("and", "y"),
 ];
+
+/// Words that join two numbers, such as "1 to 2" and "between 70 and 100".
+pub const JOINS: &[(&str, &str)] = &[("between", "entre"), ("to", "a"), ("and", "y")];
 
 pub const MONTH_FIRST: (&str, &str) = ("", "mes/día/año");
 pub const DAY_FIRST: (&str, &str) = ("day/month/year", "día/mes/año");
