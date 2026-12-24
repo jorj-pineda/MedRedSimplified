@@ -1,0 +1,6 @@
+Take one half tablet daily.|Tome {1} tableta {2}.
+Take one half tablet daily.|Tome {1} de tableta {2}.
+Take half a tablet every morning.|Tome {1} de una tableta {2}.
+Stop taking lisinopril and start losartan 50 mg daily.|Deje de tomar {1} y empiece a tomar {2} {3} {4}.
+Take 1/2-3/4 tablet.|Tome {1} tableta.
+The highest dose is 8 tablets.|La dosis más alta es de {1} tabletas.

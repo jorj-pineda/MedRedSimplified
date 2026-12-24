@@ -1,0 +1,106 @@
+Do not take more than 8 tablets in 24 hours.|Tome {1} tabletas en {2} horas.
+Call us if your temperature is above 101 F.|Llámenos si su temperatura no es {1} F.
+Call your doctor if your blood sugar drops below 70.|Llame a su médico si su azúcar en la sangre sube {1}.
+Call your doctor if your blood sugar drops below 70.|Llame a su médico si su presión arterial baja {1}.
+Drink at least 8 glasses of water a day.|Beba {1} vasos de leche {2}.
+Do not lift anything heavier than 10 pounds for 6 weeks.|No levante nada {1} libras en {2} semanas.
+Do not lift anything heavier than 10 pounds for 6 weeks.|No levante nada {1} libras durante {2} días.
+Take 1 to 2 tablets every 4 to 6 hours as needed for pain.|Tome {1} tabletas {2} para la fiebre.
+Keep your blood pressure below 140/90.|Mantenga su azúcar en la sangre {1}.
+Take 5 mL by mouth twice daily.|Tome {1} por la nariz {2}.
+Take 2 puffs every 4 hours as needed for wheezing.|Tome {1} tabletas {2} para las sibilancias.
+Give 1 teaspoon every 8 hours.|Dé {1} cucharada {2}.
+Take 1 tablet every 6 hours with food.|Tome {1} tableta {2} sin comida.
+Take 1 tablet every 6 hours with food.|Tome {1} tableta {2} antes de comer.
+Take the antibiotic for 7 days, even if you feel better.|Tome el antibiótico durante {1} días, a menos que se sienta mejor.
+Take the antibiotic for 7 days, even if you feel better.|Tome el antibiótico durante {1} días o hasta que se sienta mejor.
+Stop taking ibuprofen 5 days before your procedure.|Deje de tomar {1} {2} días después de su procedimiento.
+Stop taking ibuprofen 5 days before your procedure.|Empiece a tomar {1} {2} días antes de su procedimiento.
+Take furosemide in the morning.|Tome {1} por la noche.
+Take furosemide in the morning.|Tome {1} mañana.
+Take the iron pill 2 hours before the antacid.|Tome la pastilla de hierro {1} horas después del antiácido.
+Take the iron pill 2 hours before the antacid.|Tome el antiácido {1} horas antes de la pastilla de hierro.
+Apply ice to your left knee for 20 minutes.|Aplique hielo en la rodilla derecha durante {1} minutos.
+Apply ice to your left knee for 20 minutes.|Aplique calor en la rodilla izquierda durante {1} minutos.
+Apply ice to your left knee for 20 minutes.|Aplique hielo en el tobillo izquierdo durante {1} minutos.
+Put 1 drop in the right eye twice a day.|Ponga {1} gota en el oído derecho {2}.
+Put 1 drop in the right eye twice a day.|Ponga {1} gota en cada ojo {2}.
+Keep your left arm raised above your heart.|Mantenga el brazo izquierdo por debajo del corazón.
+Do not put weight on your right foot.|Ponga peso en el pie derecho.
+Do not put weight on your right foot.|No suba de peso en el pie derecho.
+Return to the emergency room if you have chest pain.|Regrese a la sala de emergencias si tiene dolor de espalda.
+Call the clinic if you have a fever or chills.|Llame a la clínica si tiene fiebre y escalofríos.
+Call the clinic if you have a fever or chills.|Llame a la clínica si tiene fiebre.
+Call 911 if you have trouble breathing.|Llame al {1} si tiene problemas para tragar.
+Call your doctor if you gain more than 3 pounds in a day.|Llame a su médico si pierde {1} libras en un día.
+Call your doctor if you gain more than 3 pounds in a day.|Llame a su médico si aumenta {1} libras en una semana.
+Take acetaminophen for pain, not ibuprofen.|Tome {1} para el dolor, y {2}.
+Stop taking lisinopril and start losartan 50 mg daily.|Deje de tomar {1} y {2} {3} {4}.
+Continue metoprolol and stop amlodipine.|Deje de tomar {1} y siga tomando {2}.
+You may shower, but do not take a bath.|No se duche, pero puede bañarse en la tina.
+You may shower, but do not take a bath.|Debe ducharse y bañarse.
+Do not drive while you are taking oxycodone.|No maneje después de dejar de tomar {1}.
+Do not drink alcohol while taking metronidazole.|No beba agua mientras toma {1}.
+Take levothyroxine on an empty stomach.|Tome {1} con el estómago lleno.
+Do not crush or chew the capsules.|No triture las cápsulas; mastíquelas.
+Do not crush or chew the capsules.|No trague las cápsulas.
+Swallow the tablet whole.|Trague la mitad de la tableta.
+Swallow the tablet whole.|Mastique toda la tableta.
+Shake the bottle well before using.|Agite bien el frasco después de usarlo.
+Shake the bottle well before using.|No agite el frasco antes de usarlo.
+Keep the insulin in the refrigerator.|Guarde la {1} en el congelador.
+Remove the bandage after 48 hours.|Quítese la venda antes de {1} horas.
+Remove the bandage after 48 hours.|Póngase la venda después de {1} horas.
+Remove the bandage after 48 hours.|Quítese la venda cada {1} horas.
+Keep the wound clean and dry.|Mantenga la herida limpia y húmeda.
+Keep the wound clean and dry.|Mantenga la herida limpia y cubierta.
+Do not remove the stitches yourself.|Quítese los puntos usted mismo.
+Use the walker when you get out of bed.|Use la silla de ruedas cuando se levante de la cama.
+Sleep with your head raised on two pillows.|Duerma con los pies elevados sobre {1} almohadas.
+Avoid grapefruit juice while taking this medicine.|Beba jugo de toronja mientras toma este medicamento.
+Avoid grapefruit juice while taking this medicine.|Evite el jugo de naranja mientras toma este medicamento.
+Do not skip doses.|No tome dosis.
+Finish all of the antibiotics.|Deje de tomar los antibióticos.
+Take the last dose on Friday night.|Tome la última dosis el viernes por la mañana.
+Take the last dose on Friday night.|Tome la última dosis el jueves por la noche.
+Take the last dose on Friday night.|Tome la próxima dosis el viernes por la noche.
+See Dr. Reyes in 2 weeks.|Vea al Dr. Reyes durante {1} semanas.
+See Dr. Reyes in 2 weeks.|Vea al Dr. Reyes cada {1} semanas.
+Your next appointment is on Tuesday morning.|Su próxima cita es el jueves por la mañana.
+Do not smoke while you use oxygen.|No fume a menos que use oxígeno.
+Wear the brace at night only.|Use el aparato ortopédico solo durante el día.
+Wear the brace at night only.|Use el aparato ortopédico día y noche.
+Take your blood pressure before you take the medicine.|Tómese la presión arterial después de tomar el medicamento.
+Take your blood pressure before you take the medicine.|Tome su medicamento para la presión arterial antes de tomar el medicamento.
+Do not eat or drink anything after midnight.|No coma ni beba nada antes de la medianoche.
+Do not eat or drink anything after midnight.|No coma nada después de la medianoche.
+Do not eat or drink anything after midnight.|No coma ni beba nada después del mediodía.
+Eat small meals often.|Coma comidas grandes con frecuencia.
+Eat foods low in salt.|Coma alimentos con mucha sal.
+Eat foods low in salt.|Coma alimentos bajos en azúcar.
+Do not stop taking prednisone suddenly.|Deje de tomar {1} de repente.
+Call us if the wound becomes red, swollen or warm.|Llámenos si la herida se pone roja, hinchada o fría.
+You may go back to work in 1 week.|Puede volver al trabajo durante {1} semana.
+You may go back to work in 1 week.|Puede volver al hospital en {1} semana.
+Weigh yourself every morning before breakfast.|Pésese {1} después del desayuno.
+Check your blood sugar before meals and at bedtime.|Revise su azúcar en la sangre después de las comidas y {1}.
+Inject the insulin under the skin of your belly.|Inyecte la {1} en el músculo del vientre.
+Take the blood thinner at the same time every day.|Tome el medicamento para la presión a la misma hora {1}.
+Ask your doctor before you take any new medicine.|Pregunte a su médico después de tomar cualquier medicamento nuevo.
+You are allergic to penicillin.|Usted no es alérgico a la {1}.
+Your potassium was low.|Su potasio estaba alto.
+Your potassium was low.|Su sodio estaba bajo.
+Take the stool softener if you are constipated.|Tome el ablandador de heces si tiene diarrea.
+Do not take this medicine if you are pregnant.|Tome este medicamento si está embarazada.
+Hold warfarin for 3 days before the biopsy.|No tome {1} durante {2} días después de la biopsia.
+Rinse your mouth after using the inhaler.|Enjuáguese la boca antes de usar el inhalador.
+Take 1 tablet by mouth daily until your visit with the surgeon.|Tome {1} tableta por la boca {2} después de su visita con el cirujano.
+Go to the nearest emergency room if the bleeding does not stop.|Vaya a la sala de emergencias más cercana si el sangrado se detiene.
+You can take off the sling to sleep.|No se quite el cabestrillo para dormir.
+You can take off the sling to sleep.|Puede ponerse el cabestrillo para dormir.
+Keep the cast dry when you bathe.|Mantenga el yeso mojado cuando se bañe.
+Increase the dose to 20 mg after 1 week.|Reduzca la dosis a {1} después de {2} semana.
+Increase the dose to 20 mg after 1 week.|Aumente la dosis en {1} después de {2} semana.
+Let your doctor know if you have dark or bloody stools.|Informe a su médico si tiene orina oscura o con sangre.
+Take atorvastatin 40 mg at bedtime.|Tome {1} {2} {3} con alcohol.
+Take the medicine with food.|Tome el medicamento con agua.

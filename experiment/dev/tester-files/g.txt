@@ -1,0 +1,36 @@
+Do not exceed 5 capsules in 24 hours.|No tome menos de {1} cápsulas en {2} horas.
+Do not exceed 5 capsules in 24 hours.|Tome {1} cápsulas en {2} horas.
+Use no more than 3 patches.|Use más de {1} parches.
+Call if your sugar is below 60 or above 300.|Llame si su azúcar está {2} o {1}.
+Call if your pulse is under 50 or over 110.|Llame si su pulso está entre {1}.
+Drink up to 6 cups.|Beba más de {1} tazas.
+Take 2 to 3 capsules.|Tome {1} o más cápsulas.
+Take 2 capsules a day.|Tome {1} cápsulas.
+Take 2 capsules a day.|Tome {1} cápsulas {2}.
+Drink 3 cups a week.|Beba {1} tazas {2}.
+Take 3 tablets a day before surgery.|x
+Take 2 pills a week before your test.|x
+Take 1 tablet as necessary.|Tome {1} tableta {2}.
+Take 1 tablet as required.|Tome {1} tableta.
+If you feel faint, do not stand up.|Si no se siente débil, levántese.
+Do not bathe if the wound is open.|Báñese si la herida no está abierta.
+You may eat, but do not drink alcohol.|No coma, pero puede beber alcohol.
+Take the pill for 10 days.|Tome la pastilla en {1} días.
+Rest for 3 weeks.|Descanse después de {1} semanas.
+Take 4 tablets.|Tome más de {1} tabletas.
+Take 4 tablets.|Tome hasta {1} tabletas.
+Take thirty six units.|x
+Take twenty four tablets.|x
+Take 1/2-3/4 tablet.|x
+Your pain is 2/5–3/5.|x
+Take one half tablet daily.|Tome {1} de una tableta {2}.
+The maximum dose is 6.|x
+The highest dose is 8 tablets.|x
+Infuse over 3 hours.|x
+Drink the solution over 4 hours.|x
+Take with food, not on an empty stomach.|x
+Take with meals, not on an empty stomach.|x
+Hold the liquid in your mouth for 2 minutes before swallowing.|x
+Hold the inhaler breath for 10 seconds.|x
+Hold apixaban for 2 days before surgery.|No tome {1} durante {2} días antes de la cirugía.
+Hold apixaban for 2 days before surgery.|Tome {1} durante {2} días antes de la cirugía.

@@ -1,0 +1,72 @@
+PASS	Take 1 capsule by mouth every 12 hours for 10 days.	Tome {1} cápsula por vía oral {2} durante {3} días.	Tome 1 cápsula por vía oral every 12 hours (cada 12 horas) durante 10 días.
+PASS	Do not take more than 4 doses in 24 hours.	No tome {1} dosis en {2} horas.	No tome more than 4 (más de 4) dosis en 24 horas.
+PASS	Call us if your fever is over 100.4 F.	Llámenos si su fiebre es {1} F.	Llámenos si su fiebre es over 100.4 (más de 100.4) F.
+PASS	Drink 6 to 8 glasses of water a day.	Beba {1} vasos de agua {2}.	Beba 6 to 8 (6 a 8) vasos de agua a day (al día).
+PASS	Do not lift more than 15 pounds.	No levante {1} libras.	No levante more than 15 (más de 15) libras.
+PASS	Take 2 tablets with breakfast.	Tome {1} tabletas con el desayuno.	Tome 2 tabletas con el desayuno.
+PASS	Use the inhaler before exercise.	Use el inhalador antes de hacer ejercicio.	Use el inhalador antes de hacer ejercicio.
+PASS	Call your doctor if you have a rash or hives.	Llame a su médico si tiene sarpullido o ronchas.	Llame a su médico si tiene sarpullido o ronchas.
+PASS	Go to the emergency room if you have chest pain or shortness of breath.	Vaya a la sala de emergencias si tiene dolor en el pecho o falta de aire.	Vaya a la sala de emergencias si tiene dolor en el pecho o falta de aire.
+PASS	Take the medicine with a full glass of water.	Tome el medicamento con un vaso lleno de agua.	Tome el medicamento con un vaso lleno de agua.
+PASS	Do not drive until your doctor says it is safe.	No maneje hasta que su médico le diga que es seguro.	No maneje hasta que su médico le diga que es seguro.
+PASS	Avoid alcohol while taking this medicine.	Evite el alcohol mientras toma este medicamento.	Evite el alcohol mientras toma este medicamento.
+PASS	Walk for 10 minutes three times a day.	Camine durante {1} minutos {2}.	Camine durante 10 minutos three times a day (tres veces al día).
+PASS	Keep your leg raised when you sit.	Mantenga la pierna elevada cuando se siente.	Mantenga la pierna elevada cuando se siente.
+PASS	You may shower after 2 days.	Puede ducharse después de {1} días.	Puede ducharse después de 2 días.
+PASS	Do not soak in a bathtub or swim.	No se sumerja en una bañera ni nade.	No se sumerja en una bañera ni nade.
+PASS	Change your bandage every day.	Cambie su vendaje {1}.	Cambie su vendaje every day (todos los días).
+PASS	Wash your hands before you touch the wound.	Lávese las manos antes de tocar la herida.	Lávese las manos antes de tocar la herida.
+PASS	Apply a thin layer of cream to the rash twice a day.	Aplique una capa fina de crema sobre el sarpullido {1}.	Aplique una capa fina de crema sobre el sarpullido twice a day (dos veces al día).
+PASS	Put 2 drops in the left ear every 6 hours.	Ponga {1} gotas en el oído izquierdo {2}.	Ponga 2 gotas en el oído izquierdo every 6 hours (cada 6 horas).
+PASS	Do not use cotton swabs in your ear.	No use hisopos de algodón en el oído.	No use hisopos de algodón en el oído.
+PASS	Take gabapentin 300 mg at bedtime.	Tome {1} {2} {3}.	Tome gabapentin 300 mg at bedtime (a la hora de dormir).
+PASS	Stop taking aspirin 7 days before surgery.	Deje de tomar {1} {2} días antes de la cirugía.	Deje de tomar aspirin 7 días antes de la cirugía.
+PASS	Continue taking your other medicines.	Siga tomando sus otros medicamentos.	Siga tomando sus otros medicamentos.
+PASS	Follow up with your primary care doctor in 1 week.	Haga una cita de seguimiento con su médico de cabecera en {1} semana.	Haga una cita de seguimiento con su médico de cabecera en 1 semana.
+PASS	Your appointment is on 05/14/2026 at 10:30 AM.	Su cita es el {1} a las {2}.	Su cita es el 05/14/2026 (no está claro qué número es el mes) a las 10:30 AM.
+PASS	Bring a list of your medicines to the visit.	Traiga una lista de sus medicamentos a la cita.	Traiga una lista de sus medicamentos a la cita.
+PASS	Weigh yourself every morning.	Pésese {1}.	Pésese every morning (cada mañana).
+PASS	Call if you gain more than 2 pounds in one day.	Llame si aumenta {1} libras en {2} día.	Llame si aumenta more than 2 (más de 2) libras en one (uno) día.
+PASS	Eat less salt.	Coma menos sal.	Coma menos sal.
+PASS	Eat more fruits and vegetables.	Coma más frutas y verduras.	Coma más frutas y verduras.
+PASS	Rest for the next 2 days.	Descanse durante los próximos {1} días.	Descanse durante los próximos 2 días.
+PASS	Do not smoke.	No fume.	No fume.
+PASS	Take your blood pressure once a day.	Tómese la presión arterial {1}.	Tómese la presión arterial once a day (una vez al día).
+PASS	Write down your blood sugar numbers.	Anote sus niveles de azúcar en la sangre.	Anote sus niveles de azúcar en la sangre.
+REJECT	If you miss a dose, take it as soon as you remember.	Si olvida una dosis, tómela tan pronto como se acuerde.	Negation
+PASS	Do not take two doses at the same time.	No tome {1} dosis al mismo tiempo.	No tome two (dos) dosis al mismo tiempo.
+PASS	You were treated for pneumonia.	Recibió tratamiento para la neumonía.	Recibió tratamiento para la neumonía.
+PASS	Your X-ray showed a small fracture in the right wrist.	Su radiografía mostró una pequeña fractura en la muñeca derecha.	Su radiografía mostró una pequeña fractura en la muñeca derecha.
+PASS	You received an injection for pain.	Le pusieron una inyección para el dolor.	Le pusieron una inyección para el dolor.
+PASS	Take acetaminophen as needed for pain.	Tome {1} {2} para el dolor.	Tome acetaminophen as needed (solo si lo necesita) para el dolor.
+PASS	Do not take ibuprofen or naproxen.	No tome {1} ni {2}.	No tome ibuprofen ni naproxen.
+PASS	Wear the splint for 3 weeks.	Use la férula durante {1} semanas.	Use la férula durante 3 semanas.
+PASS	Do not remove the splint.	No se quite la férula.	No se quite la férula.
+PASS	Use crutches to walk.	Use muletas para caminar.	Use muletas para caminar.
+PASS	Apply ice for 15 minutes every 2 hours.	Aplique hielo durante {1} minutos {2}.	Aplique hielo durante 15 minutos every 2 hours (cada 2 horas).
+PASS	Do not put ice directly on your skin.	No ponga hielo directamente sobre la piel.	No ponga hielo directamente sobre la piel.
+PASS	Take the pills with food to avoid an upset stomach.	Tome las pastillas con comida para evitar malestar estomacal.	Tome las pastillas con comida para evitar malestar estomacal.
+PASS	You may feel dizzy when you stand up.	Es posible que se sienta mareado al ponerse de pie.	Es posible que se sienta mareado al ponerse de pie.
+PASS	Get up slowly.	Levántese despacio.	Levántese despacio.
+PASS	Call 911 if you have weakness on one side of your body.	Llame al {1} si tiene debilidad en un lado del cuerpo.	Llame al 911 si tiene debilidad en un lado del cuerpo.
+PASS	Do not eat solid food for 12 hours.	No coma alimentos sólidos durante {1} horas.	No coma alimentos sólidos durante 12 horas.
+PASS	Drink clear liquids only.	Beba solo líquidos claros.	Beba solo líquidos claros.
+PASS	Keep all of your appointments.	Asista a todas sus citas.	Asista a todas sus citas.
+PASS	Store the medicine at room temperature.	Guarde el medicamento a temperatura ambiente.	Guarde el medicamento a temperatura ambiente.
+PASS	Keep this medicine away from children.	Mantenga este medicamento fuera del alcance de los niños.	Mantenga este medicamento fuera del alcance de los niños.
+REJECT	Take half a tablet every morning.	Tome {1} tableta {2}.	ChangedDetail
+PASS	Use a soft toothbrush.	Use un cepillo de dientes suave.	Use un cepillo de dientes suave.
+PASS	Do not take this medicine if you are allergic to sulfa.	No tome este medicamento si es alérgico a la sulfa.	No tome este medicamento si es alérgico a la sulfa.
+PASS	The stitches will dissolve on their own.	Los puntos se disolverán solos.	Los puntos se disolverán solos.
+PASS	Your doctor will remove the staples in 10 days.	Su médico le quitará las grapas en {1} días.	Su médico le quitará las grapas en 10 días.
+PASS	Tell your doctor if you are pregnant or breastfeeding.	Informe a su médico si está embarazada o amamantando.	Informe a su médico si está embarazada o amamantando.
+PASS	Call the office if you cannot keep fluids down.	Llame al consultorio si no puede retener líquidos.	Llame al consultorio si no puede retener líquidos.
+PASS	Return if your symptoms get worse or do not improve.	Regrese si sus síntomas empeoran o no mejoran.	Regrese si sus síntomas empeoran o no mejoran.
+REJECT	Sleep on your back with a pillow under your knees.	Duerma boca arriba con una almohada debajo de las rodillas.	ChangedDetail
+PASS	Take the full course of antibiotics.	Tome todo el tratamiento de antibióticos.	Tome todo el tratamiento de antibióticos.
+PASS	Do not share your medicine with anyone.	No comparta su medicamento con nadie.	No comparta su medicamento con nadie.
+PASS	Your blood sugar should be between 80 and 130 before meals.	Su azúcar en la sangre debe estar {1} antes de las comidas.	Su azúcar en la sangre debe estar between 80 and 130 (entre 80 y 130) antes de las comidas.
+PASS	Test your blood sugar 4 times a day.	Mídase el azúcar en la sangre {1}.	Mídase el azúcar en la sangre 4 times a day (4 veces al día).
+PASS	Ask someone to stay with you for the first 24 hours.	Pida a alguien que se quede con usted durante las primeras {1} horas.	Pida a alguien que se quede con usted durante las primeras 24 horas.
+PASS	You can go back to school on Monday.	Puede volver a la escuela el lunes.	Puede volver a la escuela el lunes.
+PASS	Cough and take deep breaths every hour while you are awake.	Tosa y respire profundo {1} mientras esté despierto.	Tosa y respire profundo every hour (cada hora) mientras esté despierto.

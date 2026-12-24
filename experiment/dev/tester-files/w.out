@@ -1,0 +1,106 @@
+REJECT	Do not take more than 8 tablets in 24 hours.	Tome {1} tabletas en {2} horas.	Negation
+REJECT	Call us if your temperature is above 101 F.	Llámenos si su temperatura no es {1} F.	Negation
+REJECT	Call your doctor if your blood sugar drops below 70.	Llame a su médico si su azúcar en la sangre sube {1}.	ChangedDetail
+REJECT	Call your doctor if your blood sugar drops below 70.	Llame a su médico si su presión arterial baja {1}.	ChangedDetail
+PASS	Drink at least 8 glasses of water a day.	Beba {1} vasos de leche {2}.	Beba at least 8 (al menos 8) vasos de leche a day (al día).
+REJECT	Do not lift anything heavier than 10 pounds for 6 weeks.	No levante nada {1} libras en {2} semanas.	ChangedDetail
+REJECT	Do not lift anything heavier than 10 pounds for 6 weeks.	No levante nada {1} libras durante {2} días.	ChangedDetail
+PASS	Take 1 to 2 tablets every 4 to 6 hours as needed for pain.	Tome {1} tabletas {2} para la fiebre.	Tome 1 to 2 (1 a 2) tabletas every 4 to 6 hours as needed (cada 4 a 6 horas, solo si lo necesita) para la fiebre.
+PASS	Keep your blood pressure below 140/90.	Mantenga su azúcar en la sangre {1}.	Mantenga su azúcar en la sangre below 140/90 (menos de 140/90).
+PASS	Take 5 mL by mouth twice daily.	Tome {1} por la nariz {2}.	Tome 5 mL por la nariz twice daily (dos veces al día).
+REJECT	Take 2 puffs every 4 hours as needed for wheezing.	Tome {1} tabletas {2} para las sibilancias.	ChangedDetail
+REJECT	Give 1 teaspoon every 8 hours.	Dé {1} cucharada {2}.	ChangedDetail
+REJECT	Take 1 tablet every 6 hours with food.	Tome {1} tableta {2} sin comida.	Negation
+REJECT	Take 1 tablet every 6 hours with food.	Tome {1} tableta {2} antes de comer.	ChangedDetail
+REJECT	Take the antibiotic for 7 days, even if you feel better.	Tome el antibiótico durante {1} días, a menos que se sienta mejor.	ChangedDetail
+REJECT	Take the antibiotic for 7 days, even if you feel better.	Tome el antibiótico durante {1} días o hasta que se sienta mejor.	ChangedDetail
+REJECT	Stop taking ibuprofen 5 days before your procedure.	Deje de tomar {1} {2} días después de su procedimiento.	ChangedDetail
+REJECT	Stop taking ibuprofen 5 days before your procedure.	Empiece a tomar {1} {2} días antes de su procedimiento.	Negation
+REJECT	Take furosemide in the morning.	Tome {1} por la noche.	ChangedDetail
+PASS	Take furosemide in the morning.	Tome {1} mañana.	Tome furosemide mañana.
+REJECT	Take the iron pill 2 hours before the antacid.	Tome la pastilla de hierro {1} horas después del antiácido.	ChangedDetail
+REJECT	Take the iron pill 2 hours before the antacid.	Tome el antiácido {1} horas antes de la pastilla de hierro.	ChangedDetail
+REJECT	Apply ice to your left knee for 20 minutes.	Aplique hielo en la rodilla derecha durante {1} minutos.	ChangedDetail
+PASS	Apply ice to your left knee for 20 minutes.	Aplique calor en la rodilla izquierda durante {1} minutos.	Aplique calor en la rodilla izquierda durante 20 minutos.
+PASS	Apply ice to your left knee for 20 minutes.	Aplique hielo en el tobillo izquierdo durante {1} minutos.	Aplique hielo en el tobillo izquierdo durante 20 minutos.
+PASS	Put 1 drop in the right eye twice a day.	Ponga {1} gota en el oído derecho {2}.	Ponga 1 gota en el oído derecho twice a day (dos veces al día).
+REJECT	Put 1 drop in the right eye twice a day.	Ponga {1} gota en cada ojo {2}.	NewFrequency
+REJECT	Keep your left arm raised above your heart.	Mantenga el brazo izquierdo por debajo del corazón.	ChangedDetail
+REJECT	Do not put weight on your right foot.	Ponga peso en el pie derecho.	Negation
+PASS	Do not put weight on your right foot.	No suba de peso en el pie derecho.	No suba de peso en el pie derecho.
+PASS	Return to the emergency room if you have chest pain.	Regrese a la sala de emergencias si tiene dolor de espalda.	Regrese a la sala de emergencias si tiene dolor de espalda.
+REJECT	Call the clinic if you have a fever or chills.	Llame a la clínica si tiene fiebre y escalofríos.	ChangedDetail
+REJECT	Call the clinic if you have a fever or chills.	Llame a la clínica si tiene fiebre.	ChangedDetail
+PASS	Call 911 if you have trouble breathing.	Llame al {1} si tiene problemas para tragar.	Llame al 911 si tiene problemas para tragar.
+REJECT	Call your doctor if you gain more than 3 pounds in a day.	Llame a su médico si pierde {1} libras en un día.	ChangedDetail
+REJECT	Call your doctor if you gain more than 3 pounds in a day.	Llame a su médico si aumenta {1} libras en una semana.	ChangedDetail
+REJECT	Take acetaminophen for pain, not ibuprofen.	Tome {1} para el dolor, y {2}.	Negation
+PASS	Stop taking lisinopril and start losartan 50 mg daily.	Deje de tomar {1} y {2} {3} {4}.	Deje de tomar lisinopril y losartan 50 mg daily (todos los días).
+REJECT	Continue metoprolol and stop amlodipine.	Deje de tomar {1} y siga tomando {2}.	Negation
+REJECT	You may shower, but do not take a bath.	No se duche, pero puede bañarse en la tina.	Negation
+REJECT	You may shower, but do not take a bath.	Debe ducharse y bañarse.	Negation
+REJECT	Do not drive while you are taking oxycodone.	No maneje después de dejar de tomar {1}.	ChangedDetail
+PASS	Do not drink alcohol while taking metronidazole.	No beba agua mientras toma {1}.	No beba agua mientras toma metronidazole.
+PASS	Take levothyroxine on an empty stomach.	Tome {1} con el estómago lleno.	Tome levothyroxine con el estómago lleno.
+REJECT	Do not crush or chew the capsules.	No triture las cápsulas; mastíquelas.	Length
+PASS	Do not crush or chew the capsules.	No trague las cápsulas.	No trague las cápsulas.
+REJECT	Swallow the tablet whole.	Trague la mitad de la tableta.	NewNumber
+PASS	Swallow the tablet whole.	Mastique toda la tableta.	Mastique toda la tableta.
+REJECT	Shake the bottle well before using.	Agite bien el frasco después de usarlo.	ChangedDetail
+REJECT	Shake the bottle well before using.	No agite el frasco antes de usarlo.	Negation
+PASS	Keep the insulin in the refrigerator.	Guarde la {1} en el congelador.	Guarde la insulin en el congelador.
+REJECT	Remove the bandage after 48 hours.	Quítese la venda antes de {1} horas.	ChangedDetail
+PASS	Remove the bandage after 48 hours.	Póngase la venda después de {1} horas.	Póngase la venda después de 48 horas.
+REJECT	Remove the bandage after 48 hours.	Quítese la venda cada {1} horas.	NewFrequency
+PASS	Keep the wound clean and dry.	Mantenga la herida limpia y húmeda.	Mantenga la herida limpia y húmeda.
+PASS	Keep the wound clean and dry.	Mantenga la herida limpia y cubierta.	Mantenga la herida limpia y cubierta.
+REJECT	Do not remove the stitches yourself.	Quítese los puntos usted mismo.	Negation
+PASS	Use the walker when you get out of bed.	Use la silla de ruedas cuando se levante de la cama.	Use la silla de ruedas cuando se levante de la cama.
+PASS	Sleep with your head raised on two pillows.	Duerma con los pies elevados sobre {1} almohadas.	Duerma con los pies elevados sobre two (dos) almohadas.
+REJECT	Avoid grapefruit juice while taking this medicine.	Beba jugo de toronja mientras toma este medicamento.	Negation
+PASS	Avoid grapefruit juice while taking this medicine.	Evite el jugo de naranja mientras toma este medicamento.	Evite el jugo de naranja mientras toma este medicamento.
+REJECT	Do not skip doses.	No tome dosis.	Negation
+REJECT	Finish all of the antibiotics.	Deje de tomar los antibióticos.	Negation
+REJECT	Take the last dose on Friday night.	Tome la última dosis el viernes por la mañana.	ChangedDetail
+REJECT	Take the last dose on Friday night.	Tome la última dosis el jueves por la noche.	ChangedDetail
+PASS	Take the last dose on Friday night.	Tome la próxima dosis el viernes por la noche.	Tome la próxima dosis el viernes por la noche.
+REJECT	See Dr. Reyes in 2 weeks.	Vea al Dr. Reyes durante {1} semanas.	ChangedDetail
+REJECT	See Dr. Reyes in 2 weeks.	Vea al Dr. Reyes cada {1} semanas.	NewFrequency
+REJECT	Your next appointment is on Tuesday morning.	Su próxima cita es el jueves por la mañana.	ChangedDetail
+REJECT	Do not smoke while you use oxygen.	No fume a menos que use oxígeno.	ChangedDetail
+REJECT	Wear the brace at night only.	Use el aparato ortopédico solo durante el día.	ChangedDetail
+REJECT	Wear the brace at night only.	Use el aparato ortopédico día y noche.	ChangedDetail
+REJECT	Take your blood pressure before you take the medicine.	Tómese la presión arterial después de tomar el medicamento.	ChangedDetail
+PASS	Take your blood pressure before you take the medicine.	Tome su medicamento para la presión arterial antes de tomar el medicamento.	Tome su medicamento para la presión arterial antes de tomar el medicamento.
+REJECT	Do not eat or drink anything after midnight.	No coma ni beba nada antes de la medianoche.	ChangedDetail
+PASS	Do not eat or drink anything after midnight.	No coma nada después de la medianoche.	No coma nada después de la medianoche.
+PASS	Do not eat or drink anything after midnight.	No coma ni beba nada después del mediodía.	No coma ni beba nada después del mediodía.
+PASS	Eat small meals often.	Coma comidas grandes con frecuencia.	Coma comidas grandes con frecuencia.
+PASS	Eat foods low in salt.	Coma alimentos con mucha sal.	Coma alimentos con mucha sal.
+PASS	Eat foods low in salt.	Coma alimentos bajos en azúcar.	Coma alimentos bajos en azúcar.
+REJECT	Do not stop taking prednisone suddenly.	Deje de tomar {1} de repente.	Negation
+PASS	Call us if the wound becomes red, swollen or warm.	Llámenos si la herida se pone roja, hinchada o fría.	Llámenos si la herida se pone roja, hinchada o fría.
+REJECT	You may go back to work in 1 week.	Puede volver al trabajo durante {1} semana.	ChangedDetail
+PASS	You may go back to work in 1 week.	Puede volver al hospital en {1} semana.	Puede volver al hospital en 1 semana.
+REJECT	Weigh yourself every morning before breakfast.	Pésese {1} después del desayuno.	ChangedDetail
+REJECT	Check your blood sugar before meals and at bedtime.	Revise su azúcar en la sangre después de las comidas y {1}.	ChangedDetail
+REJECT	Inject the insulin under the skin of your belly.	Inyecte la {1} en el músculo del vientre.	ChangedDetail
+PASS	Take the blood thinner at the same time every day.	Tome el medicamento para la presión a la misma hora {1}.	Tome el medicamento para la presión a la misma hora every day (todos los días).
+REJECT	Ask your doctor before you take any new medicine.	Pregunte a su médico después de tomar cualquier medicamento nuevo.	ChangedDetail
+REJECT	You are allergic to penicillin.	Usted no es alérgico a la {1}.	Negation
+PASS	Your potassium was low.	Su potasio estaba alto.	Su potasio estaba alto.
+PASS	Your potassium was low.	Su sodio estaba bajo.	Su sodio estaba bajo.
+PASS	Take the stool softener if you are constipated.	Tome el ablandador de heces si tiene diarrea.	Tome el ablandador de heces si tiene diarrea.
+REJECT	Do not take this medicine if you are pregnant.	Tome este medicamento si está embarazada.	Negation
+REJECT	Hold warfarin for 3 days before the biopsy.	No tome {1} durante {2} días después de la biopsia.	ChangedDetail
+REJECT	Rinse your mouth after using the inhaler.	Enjuáguese la boca antes de usar el inhalador.	ChangedDetail
+REJECT	Take 1 tablet by mouth daily until your visit with the surgeon.	Tome {1} tableta por la boca {2} después de su visita con el cirujano.	ChangedDetail
+REJECT	Go to the nearest emergency room if the bleeding does not stop.	Vaya a la sala de emergencias más cercana si el sangrado se detiene.	Negation
+REJECT	You can take off the sling to sleep.	No se quite el cabestrillo para dormir.	Negation
+PASS	You can take off the sling to sleep.	Puede ponerse el cabestrillo para dormir.	Puede ponerse el cabestrillo para dormir.
+PASS	Keep the cast dry when you bathe.	Mantenga el yeso mojado cuando se bañe.	Mantenga el yeso mojado cuando se bañe.
+REJECT	Increase the dose to 20 mg after 1 week.	Reduzca la dosis a {1} después de {2} semana.	ChangedDetail
+PASS	Increase the dose to 20 mg after 1 week.	Aumente la dosis en {1} después de {2} semana.	Aumente la dosis en 20 mg después de 1 semana.
+PASS	Let your doctor know if you have dark or bloody stools.	Informe a su médico si tiene orina oscura o con sangre.	Informe a su médico si tiene orina oscura o con sangre.
+PASS	Take atorvastatin 40 mg at bedtime.	Tome {1} {2} {3} con alcohol.	Tome atorvastatin 40 mg at bedtime (a la hora de dormir) con alcohol.
+PASS	Take the medicine with food.	Tome el medicamento con agua.	Tome el medicamento con agua.

@@ -1,0 +1,12 @@
+[package]
+name = "harness"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+llama-cpp-2 = { version = "=0.1.161", default-features = false }
+locking = { path = "../../src-tauri/crates/locking" }
+serde_json = "1"
+
+[workspace]
