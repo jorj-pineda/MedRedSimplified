@@ -39,10 +39,12 @@ This plan covers the work from an empty repository to a desktop release, followe
   - For now, the app leaves it out and says so
   - The app does not detect text that is covered, off the page, or the same color as the page
 - [ ] Read filled form fields, which the page image shows but the extracted text leaves out
-- [ ] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos
-  - Rank them by wrong digits, decimal points, and units, not by overall accuracy alone
-  - Consider Apple Vision as a reference result on macOS
-- [ ] Integrate the chosen OCR engine
+- [x] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos, and [record the results](docs/ocr.md)
+  - PP-OCRv5 was chosen. Windows, real scans, and real photos are not tested yet.
+- [ ] Integrate PP-OCRv5
+  - Use an ONNX Runtime build without telemetry, and test that the shipped library has none
+  - Build and run it on Windows
+  - Flag dates, doses, and lab values that contain a letter in place of a digit
 - [ ] Choose the text layer or OCR for each page, and detect bad text layers
 - [ ] Keep each lab value with its test name, unit, and reference range
 - [ ] Mark low-confidence text, and flag handwriting where the app can detect it
@@ -184,6 +186,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 | Model delivery | User-started download or file import | Keeps the installer small and supports offline setup |
 | Inference engine | `llama.cpp` | Wide model support |
 | Language model | Qwen3.5 4B, with Gemma 4 E4B as the backup | [Translation results](docs/translation.md) |
+| OCR engine | PP-OCRv5, with Tesseract as the backup | [OCR results](docs/ocr.md) |
 | Storage | Encrypted SQLite, saving off by default | Limits how much health data stays on the device |
 | Process design | One process first, a worker process in Phase 5 | Gets a working pipeline sooner |
 
@@ -191,5 +194,4 @@ This plan covers the work from an empty repository to a desktop release, followe
 
 | Decision | Options | How to decide |
 |---|---|---|
-| OCR engine | PP-OCRv5, Tesseract | Phase 1 comparison. Texas prohibits Baidu, which makes PP-OCRv5, on state-owned devices. |
 | Windows signing | Microsoft Store, a signing service, or a certificate | Compare current cost and eligibility before Phase 7. Unsigned builds show security warnings. |

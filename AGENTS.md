@@ -33,7 +33,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Rust backend.** It owns import, OCR, value locking, inference, validation, checklist extraction, and storage.
 - **Tauri v2 shell with a React frontend.** The frontend has no direct file, shell, or network access. It calls a small set of Tauri commands.
 - **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
-- **OCR engine.** A test on synthetic pages will choose between PP-OCRv5 and Tesseract. Use one engine on both platforms.
+- **OCR engine.** Run the PP-OCRv5 mobile models through the `oar-ocr` crate on both platforms, with Tesseract as the backup. Keep the engine replaceable. Do not ship Microsoft's official ONNX Runtime files, because they send telemetry by default. See [the OCR results](docs/ocr.md).
 - **Language model.** Run Qwen3.5 4B through `llama.cpp`, with Gemma 4 E4B as the backup. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage.** Use encrypted SQLite, with the key in the OS keychain.
 
