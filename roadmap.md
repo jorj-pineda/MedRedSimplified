@@ -40,11 +40,13 @@ This plan covers the work from an empty repository to a desktop release, followe
   - The app does not detect text that is covered, off the page, or the same color as the page
 - [ ] Read filled form fields, which the page image shows but the extracted text leaves out
 - [x] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos, and [record the results](docs/ocr.md)
-  - PP-OCRv5 was chosen. Windows, real scans, and real photos are not tested yet.
+  - PP-OCRv5 was chosen. Windows, real scans, real photos, and Apple Vision are not tested yet.
 - [ ] Integrate PP-OCRv5
-  - Use an ONNX Runtime build without telemetry, and test that the shipped library has none
+  - Raise the Rust version to 1.95, and allow the BSL-1.0 license in `deny.toml`
+  - Use an ONNX Runtime build without telemetry, and test that the shipped library cannot upload data
   - Build and run it on Windows
-  - Flag dates, doses, and lab values that contain a letter in place of a digit
+  - Flag dates, doses, and lab values that contain a letter in place of a digit, or have an unusual form
+  - Show the image of the whole lab row, because the engine can miss an `H` or `L` flag
 - [ ] Choose the text layer or OCR for each page, and detect bad text layers
 - [ ] Keep each lab value with its test name, unit, and reference range
 - [ ] Mark low-confidence text, and flag handwriting where the app can detect it
