@@ -1,0 +1,10 @@
+ordinary	Wash the wound gently with mild soap and water, then let it air dry.
+ordinary	Sit on a shower chair if you feel lightheaded.
+ordinary	Call us if you gain more than 3 pounds in one day.
+ordinary	You may have cramping and spotting for a few days after the exam.
+ordinary	Offer an oral rehydration solution if your child throws up.
+ordinary	Pass gas and have a bowel movement before you go back to solid food.
+ordinary	Place the walker in front of you, then step into it with your weaker leg first.
+lab	Hemoglobin 10.4 g/dL, reference range 12.0 to 15.5, flag L.
+warning	Call 911 if you have: • Chest pain or pressure • Trouble breathing • Sudden weakness on one side of your body • Slurred speech
+warning	Call your doctor right away if you have: • A temperature of 101°F or higher • Pus or a bad smell from the wound • Pain that gets worse instead of better • Red streaks on your skin

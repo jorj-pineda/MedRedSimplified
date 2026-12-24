@@ -1,88 +1,97 @@
-You were admitted to the hospital because of a blood clot in your left leg.
-Elevate your legs above the level of your heart when resting.
-Do not take any additional products that contain acetaminophen.
-Take the first dose of cephalexin tonight with a snack.
-Gradually return to your normal activities as tolerated.
-Avoid strenuous activity and heavy lifting until you are cleared by your surgeon.
-Leave the Steri-Strips in place until they fall off by themselves.
-Pat the incision dry, do not rub it.
-Call our office if you notice drainage, foul odor or increasing redness at the incision.
-Your water pill was increased because of the swelling in your ankles.
-Do not take potassium supplements unless your doctor tells you to.
-Take hydrocodone only for severe pain that is not relieved by acetaminophen.
-You may resume your regular diet when the nausea goes away.
-Have your blood drawn at the lab on Thursday before your cardiology visit.
-Seek care right away if you faint or cough up blood.
-Empty the drain twice a day and record the amount.
-Keep the drain site covered with gauze.
-Use a stool softener while you are taking pain medicine.
-Do not strain when you have a bowel movement.
-Limit caffeine and carbonated drinks.
-Your stress test was normal.
-You will need a repeat chest X-ray in 6 weeks.
-Take omeprazole 30 minutes before breakfast.
-Hold metformin for 48 hours after your CT scan.
-Skip the evening dose if your heart rate is below 55.
-Use the spacer every time you use your inhaler.
-Wean off the oxygen as directed.
-Do not bend at the waist or twist your back.
-Roll onto your side before getting out of bed.
-Wear compression stockings during the day and take them off at night.
-Call your doctor if your legs become numb or you lose control of your bladder.
-Do not operate machinery while you are on this medicine.
-The medicine may turn your urine orange.
-Check your feet daily for sores or blisters.
-Do not walk barefoot.
-Treat low blood sugar with half a cup of juice.
-Rotate the injection site each time.
-Keep the splint on until you see the orthopedic doctor.
-You have a follow-up appointment with the kidney doctor on March 12 at 2:15 PM.
-Your hemoglobin was 9.8 when you left the hospital.
-You were given fluids through a vein.
-Have someone drive you home after the procedure.
-Do not make important decisions for 24 hours after anesthesia.
-Expect some bruising and light bleeding.
-Soak one pad per hour is too much bleeding, so call us.
-Do not use tampons or douche for 4 weeks.
-Breastfeed your baby every 2 to 3 hours.
-Place your baby on the back to sleep.
-Give your child ibuprofen every 6 hours as needed for fever over 101 F.
-Keep your child home from school until the fever has been gone for 24 hours.
-Encourage your child to drink small sips often.
-Take prednisone 40 mg daily for 5 days, then stop.
-Finish the eye drops even if the redness is gone.
-Do not wear contact lenses until the infection clears.
-Flush the catheter with 10 mL of saline once a day.
-Quit smoking to help your wound heal.
-Report any black, tarry stools to your doctor.
-Do not stop your blood thinner without talking to your cardiologist first.
-You had a mild heart attack and a stent was placed.
-Do not miss a dose of clopidogrel, because the stent could clot.
-Put nitroglycerin under your tongue if you have chest pain.
-Call 911 if the chest pain lasts more than 5 minutes.
-Use your nebulizer every 4 hours while awake.
-Apply the patch to clean, dry skin and change it every 72 hours.
-Remove the old patch before putting on a new one.
-Sit in a warm bath for 15 minutes, 3 times a day.
-Slowly add fiber to your diet.
-Do not blow your nose hard after sinus surgery.
-Sneeze with your mouth open.
-Loosen the bandage if your toes turn blue or feel cold.
-Gargle with warm salt water to soothe your throat.
-Avoid sun exposure while taking doxycycline.
-Take this medicine at least 1 hour before meals.
-Check your heart rate before each dose of digoxin.
-Your kidney function got worse, so we stopped your lisinopril.
-We changed your dose of insulin glargine from 20 units to 14 units at bedtime.
-Bring your knee brace and crutches to physical therapy.
-No heavy housework, such as vacuuming, for 2 weeks.
-You can drive again once you are off narcotics.
-Watch for signs of a blood clot, such as calf pain or swelling.
-Drink the whole bottle of bowel prep the night before the test.
-Avoid people who are sick while your immune system is weak.
-The biopsy results are still pending.
-Wear loose clothing over the incision.
-Ask the pharmacist before using cold medicines.
-Do not let the tube get kinked or pulled.
-Take tamsulosin 30 minutes after the same meal each day.
-Apply warm compresses to the eyelid 4 times a day.
+# First 88: the tester's sentences. The rest were added for lab lines and lists.
+ordinary	You were admitted to the hospital because of a blood clot in your left leg.
+ordinary	Elevate your legs above the level of your heart when resting.
+ordinary	Do not take any additional products that contain acetaminophen.
+ordinary	Take the first dose of cephalexin tonight with a snack.
+ordinary	Gradually return to your normal activities as tolerated.
+ordinary	Avoid strenuous activity and heavy lifting until you are cleared by your surgeon.
+ordinary	Leave the Steri-Strips in place until they fall off by themselves.
+ordinary	Pat the incision dry, do not rub it.
+ordinary	Call our office if you notice drainage, foul odor or increasing redness at the incision.
+ordinary	Your water pill was increased because of the swelling in your ankles.
+ordinary	Do not take potassium supplements unless your doctor tells you to.
+ordinary	Take hydrocodone only for severe pain that is not relieved by acetaminophen.
+ordinary	You may resume your regular diet when the nausea goes away.
+ordinary	Have your blood drawn at the lab on Thursday before your cardiology visit.
+ordinary	Seek care right away if you faint or cough up blood.
+ordinary	Empty the drain twice a day and record the amount.
+ordinary	Keep the drain site covered with gauze.
+ordinary	Use a stool softener while you are taking pain medicine.
+ordinary	Do not strain when you have a bowel movement.
+ordinary	Limit caffeine and carbonated drinks.
+ordinary	Your stress test was normal.
+ordinary	You will need a repeat chest X-ray in 6 weeks.
+ordinary	Take omeprazole 30 minutes before breakfast.
+ordinary	Hold metformin for 48 hours after your CT scan.
+ordinary	Skip the evening dose if your heart rate is below 55.
+ordinary	Use the spacer every time you use your inhaler.
+ordinary	Wean off the oxygen as directed.
+ordinary	Do not bend at the waist or twist your back.
+ordinary	Roll onto your side before getting out of bed.
+ordinary	Wear compression stockings during the day and take them off at night.
+ordinary	Call your doctor if your legs become numb or you lose control of your bladder.
+ordinary	Do not operate machinery while you are on this medicine.
+ordinary	The medicine may turn your urine orange.
+ordinary	Check your feet daily for sores or blisters.
+ordinary	Do not walk barefoot.
+ordinary	Treat low blood sugar with half a cup of juice.
+ordinary	Rotate the injection site each time.
+ordinary	Keep the splint on until you see the orthopedic doctor.
+ordinary	You have a follow-up appointment with the kidney doctor on March 12 at 2:15 PM.
+ordinary	Your hemoglobin was 9.8 when you left the hospital.
+ordinary	You were given fluids through a vein.
+ordinary	Have someone drive you home after the procedure.
+ordinary	Do not make important decisions for 24 hours after anesthesia.
+ordinary	Expect some bruising and light bleeding.
+ordinary	Soak one pad per hour is too much bleeding, so call us.
+ordinary	Do not use tampons or douche for 4 weeks.
+ordinary	Breastfeed your baby every 2 to 3 hours.
+ordinary	Place your baby on the back to sleep.
+ordinary	Give your child ibuprofen every 6 hours as needed for fever over 101 F.
+ordinary	Keep your child home from school until the fever has been gone for 24 hours.
+ordinary	Encourage your child to drink small sips often.
+ordinary	Take prednisone 40 mg daily for 5 days, then stop.
+ordinary	Finish the eye drops even if the redness is gone.
+ordinary	Do not wear contact lenses until the infection clears.
+ordinary	Flush the catheter with 10 mL of saline once a day.
+ordinary	Quit smoking to help your wound heal.
+ordinary	Report any black, tarry stools to your doctor.
+ordinary	Do not stop your blood thinner without talking to your cardiologist first.
+ordinary	You had a mild heart attack and a stent was placed.
+ordinary	Do not miss a dose of clopidogrel, because the stent could clot.
+ordinary	Put nitroglycerin under your tongue if you have chest pain.
+ordinary	Call 911 if the chest pain lasts more than 5 minutes.
+ordinary	Use your nebulizer every 4 hours while awake.
+ordinary	Apply the patch to clean, dry skin and change it every 72 hours.
+ordinary	Remove the old patch before putting on a new one.
+ordinary	Sit in a warm bath for 15 minutes, 3 times a day.
+ordinary	Slowly add fiber to your diet.
+ordinary	Do not blow your nose hard after sinus surgery.
+ordinary	Sneeze with your mouth open.
+ordinary	Loosen the bandage if your toes turn blue or feel cold.
+ordinary	Gargle with warm salt water to soothe your throat.
+ordinary	Avoid sun exposure while taking doxycycline.
+ordinary	Take this medicine at least 1 hour before meals.
+ordinary	Check your heart rate before each dose of digoxin.
+ordinary	Your kidney function got worse, so we stopped your lisinopril.
+ordinary	We changed your dose of insulin glargine from 20 units to 14 units at bedtime.
+ordinary	Bring your knee brace and crutches to physical therapy.
+ordinary	No heavy housework, such as vacuuming, for 2 weeks.
+ordinary	You can drive again once you are off narcotics.
+ordinary	Watch for signs of a blood clot, such as calf pain or swelling.
+ordinary	Drink the whole bottle of bowel prep the night before the test.
+ordinary	Avoid people who are sick while your immune system is weak.
+ordinary	The biopsy results are still pending.
+ordinary	Wear loose clothing over the incision.
+ordinary	Ask the pharmacist before using cold medicines.
+ordinary	Do not let the tube get kinked or pulled.
+ordinary	Take tamsulosin 30 minutes after the same meal each day.
+ordinary	Apply warm compresses to the eyelid 4 times a day.
+lab	Hemoglobin A1c 8.1, above the reference range.
+lab	Sodium 129 mmol/L, reference range 135 to 145, flag L.
+lab	Creatinine is within the reference range.
+lab	Magnesium 1.4 mg/dL, flagged low.
+warning	Call your doctor if you have: • Burning when you urinate • New hip pain • A cough with thick mucus • Swelling in your hands
+warning	Call 911 if: • You cannot move your arm • Your heart is racing and will not slow down • Your skin turns gray
+warning	Do not: • Climb ladders • Take a bath alone • Chew the capsules
+warning	Call the nurse if your child: • Pulls at the ear • Is limping • Has a sore throat for more than 3 days
