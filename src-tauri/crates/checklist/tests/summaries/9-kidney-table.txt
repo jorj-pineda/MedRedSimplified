@@ -1,0 +1,49 @@
+M|calcium acetate 667 mg
+M|epoetin alfa
+S|lisinopril 20 mg
+S|metformin 850 mg
+S|spironolactone 25 mg
+M|amlodipine 5 mg
+P|Stay under 1.5 liters of fluid
+P|bananas
+P|salt substitutes
+R|Do not carry heavy bags with the arm that has the fistula
+A|Dialysis
+A|Vascular surgery
+A|Potassium recheck
+N|bleeds for more than 10 minutes
+N|buzzing in your fistula stops
+E|Heart racing or skipping
+E|Too weak to stand
+---
+MADE-UP KIDNEY CENTER
+AFTER-HOSPITAL PLAN
+
+MEDICATION          DIRECTIONS                      ACTION
+calcium acetate 667 mg    2 capsules with each meal       NEW
+lisinopril 20 mg    1 tablet by mouth daily         HELD - high potassium
+metformin 850 mg    1 tablet by mouth twice daily   DISCONTINUED
+amlodipine 5 mg     1 tablet by mouth daily         SAME
+epoetin alfa        given at dialysis               SAME
+spironolactone 25 mg   take 1 tablet every morning     DO NOT RESUME
+
+FLUIDS AND FOOD
+Stay under 1.5 liters of fluid a day
+Foods to leave out:
+  bananas, oranges, potatoes
+  salt substitutes
+
+ARM CARE
+Do not carry heavy bags with the arm that has the fistula
+
+WHERE TO BE
+Dialysis - Mon/Wed/Fri 6:00 AM, Made-Up Kidney Center
+Vascular surgery - Dr. Pretend - 10/08/2026
+Potassium recheck - 09/28/2026
+
+URGENT - CALL THE KIDNEY NURSE RIGHT AWAY
+Fistula bleeds for more than 10 minutes
+The buzzing in your fistula stops
+DANGER - 911
+Heart racing or skipping
+Too weak to stand

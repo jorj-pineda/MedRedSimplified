@@ -220,12 +220,16 @@ NAPROXEN 250 MG
 START taking these medications
 Zorvexa",
         &[
-            (Medication, "atorvastatin 20 mg tablet"),
-            (Medication, "Take 1 tablet by mouth nightly"),
-            (StopMedication, "ibuprofen 200 mg tablet"),
-            (StopMedication, "Take 1 tablet by mouth every 6 hours"),
+            (
+                Medication,
+                "atorvastatin 20 mg tablet Take 1 tablet by mouth nightly",
+            ),
+            (
+                StopMedication,
+                "ibuprofen 200 mg tablet Take 1 tablet by mouth every 6 hours",
+            ),
             (StopMedication, "NAPROXEN 250 MG"),
-            (Medication, "Zorvexa"),
+            (UnclearMedication, "Zorvexa"),
         ],
     );
     check(
@@ -245,10 +249,10 @@ fn keeps_do_not_with_the_words_it_applies_to() {
     );
     check(
         "Take metoprolol 25 mg twice a day. Do not crush the tablets.",
-        &[(
-            Medication,
-            "Take metoprolol 25 mg twice a day. Do not crush the tablets.",
-        )],
+        &[
+            (Medication, "Take metoprolol 25 mg twice a day."),
+            (Precaution, "Do not crush the tablets."),
+        ],
     );
     check(
         "Call 911 if you have chest pain. Do not drive yourself.",
@@ -336,16 +340,16 @@ fn flags_lines_that_are_not_fully_readable() {
     let found = find("Do not lift more than \u{FFFD}0 lb.\nDo not drive.");
     assert!(!found.items[0].fully_readable);
     assert!(found.items[1].fully_readable);
-    assert!(found.unreadable_lines.is_empty());
+    assert!(found.unsorted.is_empty());
 
-    // Too damaged to sort, so only the line number is reported.
+    // Too damaged to sort, so it stays unsorted.
     let found = find("T\u{FFFD}k\u{FFFD} w\u{FFFD}rf\u{FFFD}rin");
     assert!(found.items.is_empty());
-    assert_eq!(found.unreadable_lines, [1]);
+    assert!(!found.unsorted[0].fully_readable);
 
     // The first word could be "STOP", so this is not shown as a medicine to take.
     let found = find("Medications\nST\u{FFFD}P: ibuprofen 200 mg tablet daily");
-    assert!(found.items[0].category == Precaution);
+    assert!(found.items[0].category == UnclearMedication);
     assert!(!found.items[0].fully_readable);
 
     // This heading could say 911, so the list must not keep the lower urgency above it.

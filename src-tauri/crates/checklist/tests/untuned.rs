@@ -1,8 +1,8 @@
 //! Sentences and layouts that were written after the rules, to measure them.
 //!
 //! Each round was run once against rules that had not seen it. The rules were then improved, so
-//! only the first-run counts below say how the rules do on new text. Round 4 is the best estimate.
-//! The rules changed again after a review. See `review.rs` and `summaries.rs`.
+//! only the first-run counts below say how the rules did on new text.
+//! The rules changed twice after that. `summaries.rs` has the newest measure.
 //!
 //! | Round | Texts with items | Texts without items |
 //! |---|---|---|
@@ -927,7 +927,10 @@ fn known_misses() {
             &[],
         ),
         // Medication
-        ("Sertraline 50 mg - 1 tab PO qAM", &[]),
+        (
+            "Sertraline 50 mg - 1 tab PO qAM",
+            &[(UnclearMedication, "Sertraline 50 mg - 1 tab PO qAM")],
+        ),
         // Medication
         ("Pick up your prescriptions at the pharmacy today.", &[]),
         // StopMedication

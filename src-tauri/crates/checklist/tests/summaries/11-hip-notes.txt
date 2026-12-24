@@ -1,0 +1,42 @@
+M|enoxaparin 30 mg
+M|acetaminophen 1,000 mg
+M|calcium/vit D
+S|alendronate 70 mg weekly
+S|zolpidem
+R|WBAT L leg
+R|No bending hip past 90 deg
+R|No crossing legs
+P|Aquacel dressing stays on 7 days
+A|Ortho 2 wks
+A|DEXA scan
+A|home PT
+E|sudden SOB or chest pain
+N|calf swelling
+N|wound opening or pus
+---
+POD#4 L hip fx s/p ORIF. Dispo: home w/ daughter.
+
+RX:
+1. enoxaparin 30 mg SC q12h x 28 d
+2. acetaminophen 1,000 mg PO q8h
+3. calcium/vit D 1 tab PO BID
+HOLDING:
+1. alendronate 70 mg weekly
+2. zolpidem
+
+PRECAUTIONS:
+1. WBAT L leg w/ walker
+2. No bending hip past 90 deg
+3. No crossing legs
+WOUND:
+Aquacel dressing stays on 7 days, then remove
+
+F/U:
+1. Ortho 2 wks, staples out
+2. DEXA scan 3 mo
+3. home PT 3x/wk
+
+911: sudden SOB or chest pain
+CALL ORTHO STAT:
+1. calf swelling
+2. wound opening or pus

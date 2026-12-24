@@ -1,0 +1,30 @@
+M|naproxen 500 mg twice a day with food for 7 days
+M|cyclobenzaprine 10 mg
+S|leave your ibuprofen in the cabinet
+P|Do not drive or drink alcohol after a dose of cyclobenzaprine
+P|Put heat on your back
+R|Stay active
+R|do not lift your toddler
+A|Book a visit with your regular doctor
+A|physical therapy
+E|lose control of your bladder
+E|numb between your legs
+C|pain shoots below the knee
+---
+You were seen today for low back pain. Your exam was normal and you did not
+need an X-ray.
+
+For the next week we suggest naproxen 500 mg twice a day with food for 7 days.
+While you are on it, leave your ibuprofen in the cabinet, since the two are too
+much together. If spasms keep you up, cyclobenzaprine 10 mg at bedtime may help.
+Do not drive or drink alcohol after a dose of cyclobenzaprine.
+
+Put heat on your back for 20 minutes at a time. Stay active and get up every
+hour, but do not lift your toddler for a few days.
+
+Book a visit with your regular doctor in 10 days. We also sent a referral for
+physical therapy; they will reach out to you.
+
+Come straight back to the emergency department if you lose control of your
+bladder or feel numb between your legs. Your regular doctor should hear from you
+if the pain shoots below the knee.
