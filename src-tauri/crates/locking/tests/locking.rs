@@ -604,7 +604,7 @@ fn explains_how_often_as_one_value() {
         ("QPM", "QPM (cada tarde o noche)"),
         (
             "every 6 hours as needed",
-            "every 6 hours as needed (cada 6 horas, cuando lo necesite)",
+            "every 6 hours as needed (cada 6 horas, solo si lo necesita)",
         ),
     ] {
         let source = format!("Take 5 mg {source}.");
