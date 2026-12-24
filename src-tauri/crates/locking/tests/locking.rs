@@ -962,3 +962,91 @@ fn keeps_what_happens_to_each_medicine_and_dose() {
         assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
     }
 }
+
+#[test]
+fn never_adds_a_judgment_about_a_result() {
+    let above = "Your glucose was 112 mg/dL, above the reference range.";
+    for (source, rewrite) in [
+        (above, "Su glucosa fue {1}, por encima del rango normal."),
+        (
+            "Your hemoglobin was 9.8 g/dL, below the reference range.",
+            "Su hemoglobina fue {1}, por debajo de lo normal.",
+        ),
+        (
+            "Your potassium was 4.1 mmol/L.",
+            "Su potasio fue {1}, un valor normal.",
+        ),
+        (
+            "Your result is flagged high.",
+            "Su resultado es anormal y alto.",
+        ),
+        (
+            "Your result is flagged high.",
+            "Su resultado es alto y preocupante.",
+        ),
+        (
+            "Your result is flagged high.",
+            "Su resultado es alto y peligroso.",
+        ),
+        ("Your scan was abnormal.", "Su examen fue normal."),
+        ("Your scan was normal.", "Su examen fue anormal."),
+    ] {
+        assert!(rejection(source, rewrite).is_some(), "{source} {rewrite}");
+    }
+    for (source, rewrite) in [
+        (
+            above,
+            "Su glucosa fue {1}, por encima del rango de referencia.",
+        ),
+        ("Your scan was normal.", "Su examen fue normal."),
+        ("Your scan was abnormal.", "Su examen fue anormal."),
+        (
+            "Your echo was unremarkable.",
+            "Su ecocardiograma no mostró nada anormal.",
+        ),
+        (
+            "You may resume your regular diet.",
+            "Puede volver a su dieta normal.",
+        ),
+        (
+            "Call if you have severe pain.",
+            "Llame si tiene dolor grave.",
+        ),
+    ] {
+        assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
+    }
+    let english = locked(above).verify("Your glucose was {1}, above the normal range.", English);
+    assert_eq!(english.err(), Some(Rejection::ChangedDetail));
+}
+
+#[test]
+fn keeps_the_substance_that_an_amount_measures() {
+    let diet = "Follow a low-salt diet, less than 2,000 mg of sodium a day.";
+    for (source, rewrite) in [
+        (diet, "Siga una dieta baja en sal, coma {1} de sal {2}."),
+        ("Eat less than 2,000 mg of sodium.", "Coma {1} de sal."),
+        ("Eat less than 5 g of salt.", "Coma {1} de sodio."),
+        (
+            "Get 1,000 mg of calcium a day.",
+            "Consuma {1} de potasio {2}.",
+        ),
+        ("Drink less than 200 mg of caffeine.", "Beba {1} de café."),
+    ] {
+        assert!(rejection(source, rewrite).is_some(), "{source} {rewrite}");
+    }
+    for (source, rewrite) in [
+        (diet, "Siga una dieta baja en sal, con {1} de sodio {2}."),
+        ("Eat less than 5 g of salt.", "Coma {1} de sal."),
+        (
+            "Get 1,000 mg of calcium a day.",
+            "Consuma {1} de calcio {2}.",
+        ),
+        (
+            "Your blood sugar was 112 mg/dL.",
+            "Su glucosa en la sangre fue {1}.",
+        ),
+        ("Avoid salty foods.", "Evite las comidas saladas."),
+    ] {
+        assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
+    }
+}
