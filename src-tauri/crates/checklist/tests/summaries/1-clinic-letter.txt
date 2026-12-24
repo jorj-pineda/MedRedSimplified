@@ -1,0 +1,28 @@
+M|Please carry on with bisoprolol 2.5 mg each morning and take furosemide 40 mg at lunchtime.
+S|You should no longer use diclofenac gel, as it can harm your kidneys.
+R|Keep walks short this week and build up slowly.
+P|Try not to add salt to your meals.
+A|The heart failure nurse will ring you on 04/14/2026, and you will see Dr. Sample in the clinic six weeks from now.
+C|If your weight goes up by more than 4 lb in three days, let the nurse know the same day.
+E|For chest pain that lasts longer than 15 minutes, call 911.
+---
+Dear Ms. Example,
+
+You were with us from 03/02/2026 to 03/06/2026 because your heart was not
+pumping well. An echocardiogram on 03/03/2026 showed a weak left side.
+
+Please carry on with bisoprolol 2.5 mg each morning and take furosemide
+40 mg at lunchtime. You should no longer use diclofenac gel, as it can harm
+your kidneys.
+
+Keep walks short this week and build up slowly. Try not to add salt to
+your meals.
+
+The heart failure nurse will ring you on 04/14/2026, and you will see
+Dr. Sample in the clinic six weeks from now.
+
+If your weight goes up by more than 4 lb in three days, let the nurse know
+the same day. For chest pain that lasts longer than 15 minutes, call 911.
+
+Yours sincerely,
+Dr. Alex Sample

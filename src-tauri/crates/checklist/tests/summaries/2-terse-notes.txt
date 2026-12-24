@@ -1,0 +1,34 @@
+M|cephalexin 500 mg PO QID x 7d
+M|oxycodone 5 mg PO q6h prn pain, #10
+S|hold lisinopril until PCP visit
+S|d/c naproxen
+R|no lifting > 10 lb x 6 wks
+R|no driving on oxycodone
+R|ok to shower POD 2, no tub baths
+A|surgery clinic 2 wks
+A|PCP 1 wk for BP check
+C|T > 101.5
+C|redness or pus at wound
+C|no BM x 3 days
+E|can't breathe, CP
+---
+DX: appendicitis s/p lap appy 03/11/2026
+CONDITION: good
+MEDS:
+cephalexin 500 mg PO QID x 7d
+oxycodone 5 mg PO q6h prn pain, #10
+hold lisinopril until PCP visit
+d/c naproxen
+ACTIVITY:
+no lifting > 10 lb x 6 wks
+no driving on oxycodone
+ok to shower POD 2, no tub baths
+F/U:
+surgery clinic 2 wks
+PCP 1 wk for BP check
+CALL FOR:
+T > 101.5
+redness or pus at wound
+no BM x 3 days
+ED FOR:
+can't breathe, CP

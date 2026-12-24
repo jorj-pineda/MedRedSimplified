@@ -1,0 +1,44 @@
+M|insulin glargine 100 unit/mL injection
+M|Inject 14 units under the skin nightly.
+M|metformin 1,000 mg tablet
+M|Take 1 tablet by mouth 2 times daily with meals.
+S|glipizide 5 mg tablet
+S|Take 1 tablet by mouth daily before breakfast.
+A|Follow up with Jordan Example, NP (Family Medicine) in 1 week (around 03/21/2026)
+A|Go to Example Eye Center on 04/02/2026
+P|Check blood sugar before each meal and at bedtime.
+P|Do not skip meals.
+C|Blood sugar over 300 two times in a row
+C|Vomiting or not able to eat
+E|Blood sugar under 54 that does not come up after juice
+---
+AFTER VISIT SUMMARY
+Jane Doe  MRN: TEST-0004  03/11/2026 - 03/14/2026
+Example Valley Hospital  555-0100
+Your Medication List
+CHANGE how you take these medications
+insulin glargine 100 unit/mL injection
+Inject 14 units under the skin nightly.
+What changed: how much to take
+CONTINUE taking these medications
+metformin 1,000 mg tablet
+Take 1 tablet by mouth 2 times daily with meals.
+STOP taking these medications
+glipizide 5 mg tablet
+Take 1 tablet by mouth daily before breakfast.
+Where to Get Your Medications
+Example Pharmacy, 12 Sample Street
+Follow-up Information
+Follow up with Jordan Example, NP (Family Medicine) in 1 week (around 03/21/2026)
+Specialty: Family Medicine
+Contact: 555-0177
+Go to Example Eye Center on 04/02/2026
+Diabetes Care
+Check blood sugar before each meal and at bedtime.
+Do not skip meals.
+Call Your Doctor If
+Blood sugar over 300 two times in a row
+Vomiting or not able to eat
+Call 911 If
+Blood sugar under 54 that does not come up after juice
+MyChart: sign up online to see your results

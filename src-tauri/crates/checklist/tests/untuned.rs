@@ -2,8 +2,7 @@
 //!
 //! Each round was run once against rules that had not seen it. The rules were then improved, so
 //! only the first-run counts below say how the rules do on new text. Round 4 is the best estimate.
-//! After round 4, only three rules changed. Two could lose the urgency of a warning, and one could
-//! drop "you do not need to take" a medicine.
+//! The rules changed again after a review. See `review.rs` and `summaries.rs`.
 //!
 //! | Round | Texts with items | Texts without items |
 //! |---|---|---|
@@ -14,21 +13,17 @@
 //!
 //! A text counts only if every item has the right category and the exact text.
 
+mod common;
+
 use checklist::Category::{self, *};
 use checklist::Urgency::{Call, CallNow, Emergency, NotStated};
-use checklist::find;
 
 /// A document and its expected items.
 type Case = (&'static str, &'static [(Category, &'static str)]);
 
 fn check(cases: &[Case]) {
     for (document, expected) in cases {
-        let items = find(&document.lines().collect::<Vec<_>>()).items;
-        let found: Vec<_> = items
-            .iter()
-            .map(|i| (i.category, i.text.as_str()))
-            .collect();
-        assert_eq!(found, *expected, "in: {document}");
+        common::check(document, expected);
     }
 }
 
@@ -973,13 +968,12 @@ fn known_misses() {
             "Be alert for bruising or nosebleeds.",
             &[(WarningSign(Call), "Be alert for bruising or nosebleeds.")],
         ),
-        // the second item is Restriction, and "Next appointment" is only a heading
+        // the second item is Restriction
         (
             "Things to avoid\n- Alcohol\n- Hot tubs\nNext appointment\nDr. Sample, 04/02/2026",
             &[
                 (Precaution, "Alcohol"),
                 (Precaution, "Hot tubs"),
-                (Appointment, "Next appointment"),
                 (Appointment, "Dr. Sample, 04/02/2026"),
             ],
         ),

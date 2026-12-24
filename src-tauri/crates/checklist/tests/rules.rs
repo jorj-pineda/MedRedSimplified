@@ -1,23 +1,13 @@
 //! Invented sentences and layouts that the rules were written against.
 //! `untuned.rs` has the ones that were written afterwards.
 
-use checklist::Category::{self, *};
+mod common;
+
+use checklist::Category::*;
 use checklist::Urgency::{Call, CallNow, Emergency, NotStated};
-use checklist::{Item, find};
+use checklist::find;
 
-fn items(text: &str) -> Vec<Item> {
-    find(&text.lines().collect::<Vec<_>>()).items
-}
-
-/// Checks the category and the text of every item in a document.
-fn check(document: &str, expected: &[(Category, &str)]) {
-    let items = items(document);
-    let found: Vec<_> = items
-        .iter()
-        .map(|i| (i.category, i.text.as_str()))
-        .collect();
-    assert_eq!(found, expected, "in: {document}");
-}
+use common::{check, items};
 
 #[test]
 fn sorts_single_sentences_without_a_heading() {
