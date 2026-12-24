@@ -1,0 +1,15 @@
+[package]
+name = "rewriting"
+version = "0.1.0"
+description = "Translates discharge papers into plain Spanish with a local language model"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+# Without the default features, the build leaves out the parts of llama.cpp with networking code.
+# The exact version matters, because each release changes the interface and the results.
+llama-cpp-2 = { version = "=0.1.161", default-features = false }
+locking = { path = "../locking" }
+sha2 = "0.11.3"
