@@ -269,6 +269,13 @@ fn does_not_read_a_comparison_with_the_past_as_a_limit() {
         "Your blood pressure is lower than 130 last year.",
         "Your blood pressure is lower than 130 at your last visit.",
         "You have coughed more than 5 times since Monday.",
+        "Your weight has been lower than 3 months before.",
+        "Your score is lower than 3 vs. before.",
+        "Your blood pressure is lower than 2 visits before.",
+        "Your blood pressure is lower than 3 readings earlier.",
+        "Your pain is lower than 2 sessions before.",
+        "Your pain is less than 4 on the previous scale.",
+        "Your weight for more than 2.5 weeks, as measured prior.",
     ]);
     has_spanish(&[
         (
@@ -288,24 +295,39 @@ fn does_not_read_a_comparison_with_the_past_as_a_limit() {
 }
 
 #[test]
-fn does_not_read_an_ordinary_word_as_a_month() {
+fn reads_may_and_march_as_a_month_only_with_proof() {
     stays_original(&[
+        "May 5 mg be taken with food?",
+        "May 5mg be taken with food?",
+        "May 5.5 mg be taken with food?",
+        "DAY 3 MAY SHOWER.",
+        "WEEK 3 MAY RETURN TO WORK.",
+        "Take 1 May crush or chew.",
+        "Refills: 3 May substitute generic.",
         "Take 1 May repeat in 5 minutes.",
-        "TAKE 1 MAY REPEAT IN 5 MINUTES.",
+        "Take 1 may repeat in 5 minutes.",
+        "If it hurts after 2 May repeat.",
+        "On May 5 mg is too much.",
+        "On May 5-10 mg is too much.",
         "March 10 minutes in place.",
-        // The month is unclear, and a rewrite could lose it.
-        "Your visit is march 12.",
-        "Your visit is may 12.",
-        "Come on 12 march.",
-        "Come on 12 may 2026.",
+        "Lift 1 march in place.",
         "Walk and march 10 steps.",
         "You may 1 day feel dizzy.",
+        "Your visit is march 12.",
+        "Your visit is the 12th of march.",
+        "Your visit is 4 to 12 May.",
+        "Your visit is 12-May-2026.",
     ]);
     has_spanish(&[
-        ("Take 1 may repeat in 5 minutes.", &["", ""]),
-        ("Come on 4 May 2026.", &["4 de mayo de 2026"]),
-        ("Come on May 4 at noon.", &["4 de mayo"]),
+        ("Your visit is on 12 may.", &["12 de mayo"]),
+        ("Come back by March 3.", &["3 de marzo"]),
         ("Come on March 10 for a blood test.", &["10 de marzo"]),
-        ("Come on Mar 10.", &["10 de marzo"]),
+        ("Come on Monday, May 4 at noon.", &["4 de mayo"]),
+        ("Visit date: Mar 10", &["10 de marzo"]),
+        ("Seen 4 May 2026.", &["4 de mayo de 2026"]),
+        ("MARCH 4, 2026 visit.", &["4 de marzo de 2026"]),
+        ("Come April 10.", &["10 de abril"]),
+        ("Take 1 tablet. May cause drowsiness.", &[""]),
+        ("Take 5 mg. You may take 10 mg.", &["", ""]),
     ]);
 }

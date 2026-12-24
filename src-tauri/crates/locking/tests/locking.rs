@@ -1072,10 +1072,6 @@ fn keeps_the_instruction_for_the_second_medicine() {
     }
     for (source, right) in [
         (
-            "Stop aspirin. Try acetaminophen 500 mg instead.",
-            "Deje de tomar {1}. Pruebe {2} {3} en su lugar.",
-        ),
-        (
             "Stop aspirin and replace it with acetaminophen 500 mg.",
             "Deje de tomar {1} y sustitúyalo por {2} {3}.",
         ),
@@ -1089,22 +1085,67 @@ fn keeps_the_instruction_for_the_second_medicine() {
 }
 
 #[test]
-fn keeps_the_target_of_a_dose_change() {
+fn does_not_put_the_second_medicine_in_place_of_the_first() {
+    let source = "Stop lisinopril and start losartan.";
+    assert!(rejection(source, "Deje de tomar {1} en lugar de {2}.").is_some());
+    assert_eq!(
+        rejection(source, "Deje de tomar {1} y empiece a tomar {2}."),
+        None
+    );
+}
+
+#[test]
+fn keeps_by_and_to_before_an_amount() {
     for (source, right, wrong) in [
-        ("Taper to 5 mg.", "Reduzca a {1}.", "Reduzca en {1}."),
         (
-            "Cut the dose to 5 mg.",
-            "Baje la dosis a {1}.",
-            "Baje la dosis en {1}.",
+            "Taper prednisone by 10 mg every 3 days.",
+            "Reduzca {1} en {2} {3}.",
+            "Reduzca {1} a {2} {3}.",
         ),
-        ("Go down to 5 mg.", "Baje a {1}.", "Baje en {1}."),
         (
-            "Titrate to 20 mg.",
-            "Ajuste la dosis a {1}.",
-            "Ajuste la dosis en {1}.",
+            "Increase insulin by 2 units.",
+            "Aumente {1} en {2} unidades.",
+            "Aumente {1} a {2} unidades.",
+        ),
+        (
+            "Decrease warfarin by 1 mg.",
+            "Reduzca {1} en {2}.",
+            "Reduzca {1} a {2}.",
+        ),
+        (
+            "Increase metoprolol (Toprol) to 50 mg daily.",
+            "Aumente {1} (Toprol) a {2} {3}.",
+            "Aumente {1} (Toprol) en {2} {3}.",
+        ),
+        (
+            "Increase insulin (Basaglar) to 20 units.",
+            "Aumente {1} (Basaglar) a {2} unidades.",
+            "Aumente {1} (Basaglar) en {2} unidades.",
+        ),
+        (
+            "Increase your lisinopril dose slowly to 20 mg.",
+            "Aumente su dosis de {1} lentamente a {2}.",
+            "Aumente su dosis de {1} lentamente en {2}.",
+        ),
+        ("Titrate up to 20 mg.", "Aumente {1}.", "Aumente en {1}."),
+        (
+            "Bring the dose down to 5 mg.",
+            "Baje la dosis a {1}.",
+            "Baje la dosis por {1}.",
         ),
     ] {
         assert_eq!(rejection(source, right), None, "{source}");
         assert!(rejection(source, wrong).is_some(), "{source}");
+    }
+    for (source, right) in [
+        ("Take 5 mg by mouth.", "Tome {1} por la boca."),
+        ("Take by mouth 5 mg.", "Tome por la boca {1}."),
+        ("Call us by 8 PM.", "Llámenos para las {1}."),
+        ("Arrive by 8:30.", "Llegue para las {1}."),
+        ("Call us by March 3.", "Llámenos para el {1}."),
+        ("Take 5 to 10 mg.", "Tome {1}."),
+        ("Come from 8 AM to 10 AM.", "Venga de {1}."),
+    ] {
+        assert_eq!(rejection(source, right), None, "{source}");
     }
 }

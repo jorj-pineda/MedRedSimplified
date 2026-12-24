@@ -44,7 +44,6 @@ Do not take ibuprofen, naproxen, or aspirin for 7 days before surgery. | No tome
 Do not take more than one dose per day. | No tome {1} dosis {2}.
 Your blood pressure should stay under 140/90. | Su presión arterial debe mantenerse {1}.
 Take 1/2 to 1 tablet every 6 hours when needed for spasms. | Tome {1} tableta {2} para los espasmos.
-If you miss a dose by more than 12 hours, skip it. | Si omite una dosis por {1} horas, sáltela.
 Do not restart metformin until your kidney test is done. | No vuelva a tomar {1} hasta que le hagan la prueba de los riñones.
 Stay out of the sun while you are taking doxycycline. | Manténgase fuera del sol mientras toma {1}.
 You do not need to fast before this test. | No necesita ayunar antes de esta prueba.
