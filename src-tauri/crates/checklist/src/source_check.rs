@@ -3,14 +3,12 @@
 //! This file does not use `blocks` or `rules` on purpose. A mistake there must not hide itself here.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
-
-use regex::Regex;
 
 use crate::{Checklist, UNKNOWN_CHARACTER};
 
-/// The numbers of the lines with a word that is not in `found`.
-pub fn lines_with_missing_words(lines: &[&str], found: &Checklist) -> Vec<usize> {
+/// The number of each line with a word that is not in `found`, and the text to show for it. That is
+/// the whole line, or only the number at its start if no other word is missing.
+pub fn missing_text<'a>(lines: &[&'a str], found: &Checklist) -> Vec<(usize, &'a str)> {
     let mut texts: Vec<(&[usize], &str)> = Vec::new();
     for item in &found.items {
         texts.push((&item.lines, &item.text));
@@ -42,6 +40,7 @@ pub fn lines_with_missing_words(lines: &[&str], found: &Checklist) -> Vec<usize>
     let mut missing = Vec::new();
     for (index, line) in lines.iter().enumerate() {
         let mut is_missing = false;
+        let mut missing_mark = None;
         for (place, word) in line.split_whitespace().enumerate() {
             if !has_letter_or_digit(word) || place == 0 && is_list_mark(lines, index, word) {
                 continue;
@@ -57,10 +56,19 @@ pub fn lines_with_missing_words(lines: &[&str], found: &Checklist) -> Vec<usize>
                     break;
                 }
             }
-            is_missing |= !is_shown && !is_split_word(lines, index, word, &texts_of_line, &texts);
+            if is_shown || is_split_word(lines, index, word, &texts_of_line, &texts) {
+                continue;
+            }
+            if place == 0 && list_mark(word).is_some() {
+                missing_mark = Some(word);
+            } else {
+                is_missing = true;
+            }
         }
         if is_missing {
-            missing.push(index + 1);
+            missing.push((index + 1, line.trim()));
+        } else if let Some(mark) = missing_mark {
+            missing.push((index + 1, mark));
         }
     }
     missing
@@ -107,15 +115,10 @@ fn is_split_word(
 }
 
 /// Whether the first word of a line is only the mark of a list entry. It must be a box, or a number
-/// or letter that continues the count of the nearest marked line above or below, or starts a count after a colon or at the top. A number that ends
-/// a sentence, as in "until March" and "12. Then rest", is not a mark.
+/// or letter that continues the count of the nearest marked line above or below, or starts a count
+/// after a colon or at the top. The line above must be finished, because an open sentence such as
+/// "See Dr. Park in Suite" might need the number.
 fn is_list_mark(lines: &[&str], index: usize, word: &str) -> bool {
-    static NEEDS_NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"(?i)(?:^(?:day|week|step)|\b(?:(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|no|approx|dr|st)\.?|january|february|march|april|may|june|july|august|september|october|november|december|(?:on|of|until|through|after|by) (?:day|week|step)|number|about|is|are|was|of|to|than|until|till|on|at|by|for|in|from|the|a|and|or|take|through|every)|[,-])$",
-        )
-        .unwrap()
-    });
     if matches!(word, "[x]" | "[X]") {
         return true;
     }
@@ -123,7 +126,7 @@ fn is_list_mark(lines: &[&str], index: usize, word: &str) -> bool {
         .iter()
         .filter_map(|line| line.split_whitespace().next());
     if word == "o" {
-        return first_words.filter(|other| *other == "o").count() > 1;
+        return first_words.filter(|other| *other == "o").nth(1).is_some();
     }
     let Some((value, shape)) = list_mark(word) else {
         return false;
@@ -136,9 +139,12 @@ fn is_list_mark(lines: &[&str], index: usize, word: &str) -> bool {
     let below = lines[index + 1..].iter().find_map(value_of);
     let is_in_order = above.is_some_and(|above| above + 1 == value)
         || below.is_some_and(|below| below == value + 1);
-    let ends_open = index > 0 && NEEDS_NUMBER.is_match(lines[index - 1].trim());
+    // An empty line does not finish a sentence.
+    let mut lines_above = lines[..index].iter().rev().map(|line| line.trim());
+    let text_above = lines_above.find(|line| !line.is_empty()).unwrap_or("");
+    let is_finished = text_above.is_empty() || text_above.ends_with(['.', ':', '!', '?', ';']);
     let is_first = value == 1 && (index == 0 || lines[index - 1].trim().ends_with(':'));
-    is_first || is_in_order && !ends_open
+    is_finished && (is_first || is_in_order)
 }
 
 /// The value and the shape of "12.", "(3)", and "b)". Letters count from 1.

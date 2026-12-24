@@ -6,21 +6,24 @@
 //! Item text is always a copy of the source. For every document, the code does these checks:
 //! - `source_check` compares the result with the raw lines. If a word with a letter or digit is in no
 //!   item, no heading of an item, and no unsorted text, its whole line is added to
-//!   `Checklist::unsorted`. It leaves out only the mark of a list entry: a box, "o", or a number or
-//!   letter that starts or continues a count. A number after an open sentence, such as "until March",
-//!   is not a mark. That test uses a list of words, so a number in a sentence that ends with another
-//!   word could still pass for a mark if the lines around it continue its count.
+//!   `Checklist::unsorted`. If only the number or letter at the start of the line is missing, that mark
+//!   is added alone. It is left out if it starts or continues a count and the text above it, if there
+//!   is any, ends with a period, a colon, or another sentence ending. A box and "o" are left out too.
 //! - A medicine is one to take only if `rules::guard` finds no doubt in its text or its heading, and
-//!   `rules::casts_doubt` finds none in the sentence after it. That sentence counts even if it names
-//!   another medicine. Only a row that starts with its own medicine and strength, such as
-//!   "amlodipine 5 mg daily STOP", and the heading of the next list do not count. A doubt in the
-//!   sentence before it counts too, unless that one names another medicine.
+//!   `rules::casts_doubt` finds none in the text after it, up to the next medicine with a strength, the
+//!   next heading that a rule knows, or a blank line. The text right after the medicine always counts,
+//!   even below a blank line or if it names another medicine. So does the rest of the line of the next
+//!   medicine. Only a row that starts with its own medicine and strength, such as "amlodipine 5 mg
+//!   daily STOP", the heading of the next list, and the reason after a "do not stop" do not count. A
+//!   doubt in the sentence before it counts too, unless that one names another medicine.
 //! - A line right above a medicine that no rule knows makes the medicines below it unclear, up to the
 //!   next heading that a rule knows. If the line is a sentence with a period and does not mention
 //!   medicines, only the next medicine is unclear. Known headings, column titles, page headers, names
 //!   of hospitals, other items, and entries that name a symptom but no medicines do not count.
 //! - An item under a heading for warning signs is a warning sign, with at least the urgency that the
 //!   rules read in the heading.
+//! - A zone line that names its own sign, such as "RED ZONE: Call 911 if you have chest pain", is a
+//!   warning sign itself. Only lines that look like more signs belong to it.
 //!
 //! These checks know a list of words. Other words, such as "finished" for a stopped medicine, can
 //! still get past them, and an item can have a wrong heading. The rules are not good enough to show
@@ -126,6 +129,8 @@ struct Section {
     /// Whether the first line under the heading has a bullet, and how it is written.
     first_line: Option<(bool, Style)>,
     has_items: bool,
+    /// The heading is already a warning with its own sign. Only more signs belong to it.
+    has_own_sign: bool,
 }
 
 /// A sentence or a heading of the document, in order.
@@ -138,6 +143,18 @@ struct Segment {
     in_item: bool,
     /// A heading that is clearly about the lines below it, such as "STOP taking these medicines".
     is_clear_heading: bool,
+}
+
+/// What a segment means for the medicine above it.
+struct Note {
+    casts_doubt: bool,
+    /// The reason for a "do not stop" just before it.
+    is_reason: bool,
+    is_heading: bool,
+    names_strength: bool,
+    /// Whether it starts on the line where the segment before it ends.
+    is_same_line: bool,
+    is_after_gap: bool,
 }
 
 /// The work so far. `items` and `sources` have the same length.
@@ -173,6 +190,21 @@ pub fn find(lines: &[&str]) -> Checklist {
         // "Take 1 tablet daily" and "Status: Stopped" are never headings.
         let is_detail = rules::is_medicine_detail(&whole.text) && draft.ends_with(is_medicine);
         if !is_detail {
+            // "RED ZONE: Call 911 if you have chest pain" is a warning, and more signs can follow.
+            if rules::is_zone_with_sign(&whole.text)
+                && let Some(urgency) = rules::urgent_heading(&whole.text)
+            {
+                draft.keep_unused_heading(&section);
+                let topic = Topic::Items(Category::WarningSign(urgency));
+                let guard_above = section.guard;
+                section = start_section(topic, None);
+                draft.add_block(block, &mut section);
+                section = start_section(topic, Some(whole));
+                section.guard = guard_above;
+                section.has_items = true;
+                section.has_own_sign = true;
+                continue;
+            }
             if let Some(next_section) = section_below(block, next, &section, &draft) {
                 draft.keep_unused_heading(&section);
                 draft.add_segment(&whole, None, !rules::is_lone_status(&whole.text));
@@ -190,7 +222,13 @@ pub fn find(lines: &[&str]) -> Checklist {
             }
         }
         if ends_section(block, &section) {
+            draft.keep_unused_heading(&section);
+            // A one-line warning does not clearly end the list of stopped medicines above it.
+            let is_in_doubt = section.has_own_sign && section.guard != Guard::None;
             section = start_section(Topic::Unknown, None);
+            if is_in_doubt {
+                section.guard = Guard::Forbids;
+            }
         }
         if is_beside_the_list(block, &section) {
             draft.add_segment(&whole, section.heading.clone(), false);
@@ -201,7 +239,7 @@ pub fn find(lines: &[&str]) -> Checklist {
         draft.add_block(block, &mut section);
     }
     draft.keep_unused_heading(&section);
-    draft.doubt_medicines();
+    draft.doubt_medicines(lines);
     draft.finish(lines)
 }
 
@@ -214,6 +252,7 @@ fn start_section(topic: Topic, heading: Option<Heading>) -> Section {
         heading,
         first_line: None,
         has_items: false,
+        has_own_sign: false,
     }
 }
 
@@ -317,7 +356,10 @@ fn section_below(
         && !is_sign
         && rules::could_be_about_medicines_below(text, block.bulleted)
     {
-        let topic = if rules::names_medicine_list(text) {
+        // "HOLDING:" does not name medicines, but the list below it does.
+        let is_about_medicines =
+            rules::names_medicine_list(text) || rules::guard(text) != Guard::None;
+        let topic = if is_about_medicines {
             Topic::Items(Category::UnclearMedication)
         } else {
             Topic::Unknown
@@ -376,6 +418,9 @@ fn below_inline_heading(topic: Topic, block: &Block, prefix: &str) -> Section {
 
 /// Whether a line without a heading of its own no longer belongs to the list above it.
 fn ends_section(block: &Block, section: &Section) -> bool {
+    if section.has_own_sign && !rules::is_another_sign(&block.text, block.bulleted) {
+        return true;
+    }
     match section.topic {
         Topic::Items(Category::WarningSign(_)) => {
             rules::ends_warning_list(&block.text, block.bulleted)
@@ -583,7 +628,8 @@ impl Draft {
 
     /// The last check of every medicine to take. It stays one only if nothing in its text or
     /// beside it raises a doubt. `category_in_section` has already checked its heading.
-    fn doubt_medicines(&mut self) {
+    fn doubt_medicines(&mut self, lines: &[&str]) {
+        let notes = self.notes(lines);
         for index in 0..self.items.len() {
             let item = &self.items[index];
             if item.category != Category::Medication {
@@ -591,14 +637,7 @@ impl Draft {
             }
             let (first, last) = self.sources[index];
             let before = self.segments[..first].last();
-            let after = self.segments.get(last + 1);
-            // The text after a medicine can be about it, even if it names another one, as in
-            // "STOP - replaced by insulin".
-            let doubt_after = after.is_some_and(|after| {
-                !after.is_clear_heading
-                    && rules::casts_doubt(&after.text)
-                    && !rules::is_medicine_row(&after.text)
-            });
+            let doubt_after = has_doubt_after(&notes[last + 1..]);
             // "Do not stop aspirin. Stopping it can cause a stroke." is about aspirin only.
             let is_about_another = |before: &Segment| {
                 let item_before = index.checked_sub(1).map(|before| &self.items[before]);
@@ -622,6 +661,39 @@ impl Draft {
         }
     }
 
+    /// What `has_doubt_after` needs to know about each segment. Checking the words once per segment
+    /// keeps a long document fast.
+    fn notes(&self, lines: &[&str]) -> Vec<Note> {
+        let mut notes = Vec::new();
+        for (index, segment) in self.segments.iter().enumerate() {
+            let above = index.checked_sub(1).map(|above| &self.segments[above]);
+            let end_above = above.and_then(|above| above.lines.last()).copied();
+            let start = segment.lines.first().copied();
+            let is_same_line = end_above.is_some() && end_above == start;
+            let is_after_gap = match (end_above, start) {
+                (Some(end), Some(start)) if end < start => lines[end..start - 1]
+                    .iter()
+                    .any(|line| line.trim().is_empty()),
+                _ => false,
+            };
+            // "Do not stop aspirin. Stopping it can cause a stroke."
+            let is_reason =
+                is_same_line && above.is_some_and(|above| rules::says_not_to_stop(&above.text));
+            notes.push(Note {
+                casts_doubt: !segment.is_clear_heading
+                    && rules::casts_doubt(&segment.text)
+                    && !rules::is_medicine_row(&segment.text),
+                is_reason,
+                // A line that only looks like a heading, such as "For Diabetes", is not one here.
+                is_heading: segment.is_clear_heading && rules::heading(&segment.text).is_some(),
+                names_strength: rules::names_strength(&segment.text),
+                is_same_line,
+                is_after_gap,
+            });
+        }
+        notes
+    }
+
     /// Lists everything that no item shows, and marks what could not be read.
     fn finish(self, lines: &[&str]) -> Checklist {
         let mut unsorted: Vec<Unsorted> = Vec::new();
@@ -641,10 +713,11 @@ impl Draft {
         };
         // The steps above can lose a word, so this compares the result with the raw lines. It adds
         // every line with a missing word, such as a page header. A line can then be shown twice.
-        for number in source_check::lines_with_missing_words(lines, &found) {
+        // If only the number at its start is missing, it adds the number.
+        for (number, text) in source_check::missing_text(lines, &found) {
             let heading = heading_above(&found.items, &found.unsorted, number);
             found.unsorted.push(Unsorted {
-                text: lines[number - 1].trim().to_string(),
+                text: text.to_string(),
                 lines: vec![number],
                 heading,
                 fully_readable: true,
@@ -666,6 +739,33 @@ impl Draft {
         }
         found
     }
+}
+
+/// Whether the text after a medicine says to stop it. The text can name another medicine, as in
+/// "STOP - replaced by insulin", and other lines can stand between, such as "For diabetes".
+/// The search ends at the next medicine with a strength, at a heading, or at a blank line.
+fn has_doubt_after(notes: &[Note]) -> bool {
+    let mut is_on_own_line = true;
+    let mut is_past_medicine = false;
+    for (index, note) in notes.iter().enumerate() {
+        is_on_own_line &= note.is_same_line;
+        // The line of the next medicine can stop this one in its second sentence.
+        if is_past_medicine && !note.is_same_line {
+            return false;
+        }
+        // The first text after the medicine counts even below a blank line.
+        if index > 0 && note.is_after_gap {
+            return false;
+        }
+        if note.casts_doubt && (index == 0 || !note.is_reason) {
+            return true;
+        }
+        if note.is_heading || note.names_strength && is_on_own_line {
+            return false;
+        }
+        is_past_medicine |= note.names_strength;
+    }
+    false
 }
 
 /// The heading of the text just above a line.
