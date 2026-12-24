@@ -1,0 +1,10 @@
+paddle 1 4000, discharge-summary-1_clean_300_dpi_1: 5.16 s, 5.33 s of CPU, 1916 MB
+paddle 4 4000, discharge-summary-1_clean_300_dpi_1: 2.07 s, 7.98 s of CPU, 1917 MB
+paddle 4 1600, discharge-summary-1_clean_300_dpi_1: 1.32 s, 5.09 s of CPU, 567 MB
+best, discharge-summary-1_clean_300_dpi_1: 1.40 s, 1.40 s of CPU, 214 MB
+fast, discharge-summary-1_clean_300_dpi_1: 0.61 s, 0.60 s of CPU, 176 MB
+paddle 1 4000, discharge-summary-1_photo_at_an_angle_1: 6.25 s, 6.48 s of CPU, 2207 MB
+paddle 4 4000, discharge-summary-1_photo_at_an_angle_1: 2.25 s, 8.16 s of CPU, 2206 MB
+paddle 4 1600, discharge-summary-1_photo_at_an_angle_1: 1.06 s, 3.70 s of CPU, 545 MB
+best, discharge-summary-1_photo_at_an_angle_1: 1.40 s, 1.38 s of CPU, 261 MB
+fast, discharge-summary-1_photo_at_an_angle_1: 0.72 s, 0.71 s of CPU, 233 MB

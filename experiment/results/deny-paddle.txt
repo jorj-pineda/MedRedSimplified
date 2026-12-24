@@ -1,0 +1,28 @@
+error[rejected]: failed to satisfy license requirements
+   ┌─ ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clipper2-rust-2.0.4/Cargo.toml:52:12
+   │
+52 │ license = "BSL-1.0"
+   │            ━━━━━━━
+   │            │
+   │            rejected: license is not explicitly allowed
+   │
+   ├ BSL-1.0 - Boost Software License 1.0:
+   ├   - OSI approved
+   ├   - FSF Free/Libre
+   ├ clipper2-rust v2.0.4
+     └── oar-ocr v0.12.0
+         └── ocr-experiment v0.0.0
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ ~/.t3/worktrees/MedRedSimplified/t3-abb15885-7da132c8f3387621/experiment/../src-tauri/deny.toml:11:6
+   │
+11 │     "ISC",
+   │      ━━━ unmatched license allowance
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ ~/.t3/worktrees/MedRedSimplified/t3-abb15885-7da132c8f3387621/experiment/../src-tauri/deny.toml:13:6
+   │
+13 │     "MPL-2.0",
+   │      ━━━━━━━ unmatched license allowance
+
+advisories ok, bans ok, licenses FAILED, sources ok

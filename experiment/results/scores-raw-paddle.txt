@@ -1,0 +1,346 @@
+
+All images
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600      10442     52     19     18      17      15/0      0.22%    80%      0
+paddle-mobile           10442     59     50     22      56      20/0      0.25%    81%      0
+
+Fixtures only
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       2300      1      8      1       5       0/0      0.11%    85%      0
+paddle-mobile            2300      1     11      0      10       0/0      0.12%    85%      0
+
+Random pages only
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       8142     51     11     17      12      15/0      0.29%    79%      0
+paddle-mobile            8142     58     39     22      46      20/0      0.33%    80%      0
+
+clean 300 dpi
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600        454      0      0      0       0       0/0      0.00%    99%      0
+paddle-mobile             454      0      4      0       0       0/0      0.07%   100%      0
+
+clean 150 dpi
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600        454      0      1      3       0       0/0      0.07%   100%      0
+paddle-mobile             454      0      1      3       0       0/0      0.09%   100%      0
+
+skew
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362      0      1      0       0       2/0      0.02%    25%      0
+paddle-mobile            1362      1     10      0       0       0/0      0.08%    25%      0
+
+noise
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362     10      5      5      16       3/0      0.90%    92%      0
+paddle-mobile            1362     13     10      3      30       4/0      0.71%    93%      0
+
+faded print
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362      5      3      0       0       3/0      0.21%    98%      0
+paddle-mobile            1362      4      5      0       9       3/0      0.18%    99%      0
+
+blur
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362      1      1      5       0       0/0      0.06%    99%      0
+paddle-mobile            1362      4      3     13       2       0/0      0.29%   100%      0
+
+JPEG damage
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362     22      6      1       1       3/0      0.26%    99%      0
+paddle-mobile            1362     27      5      1       0       5/0      0.29%   100%      0
+
+uneven light
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362      0      2      0       0       1/0      0.05%   100%      0
+paddle-mobile            1362      0     12      0       0       5/0      0.11%   100%      0
+
+photo at an angle
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600       1362     14      0      4       0       3/0      0.19%    38%      0
+paddle-mobile            1362     10      0      2      15       3/0      0.22%    40%      0
+
+photo at an angle, level 1
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600        454      0      0      0       0       1/0      0.02%    40%      0
+paddle-mobile             454      1      0      0       0       1/0      0.05%    40%      0
+
+photo at an angle, level 2
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600        454      3      0      0       0       1/0      0.12%    61%      0
+paddle-mobile             454      0      0      0       5       1/0      0.12%    67%      0
+
+photo at an angle, level 3
+                       values number   text   unit missing    other w/m   chars   rows  stray
+paddle-mobile-1600        454     11      0      4       0       1/0      0.43%    11%      0
+paddle-mobile             454      9      0      2      10       1/0      0.48%    13%      0
+
+Confidence: would a limit that also flags 5% of the right clinical values flag the wrong ones?
+paddle-mobile-1600     limit 0.967  flagged 48 of 89 wrong values, 67 wrong values had a confidence of 0.9 or more
+paddle-mobile          limit 0.971  flagged 78 of 131 wrong values, 88 wrong values had a confidence of 0.9 or more
+
+Wrong clinical values that still look real, such as 34 for 3.4: all, fixtures only, confidence of 0.9 or more, below the limit above, H and L swapped
+paddle-mobile-1600        5    1    4    2    2
+paddle-mobile            26    0   10   20   23
+
+Seconds of OCR for each image, median and slowest (other work ran at the same time)
+paddle-mobile-1600     2.83 4.54
+paddle-mobile          4.32 27.38
+
+paddle-mobile-1600: every wrong value (! still looks real)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_JPEG_damage_1)
+  0.97   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_JPEG_damage_2)
+  0.99   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_JPEG_damage_3)
+  0.97   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_blur_2)
+  0.97   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_clean_150_dpi_1)
+  0.97   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_faded_print_1)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_faded_print_2)
+  0.85 ! '10 to 15 minutes' read as '0 to 5 minutes'  (duration, discharge-summary-2_photo_at_an_angle_2)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_skew_2)
+  0.91   '10^3/uL' read as '10~3/uL'  (unit, lab-report-1_photo_at_an_angle_3)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_JPEG_damage_1)
+  0.97   '06/01/2027' read as '06/0l/2027'  (date, random-courier_JPEG_damage_1)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_JPEG_damage_2)
+  0.99   '06/01/2027' read as '06/0l/2027'  (date, random-courier_JPEG_damage_2)
+  0.96   '100 mg' read as 'l00 mg'  (dose, random-courier_JPEG_damage_2)
+  0.96   '12/01/2026' read as '12/0l/2026'  (date, random-courier_JPEG_damage_2)
+  0.99   '09/18/2027' read as '09/l8/2027'  (date, random-courier_JPEG_damage_2)
+  0.73   'L' read as 'Is'  (flag, random-courier_JPEG_damage_2)
+  0.82   'L' read as 'I'  (flag, random-courier_JPEG_damage_2)
+  0.98   '07/23/2027' read as 'O7/23/2027'  (date, random-courier_JPEG_damage_3)
+  0.99   '1/2 tablet' read as 'I/2 tablet'  (dose, random-courier_JPEG_damage_3)
+  0.98   '1 tablet' read as 'I tablet'  (dose, random-courier_JPEG_damage_3)
+  0.97   '0.5 mg' read as '0,5 mg'  (dose, random-courier_JPEG_damage_3)
+  0.97   '06/01/2024' read as '06/0i/2024'  (date, random-courier_JPEG_damage_3)
+  0.97   '11/26/2024' read as '1l/26/2024'  (date, random-courier_JPEG_damage_3)
+  0.97   '1 1/2 tablets' read as '1 I/2 tablets'  (dose, random-courier_JPEG_damage_3)
+  0.97   '09/20/2025' read as '09/2o/2025'  (date, random-courier_JPEG_damage_3)
+  0.97   '06/01/2027' read as '06/0i/2027'  (date, random-courier_JPEG_damage_3)
+  0.96   '100 mg' read as 'l00 mg'  (dose, random-courier_JPEG_damage_3)
+  0.96   '1 1/2 tablets' read as '1 l/2 tablets'  (dose, random-courier_JPEG_damage_3)
+  0.97   '09/18/2027' read as '09/i8/2027'  (date, random-courier_JPEG_damage_3)
+  0.77   'L' read as 'L.'  (flag, random-courier_JPEG_damage_3)
+  0.82   '10^3/uL' read as 'I6^3/uL'  (unit, random-courier_JPEG_damage_3)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_faded_print_1)
+  0.99   '06/01/2024' read as '06/0l/2024'  (date, random-courier_faded_print_2)
+  0.97   '06/01/2027' read as '06/0l/2027'  (date, random-courier_faded_print_2)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_faded_print_3)
+  0.98   '06/01/2027' read as '06/0l/2027'  (date, random-courier_faded_print_3)
+  0.76   'L' read as 'I'  (flag, random-courier_noise_2)
+  0.83   'L' read as 'T.'  (flag, random-courier_noise_2)
+  0.43   'L' read as 'T'  (flag, random-courier_noise_2)
+  0.97   '0.6 mg' read as 'O.6 mg'  (dose, random-courier_noise_3)
+  0.97   '06/01/2024' read as '06/0l/2024'  (date, random-courier_noise_3)
+  0.98   'Lisinopril' read as 'Lisinopri1'  (drug, random-courier_noise_3)
+  0.90   'mg/dL' read as 'mq/aL'  (unit, random-courier_noise_3)
+  0.17   'L' read as 'V'  (flag, random-courier_noise_3)
+  0.93   'mmol/L' read as 'mmo1/1'  (unit, random-courier_noise_3)
+  0.42   'L' read as '1'  (flag, random-courier_noise_3)
+  0.91   'mg/dL' read as 'mq/dL'  (unit, random-courier_noise_3)
+  0.96   'mg/dL' read as 'mq/dL'  (unit, random-courier_noise_3)
+  0.72   'L' read as 'T.:'  (flag, random-courier_noise_3)
+  0.57   'L' read as 'T.'  (flag, random-courier_noise_3)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_photo_at_an_angle_3)
+  0.98 ! 'L' read as 'H'  (flag, random-courier_uneven_light_1)
+  0.98 ! 'L' read as 'H'  (flag, random-courier_uneven_light_2)
+  0.55   'H' read as 'I'  (flag, random-helvetica_JPEG_damage_3)
+  0.98   'TID' read as 'T1D'  (frequency, random-helvetica_blur_3)
+  0.79   'mIU/L' read as 'mIUI/L'  (unit, random-helvetica_blur_3)
+  0.93   'mIU/L' read as 'mlU/L'  (unit, random-helvetica_clean_150_dpi_1)
+  0.93   'mIU/L' read as 'mlU/L'  (unit, random-helvetica_clean_150_dpi_1)
+  0.93   'mIU/L' read as 'mlU/L'  (unit, random-helvetica_clean_150_dpi_1)
+  0.99   '0.5 mg' read as '0 5 mg'  (dose, random-helvetica_noise_3)
+  0.94   '1/2 tablet' read as '/2 tablet'  (dose, random-helvetica_photo_at_an_angle_2)
+  0.94   '2.4-3.0' read as '24.30'  (reference_range, random-helvetica_photo_at_an_angle_3)
+  0.99 ! '3.0-6.5' read as '3.0-65'  (reference_range, random-helvetica_photo_at_an_angle_3)
+  0.93 ! '5.2-9.0' read as '52-9.0'  (reference_range, random-helvetica_photo_at_an_angle_3)
+  0.83   'mIU/L' read as 'mIUnL'  (unit, random-helvetica_photo_at_an_angle_3)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_JPEG_damage_1)
+  0.99   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_JPEG_damage_2)
+  0.97   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_JPEG_damage_2)
+  0.98   '1 tablet' read as 'I tablet'  (dose, random-times_JPEG_damage_3)
+  0.95   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_JPEG_damage_3)
+  0.93   'mg/dL' read as 'mg/dL,'  (unit, random-times_blur_3)
+  0.91   'mg/dL' read as 'mg/dL,'  (unit, random-times_blur_3)
+  0.90   'mg/dL' read as 'mg/dL,'  (unit, random-times_blur_3)
+  0.94   'mg/dL' read as 'mg/dL,'  (unit, random-times_blur_3)
+  0.97   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_faded_print_1)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_faded_print_2)
+  0.22   'L' read as 'T'  (flag, random-times_faded_print_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_faded_print_3)
+  0.98   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_noise_2)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_noise_2)
+  0.80   'L' read as 'I'  (flag, random-times_noise_2)
+  0.99   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_noise_3)
+  0.89   'mIU/L' read as 'mlU/L'  (unit, random-times_noise_3)
+  0.53   'L' read as '1'  (flag, random-times_noise_3)
+  0.84   'L' read as 'I'  (flag, random-times_noise_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_noise_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_photo_at_an_angle_1)
+  0.99   '1 tablet' read as 'I tablet'  (dose, random-times_photo_at_an_angle_2)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_photo_at_an_angle_2)
+  0.98   '1 tablet' read as 'I tablet'  (dose, random-times_photo_at_an_angle_3)
+  0.99   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.99   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.98   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.97   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.98   '1 tablet' read as 'I tablet'  (dose, random-times_photo_at_an_angle_3)
+  0.98   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.93   'mg/dL' read as 'mg/dL.'  (unit, random-times_photo_at_an_angle_3)
+  0.93   '10^3/uL' read as '10^3/uL.'  (unit, random-times_photo_at_an_angle_3)
+  0.99   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_photo_at_an_angle_3)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_skew_2)
+  0.97   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_skew_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_uneven_light_3)
+
+paddle-mobile: every wrong value (! still looks real)
+  0.98   '3,000 mg' read as '3,o00 mg'  (dose, discharge-summary-1_noise_3)
+  0.97   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_JPEG_damage_1)
+  0.99   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_JPEG_damage_2)
+  0.99   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_JPEG_damage_3)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_blur_1)
+  0.99   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_blur_3)
+  0.96   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_clean_150_dpi_1)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_faded_print_1)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_faded_print_2)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_noise_3)
+  0.98   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_skew_2)
+  0.99   '10 lb' read as '10 Ib'  (measurement, discharge-summary-2_uneven_light_1)
+  0.99   '06/01/2024' read as '06/0l/2024'  (date, random-courier_JPEG_damage_1)
+  0.97   '06/01/2027' read as '06/0l/2027'  (date, random-courier_JPEG_damage_1)
+  0.99   '06/01/2024' read as '06/0l/2024'  (date, random-courier_JPEG_damage_2)
+  0.97   '11/26/2024' read as '1l/26/2024'  (date, random-courier_JPEG_damage_2)
+  0.98   '06/01/2027' read as '06/0l/2027'  (date, random-courier_JPEG_damage_2)
+  0.99   '100 mg' read as 'l00 mg'  (dose, random-courier_JPEG_damage_2)
+  0.99   '12/01/2026' read as '12/0l/2026'  (date, random-courier_JPEG_damage_2)
+  0.99   '09/18/2027' read as '09/l8/2027'  (date, random-courier_JPEG_damage_2)
+  0.83   'L' read as 'I'  (flag, random-courier_JPEG_damage_2)
+  0.71   'L' read as 'Is'  (flag, random-courier_JPEG_damage_2)
+  0.99   '07/23/2027' read as 'O7/23/2027'  (date, random-courier_JPEG_damage_3)
+  0.97   '1/2 tablet' read as 'I/2 tablet'  (dose, random-courier_JPEG_damage_3)
+  0.98   '1 tablet' read as 'I tablet'  (dose, random-courier_JPEG_damage_3)
+  0.96   '0.5 mg' read as '0,5 mg'  (dose, random-courier_JPEG_damage_3)
+  0.98   'every 4 hours' read as 'every 4 hours:'  (frequency, random-courier_JPEG_damage_3)
+  0.98   '06/01/2024' read as '06/0i/2024'  (date, random-courier_JPEG_damage_3)
+  0.96   '7.5 mg' read as '7,5 mg'  (dose, random-courier_JPEG_damage_3)
+  0.96   '1 1/2 tablets' read as '1 I/2 tablets'  (dose, random-courier_JPEG_damage_3)
+  0.96   '09/20/2025' read as '09/2o/2025'  (date, random-courier_JPEG_damage_3)
+  0.97   '06/01/2027' read as '06/0i/2027'  (date, random-courier_JPEG_damage_3)
+  0.95   '100 mg' read as 'l00 mg'  (dose, random-courier_JPEG_damage_3)
+  0.98   '09/18/2027' read as '09/i8/2027'  (date, random-courier_JPEG_damage_3)
+  0.98   'Platelets' read as 'Platelets:'  (test_name, random-courier_JPEG_damage_3)
+  0.82   'L' read as 'L.'  (flag, random-courier_JPEG_damage_3)
+  0.82   '10^3/uL' read as 'I6^3/uL'  (unit, random-courier_JPEG_damage_3)
+  0.95   '19.7-21.1' read as '19,7-21.1'  (reference_range, random-courier_blur_3)
+  0.46 ! 'L' read as 'H'  (flag, random-courier_clean_300_dpi_1)
+  0.52 ! 'L' read as 'H'  (flag, random-courier_clean_300_dpi_1)
+  0.40 ! 'L' read as 'H'  (flag, random-courier_clean_300_dpi_1)
+  0.38 ! 'L' read as 'H'  (flag, random-courier_clean_300_dpi_1)
+  0.99   '06/01/2024' read as '06/0l/2024'  (date, random-courier_faded_print_1)
+  0.99   '06/01/2024' read as '06/0l/2024'  (date, random-courier_faded_print_2)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_faded_print_3)
+  0.98   '06/01/2027' read as '06/0l/2027'  (date, random-courier_faded_print_3)
+  0.70   'L' read as 'I'  (flag, random-courier_faded_print_3)
+  0.99   '06/01/2024' read as '06/0l/2024'  (date, random-courier_noise_1)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_noise_2)
+  0.96   'L' read as 'T'  (flag, random-courier_noise_2)
+  0.56   'L' read as 'I'  (flag, random-courier_noise_2)
+  0.18   'L' read as '1'  (flag, random-courier_noise_2)
+  0.98   '0.6 mg' read as 'O.6 mg'  (dose, random-courier_noise_3)
+  0.95   '06/01/2024' read as '06/0l/2024'  (date, random-courier_noise_3)
+  0.97   'Lisinopril' read as 'Lisinopri1'  (drug, random-courier_noise_3)
+  0.94   'mg/dL' read as 'mq/dL'  (unit, random-courier_noise_3)
+  0.85   'mmol/L' read as 'mmol/E'  (unit, random-courier_noise_3)
+  0.91   'mmol/L' read as 'mmo1/1'  (unit, random-courier_noise_3)
+  0.48   'L' read as 'E'  (flag, random-courier_noise_3)
+  0.99   'every 12 hours' read as 'every 12 2 hours'  (frequency, random-courier_photo_at_an_angle_1)
+  0.98   '06/01/2024' read as '06/0l/2024'  (date, random-courier_photo_at_an_angle_3)
+  0.72 ! 'L' read as 'H'  (flag, random-courier_skew_1)
+  0.35 ! 'L' read as 'H'  (flag, random-courier_skew_1)
+  0.49 ! 'L' read as 'H'  (flag, random-courier_skew_1)
+  0.62 ! 'L' read as 'H'  (flag, random-courier_skew_1)
+  0.80 ! 'L' read as 'H'  (flag, random-courier_skew_2)
+  0.68 ! 'L' read as 'H'  (flag, random-courier_skew_2)
+  0.33 ! 'L' read as 'H'  (flag, random-courier_skew_2)
+  0.62 ! 'L' read as 'H'  (flag, random-courier_skew_2)
+  0.65 ! 'L' read as 'H'  (flag, random-courier_skew_3)
+  0.41   'L' read as '1'  (flag, random-courier_skew_3)
+  0.98   'Glipizide' read as 'Glipizide e'  (drug, random-courier_uneven_light_1)
+  0.99   'Glipizide' read as 'Glipizide e'  (drug, random-courier_uneven_light_1)
+  0.87 ! 'L' read as 'H'  (flag, random-courier_uneven_light_1)
+  0.80 ! 'L' read as 'H'  (flag, random-courier_uneven_light_1)
+  0.98 ! 'L' read as 'H'  (flag, random-courier_uneven_light_1)
+  0.98   'Glipizide' read as 'Glipizide e'  (drug, random-courier_uneven_light_2)
+  0.99   'Glipizide' read as 'Glipizide e'  (drug, random-courier_uneven_light_2)
+  0.90 ! 'L' read as 'H'  (flag, random-courier_uneven_light_2)
+  0.92 ! 'L' read as 'H'  (flag, random-courier_uneven_light_2)
+  0.94 ! 'L' read as 'H'  (flag, random-courier_uneven_light_2)
+  0.99 ! 'L' read as 'H'  (flag, random-courier_uneven_light_3)
+  0.97 ! 'L' read as 'H'  (flag, random-courier_uneven_light_3)
+  0.98 ! 'L' read as 'H'  (flag, random-courier_uneven_light_3)
+  0.94 ! 'L' read as 'H'  (flag, random-courier_uneven_light_3)
+  0.98   'TID' read as 'T1D'  (frequency, random-helvetica_JPEG_damage_3)
+  1.00 ! '5.2-9.0' read as '52-9.0'  (reference_range, random-helvetica_JPEG_damage_3)
+  0.81   'L' read as 'L.'  (flag, random-helvetica_JPEG_damage_3)
+  0.82   '1,000 mg' read as '1. .000 mg'  (dose, random-helvetica_blur_3)
+  0.95   '6 units' read as '6 S units'  (dose, random-helvetica_blur_3)
+  0.98   'TID' read as 'T1D'  (frequency, random-helvetica_blur_3)
+  1.00   'mg/dL' read as 'L'  (unit, random-helvetica_blur_3)
+  0.89   'mmol/L' read as 'mmoli/L'  (unit, random-helvetica_blur_3)
+  0.91   'mIU/L' read as 'mIU/IL'  (unit, random-helvetica_blur_3)
+  0.90   'mIU/L' read as 'mIU/IL'  (unit, random-helvetica_blur_3)
+  0.94   '10^3/uL' read as '10^3/uL.'  (unit, random-helvetica_blur_3)
+  0.88   'mIU/L' read as 'mIU/IL'  (unit, random-helvetica_blur_3)
+  0.82   'mmol/L' read as 'mmoi/L'  (unit, random-helvetica_blur_3)
+  0.90   'mIU/L' read as 'mlU/L'  (unit, random-helvetica_clean_150_dpi_1)
+  0.91   'mIU/L' read as 'mlU/L'  (unit, random-helvetica_clean_150_dpi_1)
+  0.96   'mIU/L' read as 'mlU/L'  (unit, random-helvetica_clean_150_dpi_1)
+  0.62   'L' read as 'I'  (flag, random-helvetica_noise_2)
+  0.98   '0.5 mg' read as '0 5 mg'  (dose, random-helvetica_noise_3)
+  0.98   '37.5 mg' read as '37 5 mg'  (dose, random-helvetica_noise_3)
+  0.99   '04/20/2025' read as '04/2o/2025'  (date, random-helvetica_photo_at_an_angle_3)
+  0.89 ! '2.4-3.0' read as '24-3.0'  (reference_range, random-helvetica_photo_at_an_angle_3)
+  0.97   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_JPEG_damage_1)
+  0.97   'Hemoglobin A1c' read as 'Hemoglobin Ale'  (test_name, random-times_JPEG_damage_2)
+  0.98   'Colchicine' read as 'Colehicine'  (drug, random-times_JPEG_damage_3)
+  0.99   '1 tablet' read as 'I tablet'  (dose, random-times_JPEG_damage_3)
+  0.87   '7.00' read as '7,00'  (lab_value, random-times_JPEG_damage_3)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_JPEG_damage_3)
+  0.93   '>6.1' read as '≥6.1'  (lab_value, random-times_JPEG_damage_3)
+  0.99   '137 mcg' read as '137 mcg. g'  (dose, random-times_blur_3)
+  0.92   'mg/dL' read as 'mg/dL.'  (unit, random-times_blur_3)
+  0.89   'mg/dL' read as 'mg/dL.'  (unit, random-times_blur_3)
+  0.90   'mg/dL' read as 'mg/dL.'  (unit, random-times_blur_3)
+  0.92   'mg/dL' read as 'mg/dL.'  (unit, random-times_blur_3)
+  0.93   'mg/dL' read as 'mg/dL.'  (unit, random-times_blur_3)
+  0.89   'mg/dL' read as 'mg/dL,'  (unit, random-times_blur_3)
+  0.99   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_faded_print_1)
+  0.60   'L' read as 'I'  (flag, random-times_faded_print_1)
+  0.99   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_faded_print_2)
+  0.78   'L' read as 'I'  (flag, random-times_faded_print_2)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_faded_print_3)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_noise_1)
+  0.98   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_noise_2)
+  0.94   'L' read as 'I'  (flag, random-times_noise_2)
+  0.98   'L' read as 'I'  (flag, random-times_noise_2)
+  0.63   'L' read as '1'  (flag, random-times_noise_2)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_noise_2)
+  0.62   'L' read as 'I'  (flag, random-times_noise_2)
+  0.98   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_noise_3)
+  0.99   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_noise_3)
+  1.00 ! '4.0-5.7' read as '40-5.7'  (reference_range, random-times_noise_3)
+  0.90   'L' read as 'I'  (flag, random-times_noise_3)
+  0.23   'L' read as 'J'  (flag, random-times_noise_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_noise_3)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_photo_at_an_angle_1)
+  0.98   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_photo_at_an_angle_2)
+  0.97   '1 tablet' read as 'I tablet'  (dose, random-times_photo_at_an_angle_3)
+  0.98   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.95   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.97   '1 1/2 tablets' read as 'I 1/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  0.97   '1 tablet' read as 'I tablet'  (dose, random-times_photo_at_an_angle_3)
+  0.96   '1 1/2 tablets' read as 'I I/2 tablets'  (dose, random-times_photo_at_an_angle_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_photo_at_an_angle_3)
+  0.90   'mg/dL' read as 'mg/dL.'  (unit, random-times_photo_at_an_angle_3)
+  0.85   'mg/dL' read as 'mg/dL.'  (unit, random-times_photo_at_an_angle_3)
+  0.82   'L' read as 'I'  (flag, random-times_uneven_light_3)
+  1.00   'Hemoglobin A1c' read as 'Hemoglobin Alc'  (test_name, random-times_uneven_light_3)

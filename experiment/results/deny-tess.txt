@@ -1,0 +1,13 @@
+warning[license-not-encountered]: license was not encountered
+   ┌─ ~/.t3/worktrees/MedRedSimplified/t3-abb15885-7da132c8f3387621/experiment/../src-tauri/deny.toml:11:6
+   │
+11 │     "ISC",
+   │      ━━━ unmatched license allowance
+
+warning[license-not-encountered]: license was not encountered
+   ┌─ ~/.t3/worktrees/MedRedSimplified/t3-abb15885-7da132c8f3387621/experiment/../src-tauri/deny.toml:13:6
+   │
+13 │     "MPL-2.0",
+   │      ━━━━━━━ unmatched license allowance
+
+advisories ok, bans ok, licenses ok, sources ok
