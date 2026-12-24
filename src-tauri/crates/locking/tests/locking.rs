@@ -1050,3 +1050,61 @@ fn keeps_the_substance_that_an_amount_measures() {
         assert_eq!(rejection(source, rewrite), None, "{source} {rewrite}");
     }
 }
+
+#[test]
+fn keeps_the_instruction_for_the_second_medicine() {
+    for (instruction, right) in [
+        ("begin", "comience a tomar"),
+        ("switch to", "cambie a"),
+        ("go back to", "vuelva a tomar"),
+        ("try", "pruebe"),
+        ("resume", "reanude"),
+        ("restart", "reinicie"),
+        ("use", "utilice"),
+        ("replace it with", "reemplácelo con"),
+        ("add", "agregue"),
+    ] {
+        let source = format!("Stop lisinopril and {instruction} losartan 50 mg daily.");
+        let lost = "Deje de tomar {1} y {2} {3} {4}.";
+        assert!(rejection(&source, lost).is_some(), "{source}");
+        let kept = format!("Deje de tomar {{1}} y {right} {{2}} {{3}} {{4}}.");
+        assert_eq!(rejection(&source, &kept), None, "{source}");
+    }
+    for (source, right) in [
+        (
+            "Stop aspirin. Try acetaminophen 500 mg instead.",
+            "Deje de tomar {1}. Pruebe {2} {3} en su lugar.",
+        ),
+        (
+            "Stop aspirin and replace it with acetaminophen 500 mg.",
+            "Deje de tomar {1} y sustitúyalo por {2} {3}.",
+        ),
+        (
+            "Stop warfarin and restart it after 5 days.",
+            "Deje de tomar {1} y reinícielo después de {2} días.",
+        ),
+    ] {
+        assert_eq!(rejection(source, right), None, "{source}");
+    }
+}
+
+#[test]
+fn keeps_the_target_of_a_dose_change() {
+    for (source, right, wrong) in [
+        ("Taper to 5 mg.", "Reduzca a {1}.", "Reduzca en {1}."),
+        (
+            "Cut the dose to 5 mg.",
+            "Baje la dosis a {1}.",
+            "Baje la dosis en {1}.",
+        ),
+        ("Go down to 5 mg.", "Baje a {1}.", "Baje en {1}."),
+        (
+            "Titrate to 20 mg.",
+            "Ajuste la dosis a {1}.",
+            "Ajuste la dosis en {1}.",
+        ),
+    ] {
+        assert_eq!(rejection(source, right), None, "{source}");
+        assert!(rejection(source, wrong).is_some(), "{source}");
+    }
+}

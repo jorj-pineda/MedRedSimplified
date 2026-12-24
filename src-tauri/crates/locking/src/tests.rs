@@ -125,7 +125,7 @@ fn does_not_read_a_place_or_a_length_of_time_as_a_limit() {
         ),
         ("Fever of 100.4°F or above.", &["100.4°F o más"]),
         (
-            "Do not give aspirin to children under 12 years.",
+            "Do not give aspirin to children under 12 years old.",
             &["", "menos de 12"],
         ),
     ]);
@@ -227,5 +227,85 @@ fn never_writes_a_limit_that_the_words_before_it_change() {
     has_spanish(&[
         ("Limit to 2 glasses of water.", &["no más de 2"]),
         ("Take up to 2 tablets.", &["hasta 2"]),
+    ]);
+}
+
+#[test]
+fn reads_an_age_only_from_clear_words() {
+    stays_original(&[
+        "Symptoms improve in most people over 6 months.",
+        "Hearing returns in many children over 3 months.",
+        "Bone density improved in adults over 2 years.",
+        "The rash fades in patients under 2 months.",
+        "Keep this away from children under 12 years.",
+        "People over 65 should ask first.",
+    ]);
+    has_spanish(&[
+        (
+            "Do not give this to children under 12 years old.",
+            &["menos de 12"],
+        ),
+        (
+            "Babies under 6 months of age need a doctor.",
+            &["menos de 6"],
+        ),
+        ("Ask first if you are aged over 65.", &["más de 65"]),
+    ]);
+}
+
+#[test]
+fn does_not_read_a_comparison_with_the_past_as_a_limit() {
+    stays_original(&[
+        "Your hemoglobin is lower than 3 months before.",
+        "Your weight is higher than 6 months earlier.",
+        "Your sodium is lower than 2 weeks prior.",
+        "Your sodium is lower than 2 or 3 days ago.",
+        "Your sodium is lower than two full weeks ago.",
+        "Your A1C is lower than 2024 levels.",
+        "Your A1C is lower than 2024.",
+        "Your blood sugar is above 2024.",
+        "You weigh more than 2 weeks before.",
+        "The scar is longer than 2 months earlier.",
+        "Your blood pressure is lower than 130 last year.",
+        "Your blood pressure is lower than 130 at your last visit.",
+        "You have coughed more than 5 times since Monday.",
+    ]);
+    has_spanish(&[
+        (
+            "Limit salt to less than 2,000 mg a day.",
+            &["menos de 2,000 mg", "al día"],
+        ),
+        ("Take no more than 4 per day.", &["no más de 4", "al día"]),
+        (
+            "Call if you have a fever for more than 2 days.",
+            &["más de 2"],
+        ),
+        ("Call if the pain lasts longer than 3 days.", &["más de 3"]),
+        ("Do not take more than 2 tablets.", &["más de 2"]),
+        ("Eat less than 2,000 calories.", &["menos de 2,000"]),
+        ("Children older than 2 years can take it.", &["más de 2"]),
+    ]);
+}
+
+#[test]
+fn does_not_read_an_ordinary_word_as_a_month() {
+    stays_original(&[
+        "Take 1 May repeat in 5 minutes.",
+        "TAKE 1 MAY REPEAT IN 5 MINUTES.",
+        "March 10 minutes in place.",
+        // The month is unclear, and a rewrite could lose it.
+        "Your visit is march 12.",
+        "Your visit is may 12.",
+        "Come on 12 march.",
+        "Come on 12 may 2026.",
+        "Walk and march 10 steps.",
+        "You may 1 day feel dizzy.",
+    ]);
+    has_spanish(&[
+        ("Take 1 may repeat in 5 minutes.", &["", ""]),
+        ("Come on 4 May 2026.", &["4 de mayo de 2026"]),
+        ("Come on May 4 at noon.", &["4 de mayo"]),
+        ("Come on March 10 for a blood test.", &["10 de marzo"]),
+        ("Come on Mar 10.", &["10 de marzo"]),
     ]);
 }
