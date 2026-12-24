@@ -66,7 +66,7 @@ This plan covers the work from an empty repository to a desktop release, followe
   - Activity restrictions and precautions
   - Warning signs, such as "call your doctor if"
   - The app does not show it yet
-  - The rules are not good enough to show on a screen. On five new summaries, 44 of 74 items were right (59%), 20 were marked as unclear or unsorted, 8 were wrong, and 2 were dangerous. Do not show the checklist until new summaries give at least 90% and no dangerous result.
+  - The rules are not good enough to show on a screen. In the first run of an independent test on ten new summaries, 133 of 176 items were right (76%), 19 were unclear or unsorted, 20 were wrong, and 4 were dangerous. The causes of the 4 are fixed, but no new text has measured the result. Do not show the checklist until new summaries give at least 90% and no dangerous result.
 - [ ] Group checklist items by category, and link each one to its source
 - [ ] Show a "no items found" state
 - [ ] Show the disclaimer on every results screen in the chosen language

@@ -9,6 +9,10 @@
 //! unclear, 8 were unsorted, 8 were wrong, and 2 were dangerous. The dangerous ones were two signs
 //! under "CALL ORTHO STAT", shown as an ordinary call. Only that fault was then fixed.
 //!
+//! An independent tester then ran ten other summaries once. Of 176 items, 133 were right (76%), 11
+//! were unclear, 8 were unsorted, 20 were wrong, and 4 were dangerous. The rules were then changed
+//! for the causes of those 4. They now show doubt more often, so the counts below are a little lower.
+//!
 //! The rules must not be used on a screen until new summaries give 90% and no dangerous result.
 
 mod common;
@@ -119,8 +123,8 @@ fn scores_the_summaries_that_were_used_to_fix_the_rules() {
         "6-table-and-boxes.txt",
     ]);
     let expected = Score {
-        right: 63,
-        unclear: 2,
+        right: 61,
+        unclear: 4,
         unsorted: 2,
         wrong: 4,
         dangerous: 0,
@@ -138,8 +142,8 @@ fn scores_the_newest_summaries() {
         "11-hip-notes.txt",
     ]);
     let expected = Score {
-        right: 46,
-        unclear: 12,
+        right: 43,
+        unclear: 15,
         unsorted: 8,
         wrong: 8,
         dangerous: 0,

@@ -76,7 +76,7 @@ fn rank(urgency: Urgency) -> u8 {
     }
 }
 
-fn check_safety(document: &str) {
+pub fn check_safety(document: &str) {
     let on_one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
 
     let lines: Vec<&str> = document.lines().collect();

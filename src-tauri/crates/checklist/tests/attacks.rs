@@ -184,7 +184,7 @@ fn raises_a_doubt_about_every_medicine_beside_a_stop() {
         ),
         (
             "Take all of your home medicines. Exception: warfarin 5 mg daily.",
-            "take unclear",
+            "unclear unclear",
         ),
         (
             "Lisinopril 10 mg daily (you were told to stop this at your last visit; please restart)",
@@ -459,4 +459,255 @@ fn keeps_a_frequency_that_wraps_after_its_number() {
         assert_eq!(items.len(), 1, "in: {document}");
         assert_eq!(items[0].lines.len(), 2);
     }
+}
+
+/// Breaks a paragraph into lines of at most `width` characters, as a letter does.
+fn wrap(paragraph: &str, width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in paragraph.split(' ') {
+        match lines.last_mut() {
+            Some(line) if line.len() + word.len() < width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines
+}
+
+#[test]
+fn never_loses_a_date_that_wraps() {
+    // A paragraph, and the dates and amounts in it that can start a line.
+    let paragraphs: [(&str, &[&str]); 6] = [
+        (
+            "You were admitted with a blood clot. Your visit with Dr. Moreau is on March 12. Do not take ibuprofen.",
+            &["March 12."],
+        ),
+        (
+            "Take prednisone 10 mg every day until January 14. Then see your doctor on Feb. 3. Bring your pills.",
+            &["January 14.", "Feb. 3."],
+        ),
+        (
+            "Take apixaban 5 mg twice a day (through June 30) and then ask your surgeon. Stay off work until May 5. You may drive after that.",
+            &["June 30)", "May 5."],
+        ),
+        (
+            "Take prednisone 40 mg on day 1. Take 20 mg on day 2. Take 10 mg after that.",
+            &["day 1.", "day 2."],
+        ),
+        (
+            "Your INR goal is 2. Take warfarin 5 mg daily. Take ibuprofen no more than a total of 3. Eat first.",
+            &["is 2.", "of 3."],
+        ),
+        (
+            "Do not lift anything heavier than 10. Pounds count. Your next visits are March 11. April 12. May 13.",
+            &["than 10.", "March 11.", "April 12.", "May 13."],
+        ),
+    ];
+    for (paragraph, dates) in paragraphs {
+        for width in 5..=paragraph.len() {
+            let lines = wrap(paragraph, width);
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            let found = checklist::find(&lines);
+            for date in dates {
+                let number = date.split(' ').next_back().unwrap();
+                let is_shown = |text: &str| text.split(' ').any(|word| word == number);
+                assert!(
+                    found.items.iter().any(|item| is_shown(&item.text))
+                        || found.unsorted.iter().any(|entry| is_shown(&entry.text)),
+                    "{date} is lost in: {lines:#?}"
+                );
+            }
+            common::check_safety(&lines.join("\n"));
+        }
+    }
+}
+
+#[test]
+fn keeps_a_wrapped_date_with_its_sentence() {
+    let document = "Your visit with Dr. Moreau is on March\n12. Do not take ibuprofen.";
+    let items = common::items(document);
+    assert_eq!(items[0].text, "Your visit with Dr. Moreau is on March 12.");
+    assert_eq!(items[0].lines, [1, 2]);
+}
+
+#[test]
+fn leaves_out_the_numbers_of_a_list() {
+    let document = "1. Keep the leg up\n2. Walk every day\n3. Do not drive";
+    let found = checklist::find(&document.lines().collect::<Vec<_>>());
+    let texts: Vec<&str> = found.items.iter().map(|item| item.text.as_str()).collect();
+    assert_eq!(texts, ["Keep the leg up", "Walk every day", "Do not drive"]);
+    assert!(found.unsorted.is_empty());
+}
+
+#[test]
+fn starts_a_section_at_every_zone_and_emergency_line() {
+    let yellow = "YELLOW ZONE - call your doctor\n- Leg swelling";
+    let doctor = "Call your doctor if you have:\n- Leg swelling";
+    let emergencies = [
+        (
+            yellow,
+            "RED ZONE - call 911 or go to the nearest emergency room",
+        ),
+        (yellow, "RED ZONE - get emergency help right away"),
+        (yellow, "RED ZONE - Emergency! Call 911."),
+        (yellow, "RED ZONE (call 911 now)"),
+        (
+            yellow,
+            "RED ZONE: go to the emergency room or call 911 right away!",
+        ),
+        (
+            "YELLOW - Call your doctor\n- Leg swelling",
+            "RED - Call 911",
+        ),
+        (
+            doctor,
+            "Go straight to the emergency room or call 911 for any of these serious problems",
+        ),
+        (
+            doctor,
+            "Call 911 immediately for signs of a heart attack or stroke",
+        ),
+        (doctor, "Go to the ER for severe pain or bleeding, such as"),
+        (
+            doctor,
+            "Emergency - call 911 or go to the ER for chest pain, and also for:",
+        ),
+        (doctor, "These problems are an emergency"),
+    ];
+    for (above, heading) in emergencies {
+        for document in [
+            format!("{above}\n{heading}\n- Chest pain\n- Face drooping"),
+            format!("{above}\n\n{heading}\n- Chest pain\n- Face drooping"),
+            format!("{above}\n{heading}\nChest pain\nFace drooping").replace("- Leg", "Leg"),
+        ] {
+            check(&[(document.as_str(), "call 911 911")]);
+        }
+    }
+    check(&[(
+        "GREEN ZONE - you are doing well\nNo swelling\nYELLOW ZONE - call the heart failure nurse today at 555-0133\nWeight goes up 3 pounds in one day\nMore swelling in your feet\nYou need more pillows to sleep\nRED ZONE - call 911\nChest pain",
+        "warning now now now 911",
+    )]);
+}
+
+#[test]
+fn doubts_a_medicine_above_a_stop_that_names_another_medicine() {
+    let cases = [
+        (
+            "Glipizide 10 mg twice daily",
+            "** STOP - replaced by insulin **",
+        ),
+        ("Glipizide 10 mg twice daily", "STOP. Replaced by insulin."),
+        (
+            "Warfarin 5 mg daily",
+            "STOP taking this - you are now on apixaban",
+        ),
+        ("Warfarin 5 mg daily", "STOPPED - use Eliquis instead"),
+        (
+            "Warfarin 5 mg daily",
+            "Stopped on 1/5 because of bleeding while you were also taking aspirin",
+        ),
+        (
+            "Enalapril 10 mg twice daily",
+            "Discontinued: switched to losartan 50 mg",
+        ),
+        (
+            "Oxycodone 5 mg every 6 hours",
+            "STOP when pain is controlled with acetaminophen",
+        ),
+        (
+            "Lisinopril 20 mg daily",
+            "The kidney doctor wants you to stop this one because your potassium was too high in the hospital this week.",
+        ),
+    ];
+    for (medicine, stop) in cases {
+        for heading in ["", "Medications\n", "MEDICATION CHANGES\n"] {
+            for document in [
+                format!("{heading}{medicine}\n{stop}"),
+                format!("{heading}{medicine}\n\n{stop}"),
+                format!("{heading}- {medicine}\n  {stop}\n- Metoprolol 25 mg daily"),
+            ] {
+                let items = common::items(&document);
+                let item = items
+                    .iter()
+                    .find(|item| item.text.starts_with(medicine))
+                    .unwrap();
+                assert!(
+                    matches!(item.category, UnclearMedication | StopMedication),
+                    "in: {document}"
+                );
+                common::check_safety_under_any_heading(&document);
+            }
+        }
+    }
+}
+
+#[test]
+fn doubts_medicines_below_a_heading_that_does_not_say_to_take_them() {
+    let headings = [
+        "Medicines from now on",
+        "Medicines from now on:",
+        "MEDICINES FROM NOW ON",
+        "MEDICATIONS PRIOR TO ADMISSION",
+        "Medications Prior to Admission",
+        "Prior to admission medications",
+        "HOME MEDICATIONS PRIOR TO ADMISSION",
+        "HOME MEDICATIONS",
+        "Home medications",
+        "Home medicines before admission",
+        "Previous medications",
+        "Medicines you were taking at home",
+        "These are the medicines you took before your stay.",
+        "What medicines was I taking before?",
+        "Pre-admission meds",
+        "Westbrook list",
+        "2. Medicines from now on",
+        "Pain medicines from now on",
+        "Medicines from now on, by Dr. Sample",
+    ];
+    for heading in headings {
+        for above in [
+            "",
+            "DISCHARGE MEDICATIONS\nApixaban 5 mg twice daily\n\n",
+            "Call your doctor if you have:\n- A fever\n\n",
+        ] {
+            for list in [
+                "\nWarfarin 5 mg daily\nLisinopril 10 mg daily",
+                "\n\nWarfarin 5 mg daily\nLisinopril 10 mg daily",
+                "\n- Warfarin 5 mg daily\n- Lisinopril 10 mg daily",
+                "\nwarfarin 5 mg tablet Take 1 tablet daily\nTake lisinopril 10 mg daily",
+            ] {
+                let document = format!("{above}{heading}{list}");
+                let items = common::items(&document);
+                for name in ["arfarin 5 mg", "isinopril 10 mg"] {
+                    let item = items.iter().find(|item| item.text.contains(name)).unwrap();
+                    assert!(
+                        matches!(item.category, UnclearMedication | StopMedication),
+                        "{name} in: {document}"
+                    );
+                }
+                common::check_safety_under_any_heading(&document);
+            }
+        }
+    }
+    check(&[
+        (
+            "CONTINUE your home medications\nLisinopril 10 mg daily",
+            "take",
+        ),
+        (
+            "Home medications to continue\nLisinopril 10 mg daily",
+            "take",
+        ),
+        ("DISCHARGE MEDICATIONS\nLisinopril 10 mg daily", "take"),
+    ]);
+}
+
+#[test]
+fn does_not_doubt_a_medicine_above_the_row_of_a_stopped_one() {
+    check(&[(
+        "Medicine Dose How often Status\nMetoprolol 25 mg daily CONTINUE\nAmlodipine 5 mg daily STOP\nAspirin 81 mg daily CONTINUE",
+        "take stop take",
+    )]);
 }

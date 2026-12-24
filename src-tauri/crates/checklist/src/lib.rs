@@ -3,28 +3,38 @@
 //! The work has three steps. `blocks` joins lines that wrap. `rules` decides what a heading or
 //! a sentence means from its words. This file combines the two and builds the items.
 //!
-//! Item text is always a copy of the source. The code guarantees these things for every document:
-//! - Every word with a letter or digit is in an item, in an item's heading, or in
-//!   `Checklist::unsorted`. Bullets and list numbers are left out. See `Draft::finish`.
+//! Item text is always a copy of the source. For every document, the code does these checks:
+//! - `source_check` compares the result with the raw lines. If a word with a letter or digit is in no
+//!   item, no heading of an item, and no unsorted text, its whole line is added to
+//!   `Checklist::unsorted`. It leaves out only the mark of a list entry: a box, "o", or a number or
+//!   letter that starts or continues a count. A number after an open sentence, such as "until March",
+//!   is not a mark. That test uses a list of words, so a number in a sentence that ends with another
+//!   word could still pass for a mark if the lines around it continue its count.
 //! - A medicine is one to take only if `rules::guard` finds no doubt in its text or its heading, and
-//!   `rules::casts_doubt` finds none in the text right before and after it. That second check skips
-//!   text about another medicine, headings of the list below, and sentences of more than 15 words.
+//!   `rules::casts_doubt` finds none in the sentence after it. That sentence counts even if it names
+//!   another medicine. Only a row that starts with its own medicine and strength, such as
+//!   "amlodipine 5 mg daily STOP", and the heading of the next list do not count. A doubt in the
+//!   sentence before it counts too, unless that one names another medicine.
+//! - A line right above a medicine that no rule knows makes the medicines below it unclear, up to the
+//!   next heading that a rule knows. If the line is a sentence with a period and does not mention
+//!   medicines, only the next medicine is unclear. Known headings, column titles, page headers, names
+//!   of hospitals, other items, and entries that name a symptom but no medicines do not count.
 //! - An item under a heading for warning signs is a warning sign, with at least the urgency that the
 //!   rules read in the heading.
 //!
-//! These checks know a list of words. Other words for "stop" or for an emergency can still get past
-//! them, and a heading that they do not know can leave the list above it open. The rules are not good
-//! enough to show on a screen yet. See `tests/summaries.rs` for the measured results.
+//! These checks know a list of words. Other words, such as "finished" for a stopped medicine, can
+//! still get past them, and an item can have a wrong heading. The rules are not good enough to show
+//! on a screen yet. See `tests/summaries.rs` for the measured results.
 //!
 //! Types that hold document text do not implement `Debug`, so that it cannot reach a log by accident.
 
-use std::collections::HashSet;
-
 mod blocks;
 mod rules;
+mod source_check;
 
 use blocks::Block;
 use rules::{Guard, Style};
+use source_check::has_letter_or_digit;
 
 /// Stands in for a character that could not be read. The `extraction` crate uses the same mark.
 const UNKNOWN_CHARACTER: char = '\u{FFFD}';
@@ -219,6 +229,34 @@ fn is_care(topic: Topic) -> bool {
     )
 }
 
+/// Whether a block starts with a medicine.
+fn is_medicine_entry(block: &Block) -> bool {
+    let first = rules::sentences(&block.text)
+        .first()
+        .map_or("", |(start, end)| &block.text[*start..*end]);
+    rules::heading(&block.text).is_none()
+        && (rules::names_one_medicine(first) || rules::category(first).is_some_and(is_medicine))
+}
+
+/// Whether a line about a zone, 911, or the emergency room has a list of signs below it.
+fn starts_signs(block: &Block, next: &Block) -> bool {
+    if rules::starts_with_zone(&block.text) {
+        return rules::urgent_heading(&next.text).is_none();
+    }
+    // In a list, "Lips turn blue - call 911" is an entry with its own sign.
+    if block.bulleted {
+        return false;
+    }
+    if next.bulleted {
+        return !rules::is_whole_warning(&block.text);
+    }
+    let is_sign = matches!(
+        rules::category(&next.text),
+        None | Some(Category::WarningSign(_))
+    );
+    is_sign && rules::heading(&next.text).is_none() && rules::introduces_list(&block.text)
+}
+
 /// The section that starts below this block, if the block is a heading.
 fn section_below(
     block: &Block,
@@ -236,6 +274,15 @@ fn section_below(
         && rules::heading(text).is_some_and(is_care)
     {
         return None;
+    }
+    // "RED ZONE - call 911 or go to the nearest emergency room" always starts a new list.
+    if let Some(urgency) = rules::urgent_heading(text)
+        && next.is_some_and(|next| starts_signs(block, next))
+    {
+        return Some(start_section(
+            Topic::Items(Category::WarningSign(urgency)),
+            heading,
+        ));
     }
     if let Some(topic) = rules::heading(text) {
         let mut section = start_section(topic, heading);
@@ -259,6 +306,26 @@ fn section_below(
         return Some(section);
     }
 
+    // "Drive" below "Do not:" is an entry, even if the next entry is about pills.
+    let is_forbidden_entry =
+        is_care(current.topic) && current.guard != Guard::None && !rules::names_medicine_list(text);
+    // So is "Pain that does not go away with medicine" in a list of warning signs.
+    let is_sign = matches!(current.topic, Topic::Items(Category::WarningSign(_)))
+        && rules::names_own_symptom(text);
+    if next.is_some_and(is_medicine_entry)
+        && !is_forbidden_entry
+        && !is_sign
+        && rules::could_be_about_medicines_below(text, block.bulleted)
+    {
+        let topic = if rules::names_medicine_list(text) {
+            Topic::Items(Category::UnclearMedication)
+        } else {
+            Topic::Unknown
+        };
+        let mut section = start_section(topic, heading);
+        section.guard = Guard::Forbids;
+        return Some(section);
+    }
     // From here on, only the place or the style of the line shows that it is a heading.
     // That is not enough to end a list of warning signs.
     if matches!(current.topic, Topic::Items(Category::WarningSign(_))) {
@@ -523,23 +590,27 @@ impl Draft {
                 continue;
             }
             let (first, last) = self.sources[index];
+            let before = self.segments[..first].last();
+            let after = self.segments.get(last + 1);
+            // The text after a medicine can be about it, even if it names another one, as in
+            // "STOP - replaced by insulin".
+            let doubt_after = after.is_some_and(|after| {
+                !after.is_clear_heading
+                    && rules::casts_doubt(&after.text)
+                    && !rules::is_medicine_row(&after.text)
+            });
             // "Do not stop aspirin. Stopping it can cause a stroke." is about aspirin only.
-            let is_about_another = |neighbor: Option<&Item>| {
-                neighbor.is_some_and(|item| rules::names_one_medicine(&item.text))
+            let is_about_another = |before: &Segment| {
+                let item_before = index.checked_sub(1).map(|before| &self.items[before]);
+                rules::names_one_medicine(&before.text)
+                    || before.in_item
+                        && item_before.is_some_and(|item| rules::names_one_medicine(&item.text))
             };
-            let is_doubtful =
-                |segment: &Segment| !segment.is_clear_heading && rules::casts_doubt(&segment.text);
-            let item_before = index
-                .checked_sub(1)
-                .filter(|before| self.sources[*before].1 + 1 == first);
-            let item_after = self
-                .sources
-                .get(index + 1)
-                .filter(|(start, _)| *start == last + 1);
-            let doubt_before = self.segments[..first].last().is_some_and(is_doubtful)
-                && !is_about_another(item_before.map(|before| &self.items[before]));
-            let doubt_after = self.segments.get(last + 1).is_some_and(is_doubtful)
-                && !is_about_another(item_after.map(|_| &self.items[index + 1]));
+            let doubt_before = before.is_some_and(|before| {
+                let is_doubtful = !before.is_clear_heading && rules::casts_doubt(&before.text);
+                let is_unknown = !before.in_item && !rules::is_known_note(&before.text);
+                is_unknown || is_doubtful && !is_about_another(before)
+            });
 
             let category = match rules::guard(&item.text) {
                 Guard::Stops => Category::StopMedication,
@@ -553,10 +624,9 @@ impl Draft {
 
     /// Lists everything that no item shows, and marks what could not be read.
     fn finish(self, lines: &[&str]) -> Checklist {
-        let mut items = self.items;
         let mut unsorted: Vec<Unsorted> = Vec::new();
         for segment in self.segments {
-            if !segment.in_item && has_words(&segment.text) {
+            if !segment.in_item && has_letter_or_digit(&segment.text) {
                 unsorted.push(Unsorted {
                     text: segment.text,
                     lines: segment.lines,
@@ -565,17 +635,22 @@ impl Draft {
                 });
             }
         }
-        // This step promises that nothing disappears, so it reads the source again and does not
-        // trust the steps above. It also adds the page headers.
-        for number in lines_with_missing_words(lines, &items, &unsorted) {
-            unsorted.push(Unsorted {
+        let mut found = Checklist {
+            items: self.items,
+            unsorted,
+        };
+        // The steps above can lose a word, so this compares the result with the raw lines. It adds
+        // every line with a missing word, such as a page header. A line can then be shown twice.
+        for number in source_check::lines_with_missing_words(lines, &found) {
+            let heading = heading_above(&found.items, &found.unsorted, number);
+            found.unsorted.push(Unsorted {
                 text: lines[number - 1].trim().to_string(),
                 lines: vec![number],
-                heading: heading_above(&items, &unsorted, number),
+                heading,
                 fully_readable: true,
             });
         }
-        unsorted.sort_by_key(|entry| entry.lines[0]);
+        found.unsorted.sort_by_key(|entry| entry.lines[0]);
 
         let is_readable = |own: &[usize], heading: &Option<Heading>| {
             let heading_lines = heading.iter().flat_map(|heading| &heading.lines);
@@ -583,18 +658,14 @@ impl Draft {
                 .chain(heading_lines)
                 .any(|number| lines[number - 1].contains(UNKNOWN_CHARACTER))
         };
-        for item in &mut items {
+        for item in &mut found.items {
             item.fully_readable = is_readable(&item.lines, &item.heading);
         }
-        for entry in &mut unsorted {
+        for entry in &mut found.unsorted {
             entry.fully_readable = is_readable(&entry.lines, &entry.heading);
         }
-        Checklist { items, unsorted }
+        found
     }
-}
-
-fn has_words(text: &str) -> bool {
-    text.contains(|c: char| c.is_alphanumeric() || c == UNKNOWN_CHARACTER)
 }
 
 /// The heading of the text just above a line.
@@ -608,50 +679,6 @@ fn heading_above(items: &[Item], unsorted: &[Unsorted], number: usize) -> Option
         .filter(|(line, _)| *line < number)
         .max_by_key(|(line, _)| *line)
         .and_then(|(_, heading)| heading.clone())
-}
-
-/// The lines with a word that no item, no heading of an item, and no unsorted text shows.
-fn lines_with_missing_words(lines: &[&str], items: &[Item], unsorted: &[Unsorted]) -> Vec<usize> {
-    let mut texts: Vec<(&[usize], &str)> = Vec::new();
-    for item in items {
-        texts.push((&item.lines, &item.text));
-        if let Some(heading) = &item.heading {
-            texts.push((&heading.lines, &heading.text));
-        }
-    }
-    for entry in unsorted {
-        texts.push((&entry.lines, &entry.text));
-    }
-
-    // The words of each text, and which texts show a part of each line.
-    let mut words: Vec<HashSet<&str>> = Vec::new();
-    let mut texts_of_line: Vec<Vec<usize>> = vec![Vec::new(); lines.len()];
-    for (index, (numbers, text)) in texts.iter().enumerate() {
-        words.push(text.split_whitespace().collect());
-        for number in *numbers {
-            texts_of_line[number - 1].push(index);
-        }
-    }
-
-    let mut missing = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        let texts = &texts_of_line[index];
-        // The text joins "follow-" and "up", so a word can also be a part of a shown word.
-        let is_shown = |word: &str| {
-            texts.iter().any(|index| words[*index].contains(word))
-                || texts
-                    .iter()
-                    .any(|index| words[*index].iter().any(|shown| shown.contains(word)))
-        };
-        let (_, text) = rules::split_bullet(line.trim());
-        if text
-            .split_whitespace()
-            .any(|word| has_words(word) && !is_shown(word))
-        {
-            missing.push(index + 1);
-        }
-    }
-    missing
 }
 
 /// Combines what a sentence says with the heading above it. Text that no rule understands gives
@@ -717,10 +744,16 @@ fn category_in_section(
         }
         (Topic::Items(_), None) if is_vague => return None,
         // A name that no list has. It could also be something else.
-        (Topic::Items(Medication), None) if sentence.split_whitespace().count() <= 3 => {
+        (Topic::Items(Medication | UnclearMedication), None)
+            if sentence.split_whitespace().count() <= 3 =>
+        {
             UnclearMedication
         }
-        (Topic::Items(Medication), None) => return None,
+        (Topic::Items(Medication | UnclearMedication), None)
+            if !rules::names_one_medicine(sentence) =>
+        {
+            return None;
+        }
         (Topic::Items(Appointment), None) => return None,
         (Topic::Items(category), None) => category,
     };
@@ -729,10 +762,8 @@ fn category_in_section(
     }
     let could_hide_a_word =
         sentence.contains(UNKNOWN_CHARACTER) && !rules::starts_with_instruction(sentence);
-    // Under a heading in unknown words, a dose alone does not prove that it is one to take.
-    let has_no_proof = section.topic == Topic::Unknown
-        && section.heading.is_some()
-        && !rules::tells_to_take(sentence);
+    // A heading in unknown words could say that these are old medicines.
+    let has_no_proof = section.topic == Topic::Unknown && section.heading.is_some();
     Some(match section.guard {
         Guard::Stops => StopMedication,
         // "Take ibuprofen" under "Do not:".
