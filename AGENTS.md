@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `rewriting` crate translates one segment into plain Spanish with a local model, and the `locking` crate protects its values. The app does not use either one yet. Everything else below describes the agreed design, not existing code.
+The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `rewriting` crate translates one segment into plain Spanish with a local model, and the `locking` crate protects its values. The `checklist` crate finds checklist items with rules. The app does not use any of these three yet. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -98,10 +98,11 @@ Items marked "planned" do not exist yet.
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
 │   ├── deny.toml         Allowed licenses and blocked networking crates
 │   ├── crates/
+│   │   ├── checklist/    Finds checklist items in the original text with rules
 │   │   ├── extraction/   Reads text and its position from PDFs, and draws their pages
 │   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
 │   │   └── rewriting/    Runs the language model, checks each translation, and falls back to the original
-│   │                     Planned crates: checklist, storage
+│   │                     Planned crate: storage
 │   ├── pdfium/           Downloaded PDFium library, not committed
 │   └── resources/        Planned: OCR data files (no language model weights)
 ├── src/                  React frontend

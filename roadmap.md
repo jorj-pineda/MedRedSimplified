@@ -60,11 +60,13 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Build an English and Spanish glossary of medical terms and abbreviations
 - [ ] Highlight locked values, dates, and instructions, with the image crop beside values from OCR
 - [ ] Label the order of numeric dates, or flag them as ambiguous
-- [ ] Build a rules-based checklist from the original text:
+- [x] Build a rules-based checklist from the original text:
   - Medication instructions
   - Follow-up appointments
   - Activity restrictions and precautions
   - Warning signs, such as "call your doctor if"
+  - The app does not show it yet
+  - On sentences that the rules had not seen, 24 of 40 texts gave exactly the right items. [The tests](src-tauri/crates/checklist/tests/untuned.rs) list the known misses.
 - [ ] Group checklist items by category, and link each one to its source
 - [ ] Show a "no items found" state
 - [ ] Show the disclaimer on every results screen in the chosen language
