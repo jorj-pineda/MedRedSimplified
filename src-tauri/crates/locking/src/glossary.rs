@@ -41,8 +41,8 @@ pub const TERMS: &[Term] = &[
     term(r"Q\.D\b\.?|QD\b", "once a day", "una vez al día"),
     term(r"QAM\b", "every morning", "cada mañana"),
     term(r"QPM\b", "every afternoon or evening", "cada tarde o noche"),
-    term(r"P\.R\.N\b\.?|PRN\b", "as needed", "cuando lo necesite"),
-    term(r"(?:as|if|when) needed\b", "", "cuando lo necesite"),
+    term(r"P\.R\.N\b\.?|PRN\b", "as needed", "solo si lo necesita"),
+    term(r"(?:as|if|when) needed\b", "", "solo si lo necesita"),
     term(r"once[ -](?:daily|a day|per day)\b", "", "una vez al día"),
     term(
         r"twice[ -](?:daily|a day|per day)\b",
