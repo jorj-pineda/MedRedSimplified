@@ -12,9 +12,10 @@ use crate::segments::{has_word, is_in, words};
 /// These show that a line is about a medicine, also when the app does not know its name. An "s" at
 /// the end does not matter.
 const FORMS_AND_UNITS: &str = "
-    cap caplet capsule cc cream dose drop g gm gram gtt inhaler iu lozenge mcg meq mg ml ointment
-    packet patch patches pill puff scoop spray suppositories suppository syrup tab tablespoon tablet
-    tbsp teaspoon tsp u ug units vial µg μg
+    cap caplet capsule cc cream dose drop g gel gm gram gtt gum inhaler injection iu lotion lozenge
+    mcg meq mg ml ointment oxygen packet patch patches pen pill powder puff scoop shampoo solution
+    spray suppositories suppository syrup tab tablespoon tablet tbsp teaspoon tsp u ug units vial µg
+    μg
 ";
 
 /// With one of these, "104 mg/dL" is a lab result.
@@ -22,7 +23,9 @@ const LAB_UNITS: &[&str] = &["/dl", "/l", "/mcl", "/ul", "/µl", "/μl"];
 
 /// A sentence that starts with one of these can be about a medicine on another line, as in "Take it
 /// with food."
-const DIRECTIONS: &str = "apply inhale inject swallow take";
+const DIRECTIONS: &str = "
+    apply chew dissolve inhale inject mix place put rub swallow take use
+";
 
 /// In a line that starts with one of these, "every day" says nothing about a medicine.
 const ACTIVITIES: &str = "check exercise measure rest sleep walk weigh";
@@ -32,29 +35,41 @@ const STOPS: &str = "
     canceled cancelled completed discontinue discontinued held pause paused stop stopped
 ";
 
-/// Any other status. "Started" and "continued" are not here, because "Started in the hospital" and
-/// "Continued from page 1" do not say what happens now.
+/// "Started" and "continued" are not here, because "Started in the hospital" and "Continued from
+/// page 1" do not say what happens now.
+const OTHER_STATUSES: &str = "continue hold new restart start";
+
+/// After one of these, a dose can be the old one, and the new one can be on the next line. So the
+/// line must also give the new dose.
 const CHANGES: &str = "
-    change changed continue decrease decreased hold increase increased new reduce reduced restart
-    resume start
+    change changed decrease decreased increase increased reduce reduced
 ";
 
-/// Before one of these, a word from `CHANGES` is not a status, as in "Start with 1 tablet", "Change
-/// the patch every 3 days", and "Hold the inhaler and take 2 puffs".
+/// The model translates these as "summary" or "summarize".
+const MISTRANSLATED: &str = "resume resumed";
+
+/// Before one of these, a word from `OTHER_STATUSES` or `CHANGES` is not a status, as in "Start with
+/// 1 tablet", "Change the patch every 3 days", and "Hold the inhaler and take 2 puffs".
 const NOT_A_STATUS_BEFORE: &str = "
     a after an and at before by date dose each every for from gradually if in inhaler it on patch
     slowly the this time to until when with your
 ";
 
-/// Whether a line is about a medicine and does not say what happens to it.
+/// Whether a line is about a medicine and does not say clearly what happens to it.
 pub fn lacks_status(text: &str) -> bool {
+    if first_words(text)
+        .next()
+        .is_some_and(|word| is_in(MISTRANSLATED, &word))
+    {
+        return true;
+    }
     if !is_about_medicine(text) {
         return false;
     }
     let mut words = first_words(text);
     let first = words.next().unwrap_or_default();
     let second = words.next().unwrap_or_default();
-    if is_in("never dont don't don’t", &first) || first == "do" && second == "not" {
+    if is_in("never dont don't don’t", &first) || (first == "do" && second == "not") {
         // "Do not chew it. Take 1 tablet every day." forbids only the first part.
         let ends = [". ", "; ", "! "]
             .into_iter()
@@ -66,11 +81,23 @@ pub fn lacks_status(text: &str) -> bool {
     if is_in(STOPS, &first) {
         return false;
     }
-    let is_change = is_in(CHANGES, &first) && !is_in(NOT_A_STATUS_BEFORE, &second)
-        || first == "keep" && second == "taking";
+    let is_status =
+        is_in(OTHER_STATUSES, &first) || (is_in(CHANGES, &first) && gives_new_dose(text));
+    let says_what_happens = (is_status && !is_in(NOT_A_STATUS_BEFORE, &second))
+        || (first == "keep" && second == "taking");
     // "CONTINUE: Glipizide 5 mg (stopped 03/04)" says two things.
     let mut others = std::iter::once(second).chain(words);
-    !is_change || others.any(|word| word == "hold" || is_in(STOPS, &word))
+    !says_what_happens || others.any(|word| word == "hold" || is_in(STOPS, &word))
+}
+
+/// Finds "to 20 mg", "take 1/2 tablet" and "now 25 mg", but not "every 4 to 6 hours".
+fn gives_new_dose(text: &str) -> bool {
+    let words: Vec<String> = first_words(text).collect();
+    let is_number = |word: &str| word.starts_with(|c: char| c.is_numeric());
+    words.windows(3).any(|three| {
+        let is_range = three[1] == "to" && is_number(&three[0]);
+        is_in("to take now", &three[1]) && is_number(&three[2]) && !is_range
+    })
 }
 
 /// The words after the bullet or the number of an item.
@@ -87,7 +114,8 @@ fn first_words(text: &str) -> impl Iterator<Item = String> {
     words(text).filter(|word| !word.is_empty())
 }
 
-/// If this is not clear, the answer is yes. A name alone is enough.
+/// A name that the app knows is enough. With another name, the line needs a form, a unit, how often
+/// to take it, or a word such as "take".
 fn is_about_medicine(text: &str) -> bool {
     let line = TextLine {
         text: text.to_string(),
@@ -163,6 +191,41 @@ mod tests {
             "Hold the inhaler and take 2 puffs.",
             "New dose: 1 tablet twice a day",
             "Start date: 03/04/2026. Zorvexa 5 mg.",
+            "Zorvexa 1% gel. Use as directed.",
+            "Oxygen by nasal cannula.",
+            "Rub on the skin at night.",
+        ] {
+            assert!(lacks_status(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn keeps_a_change_that_can_show_the_old_dose() {
+        for text in [
+            "CHANGED: Metoprolol tartrate 50 mg tablet twice a day.",
+            "INCREASE: Lisinopril 10 mg once daily.",
+            "CHANGED: Warfarin 5 mg every evening.",
+            "CHANGED: Zorvexa 5 mg every 4 to 6 hours.",
+            "CHANGED: Zorvexa 5 mg tablet to help your heart.",
+            "Reduced: Zorvexa 5 mg.",
+        ] {
+            assert!(lacks_status(text), "{text}");
+        }
+        for text in [
+            "CHANGED: Zorvexa 25 mg tablet. Take 1/2 tablet (12.5 mg) PO BID.",
+            "INCREASE Zorvexa to 20 mg once daily.",
+            "• DECREASE: Zorvexa from 40 mg to 20 mg every morning.",
+            "CHANGED: Zorvexa, now 25 mg twice a day.",
+        ] {
+            assert!(!lacks_status(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn keeps_resume_in_english() {
+        for text in [
+            "RESUME: Metformin 500 mg twice daily.",
+            "Resume your normal diet.",
         ] {
             assert!(lacks_status(text), "{text}");
         }
