@@ -2,7 +2,7 @@
 
 This experiment compared two engines that read text from scans and phone photos: PP-OCRv5 and Tesseract 5. PP-OCRv5 made far fewer mistakes in doses, dates, and lab values.
 
-The scripts and the output of the first accuracy test are on the [`experiment/ocr`](https://github.com/jorj-pineda/MedRedSimplified/tree/experiment/ocr/experiment) branch. The network checks, the program sizes, and the second test were done separately, and their output is not on the branch. All text was invented. The app does not use OCR yet.
+The scripts and the output of the first accuracy test are on the [`experiment/ocr`](https://github.com/jorj-pineda/MedRedSimplified/tree/experiment/ocr/experiment) branch. The network checks, the program sizes, and the second test were done separately, and their output is not on the branch. All text was invented. The `ocr` crate now uses the chosen engine, but the app does not use the crate yet. See [The `ocr` crate](#the-ocr-crate).
 
 ## Decision
 
@@ -132,7 +132,65 @@ With default features, both crates use a networking crate that `deny.toml` block
 6. **Do not clean images by default.** At full size, PP-OCRv5 made more mistakes on cleaned images. Straightening the page may still help to rebuild rows.
 7. **Keep the 1600-pixel limit.** It used about a quarter of the memory and made fewer mistakes. This matters for basic mode, which has a target of 4 GB of RAM.
 
+## The `ocr` crate
+
+`src-tauri/crates/ocr` reads one page image with the setup above. These results come from December 24, 2026, on an M1 Pro with other programs running.
+
+### Accuracy of the crate
+
+| Images | Clinical values | Wrong | Missing | Wrong values with a mark | Right values with a mark | Lab rows kept together |
+|---|---|---|---|---|---|---|
+| The 138 images of the first test | 10,442 | 89 | 17 | 89 | 6% | 97% |
+| 45 images of 5 new pages, in 5 other fonts | 5,229 | 130 | 8 | 125 | 8% | 95% |
+
+- **Trust the second row more.** The rules for the marks were written after seeing the mistakes of the first test. The new pages were made afterwards. Two rules were added later for 3 of the 5 mistakes without a mark, so they are not in these numbers. The other two were the unit `mIU/L` read as `mlU/L`.
+- "Right values with a mark" leaves out `H` and `L` flags, because every flag gets a mark.
+- **A missing value usually has no mark**, because there is no text to mark. Most of the missing values were flags.
+- The crate kept all lab rows together on pages tilted by up to 6 degrees. **On photos taken at a strong angle, it mixed up many rows.** It kept 25 of 70 at the strongest angle in the first test, and 50 of 90 at a medium angle on the new pages.
+
+### Size, speed, and memory
+
+On macOS, the app would grow by about 45 MB: from 12.6 MB to 44.5 MB for the program, and 12.7 MB for the models.
+
+| Image | Time | Peak memory |
+|---|---|---|
+| 300 dpi scan | 1.0 s | 602 MB |
+| 150 dpi scan | 1.3 s | 460 MB |
+| 12-megapixel photo | 1.3 s | 582 MB |
+
+Loading the models takes 0.1 seconds more. This is with 4 threads.
+
+**Unloading the engine does not make the app smaller on macOS.** After the engine was dropped, only 14 MB was still in use, but macOS kept counting about 440 MB for the process, also 20 seconds later. The process can use that memory again: 300 MB of new data did not make it grow. Turning off ONNX Runtime's memory pool did not help. To give the memory back before the language model loads, run the engine in a worker process and end it. Nobody has measured this on Windows.
+
+### Files
+
+`scripts/fetch-ocr.py` downloads these files and checks each one. None of them is in the repository.
+
+| File | Source | License |
+|---|---|---|
+| `find-text.onnx` (4.8 MB) | PP-OCRv5 mobile text finder from PaddleOCR, converted by the `oar-ocr` project | Apache-2.0 |
+| `read-text.onnx` (7.9 MB) | PP-OCRv5 English mobile reader from PaddleOCR, converted by the `oar-ocr` project | Apache-2.0 |
+| `characters.txt` (1 KB) | The characters that the reader knows, from PaddleOCR | Apache-2.0 |
+| `libonnxruntime.a` or `onnxruntime.lib` | ONNX Runtime 1.31.0, built by the `ort` project | MIT. It contains other open-source libraries, which its `ThirdPartyNotices.txt` lists. |
+
+The Windows archive also holds Microsoft's `DirectML.dll`, which is not open source. The script leaves it out. ONNX Runtime refers to that library, but Windows only loads it if a program asks for the GPU, and this app does not.
+
+### Proof that nothing is sent
+
+`scripts/check-no-upload.js` searches a library or program for the code that uploads usage data. CI runs it on macOS and Windows.
+
+| File | macOS | Windows |
+|---|---|---|
+| Microsoft's official ONNX Runtime 1.31.0 | Fails. It contains the upload library and its address. | Fails. It contains the ID that tells Windows to upload its events. |
+| The build from the `ort` project | Passes | Passes |
+
+- **On Windows, an address search is not enough.** Microsoft's file has no upload address. It marks its events with a group ID, and a Windows service uploads them. The `ort` build does not have that ID.
+- The `ort` build for Windows can still write events that a tool on the same computer can record. The crate turns them off when it starts.
+- On macOS, the test program has no network functions. It also reads a page with the network and all file writing blocked.
+
 ## Limits
+
+- The crate ran on Windows only in CI, on the fake scans of the fixtures.
 
 - A program made the images. Nobody has tested a real scanner, a phone camera, a crumpled page, or a printed form.
 - The two tests had only 11 pages, and used the same kinds of image damage. The same values repeat across images, so the counts are not independent.

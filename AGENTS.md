@@ -2,7 +2,7 @@
 
 MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
 
-The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `rewriting` crate translates one segment into plain Spanish with a local model, and the `locking` crate protects its values. The `checklist` crate finds checklist items with rules. The app does not use any of these three yet. Everything else below describes the agreed design, not existing code.
+The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `ocr` crate reads the text of one page image with PP-OCRv5. The `rewriting` crate translates one segment into plain Spanish with a local model, and the `locking` crate protects its values. The `checklist` crate finds checklist items with rules. The app does not use any of these four yet. Everything else below describes the agreed design, not existing code.
 
 ## Core principles
 
@@ -33,7 +33,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Rust backend.** It owns import, OCR, value locking, inference, validation, checklist extraction, and storage.
 - **Tauri v2 shell with a React frontend.** The frontend has no direct file, shell, or network access. It calls a small set of Tauri commands.
 - **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
-- **OCR engine.** Run the PP-OCRv5 mobile models through the `oar-ocr` crate on both platforms, with Tesseract as the backup. Keep the engine replaceable. Do not ship Microsoft's official ONNX Runtime files, because they send telemetry by default. See [the OCR results](docs/ocr.md).
+- **OCR engine.** Run the PP-OCRv5 mobile models through the `oar-ocr` crate on both platforms, with Tesseract as the backup. Keep the engine replaceable. Do not ship Microsoft's official ONNX Runtime files, because they send telemetry by default. `scripts/check-no-upload.js` finds the code that does it. See [the OCR results](docs/ocr.md).
 - **Language model.** Run Gemma 4 E4B through `llama.cpp`, with Qwen3.5 4B as the backup. The file is a 5.2 GB download. Its translations are not good enough to release yet. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage.** Use encrypted SQLite, with the key in the OS keychain.
 
@@ -96,23 +96,25 @@ Items marked "planned" do not exist yet.
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
+│   ├── .cargo/config.toml Tells the build where ONNX Runtime is, and turns its telemetry off
 │   ├── deny.toml         Allowed licenses and blocked networking crates
 │   ├── crates/
 │   │   ├── checklist/    Finds checklist items in the original text with rules
 │   │   ├── extraction/   Reads text and its position from PDFs, and draws their pages
 │   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
+│   │   ├── ocr/          Reads text and its position from page images, and marks what needs care
 │   │   └── rewriting/    Runs the language model, checks each translation, and falls back to the original
 │   │                     Planned crate: storage
-│   ├── pdfium/           Downloaded PDFium library, not committed
-│   └── resources/        Planned: OCR data files (no language model weights)
+│   ├── ocr-files/        Downloaded OCR models and ONNX Runtime library, not committed
+│   └── pdfium/           Downloaded PDFium library, not committed
 ├── src/                  React frontend
 │   ├── strings.ts        English and Spanish interface text
 │   ├── backend.ts        The only file that calls the Rust backend
 │   ├── components/       Planned: UI components
 │   └── views/            Document and page views. Planned: checklist view
 ├── tests/
-│   └── fixtures/         Synthetic discharge summary and lab report, with expected values
-├── scripts/              CI checks, the PDFium download, and the test document generator
+│   └── fixtures/         Synthetic discharge summary and lab report, with expected values and fake scans
+├── scripts/              CI checks, the PDFium and OCR downloads, and the test document generator
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
@@ -132,12 +134,14 @@ Install these tools first:
 - Rust 1.95 or later, with `rustfmt` and `clippy`
 - The [Tauri system dependencies](https://v2.tauri.app/start/prerequisites/) for your platform. On macOS, install the Xcode Command Line Tools.
 - [CMake](https://cmake.org/download/), to build `llama.cpp`. On Windows, also install [LLVM](https://github.com/llvm/llvm-project/releases). The first build takes a few minutes.
+- [uv](https://docs.astral.sh/uv/), to download the OCR files and to draw the test documents. It runs the Python scripts.
 
 Run these commands from the repository root:
 
 ```bash
 npm ci                             # Install frontend dependencies
 node scripts/fetch-pdfium.js       # Download the pinned PDFium library. The app does not build without it.
+uv run scripts/fetch-ocr.py        # Download the pinned OCR models and ONNX Runtime. The `ocr` crate does not build without them.
 npm run tauri dev                  # Run the app with hot reload
 npm run tauri build -- --no-bundle # Build the release binary without an installer
 
@@ -154,7 +158,19 @@ Run these commands from `src-tauri/`:
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked # Needs the PDFium library
+cargo test --workspace --locked # Needs the PDFium library and the OCR files
+```
+
+Run cargo from `src-tauri/`, because `src-tauri/.cargo/config.toml` tells it where ONNX Runtime is. To see what the `ocr` crate reads in a PNG file, use this command. It prints the text, so use invented text only:
+
+```bash
+cargo run --release -p ocr --example read -- ../tests/fixtures/scans/lab-report-1-noisy.png
+```
+
+After any change to ONNX Runtime, check that it cannot upload usage data. CI does this on both platforms:
+
+```bash
+node scripts/check-no-upload.js src-tauri/ocr-files/libonnxruntime.a # On Windows: onnxruntime.lib
 ```
 
 To test a change to the prompt, the model, or the checks, download [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB) and translate a text file. The command prints the text, so use invented text only:
@@ -172,10 +188,10 @@ node scripts/check-npm-licenses.js                                # Licenses of 
 
 `src-tauri/deny.toml` blocks common networking crates. Do not remove an entry to make a check pass. The model download is the only feature that may need an exception.
 
-To change the test documents, edit `scripts/make-fixtures.py`, then run it with [uv](https://docs.astral.sh/uv/):
+To change the test documents or the fake scans, edit `scripts/make-fixtures.py`, then run it:
 
 ```bash
-uv run scripts/make-fixtures.py # Write the PDFs, expected text, and expected values
+uv run scripts/make-fixtures.py # Write the PDFs, fake scans, expected text, and expected values
 ```
 
 Mark a command as working only after the pull request that makes it work lands.

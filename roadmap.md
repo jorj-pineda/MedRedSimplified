@@ -41,12 +41,16 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Read filled form fields, which the page image shows but the extracted text leaves out
 - [x] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos, and [record the results](docs/ocr.md)
   - PP-OCRv5 was chosen. Windows, real scans, real photos, and Apple Vision are not tested yet.
-- [ ] Integrate PP-OCRv5
-  - Raise the Rust version to 1.95, and allow the BSL-1.0 license in `deny.toml`
-  - Use an ONNX Runtime build without telemetry, and test that the shipped library cannot upload data
-  - Build and run it on Windows
-  - Flag dates, doses, and lab values that contain a letter in place of a digit, or have an unusual form
+- [x] Read one page image with PP-OCRv5 in the `ocr` crate, on macOS and Windows
+  - It uses an ONNX Runtime build without telemetry, and CI checks that the library cannot upload data
+  - It marks low confidence, letters in place of digits, unusual numbers, and `H` or `L` flags
+- [ ] Connect the `ocr` crate to the app
+  - Put the models and their license files in the app
+  - Turn off ONNX Runtime telemetry at the start of `main`, before other threads start
   - Show the image of the whole lab row, because the engine can miss an `H` or `L` flag
+  - Convert positions on PDF pages that the file rotates
+  - Shrink photos above 25 megapixels
+- [ ] Read pages that are sideways or upside down
 - [ ] Choose the text layer or OCR for each page, and detect bad text layers
 - [ ] Keep each lab value with its test name, unit, and reference range
 - [ ] Mark low-confidence text, and flag handwriting where the app can detect it
@@ -122,6 +126,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 > Goal: show that documents stay on the device.
 
 - [ ] Move PDF parsing, OCR, and inference to a worker process with no network access
+  - End the OCR process before the language model loads, because macOS keeps about 440 MB for a process after OCR
 - [ ] Sandbox the worker as described in [the network blocking results](docs/network-blocking.md), and keep every tested route as an automated test
 - [ ] Repeat the network blocking experiment on Windows 11, and test GPU use inside an AppContainer
 - [ ] Audit dependencies for network calls
@@ -156,7 +161,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Choose how to sign the Windows app
 - [ ] Build a `.dmg` for Apple Silicon Macs
 - [ ] Build an `.msi` or `.exe` installer for Windows
-- [ ] Include the PDFium license files in the installers
+- [ ] Include the license files of PDFium, ONNX Runtime, and the OCR models in the installers
 - [ ] Publish installers from a GitHub Actions release workflow
 - [ ] Choose where to host the model file, and check the host's file size limit
 - [ ] Complete the README with installation steps, screenshots, and a usage guide
