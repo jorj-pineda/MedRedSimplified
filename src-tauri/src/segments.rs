@@ -433,12 +433,14 @@ fn is_next_line_of_paragraph(above: &Line, below: &Line) -> bool {
         && is_aligned
 }
 
-/// Two columns can share a line, as can the cells of a table. A gap after a bullet is normal.
+/// Two columns can share a line, as can the cells of a table. A gap after a bullet is normal. Boxes
+/// can keep two words apart also without a wide gap.
 fn has_wide_gap(line: &Line) -> bool {
     let start = usize::from(starts_item(line));
-    line.tokens[start..]
-        .windows(2)
-        .any(|pair| pair[1].bounds.left - pair[0].bounds.right > token_height(&pair[1]))
+    line.tokens[start..].windows(2).any(|pair| {
+        let gap = pair[1].bounds.left - pair[0].bounds.right;
+        pair[1].may_be_apart || gap > token_height(&pair[1])
+    })
 }
 
 /// A number that ends a sentence can be alone on a line, so a row needs more than that.
@@ -560,6 +562,7 @@ pub mod tests {
                     text,
                     bounds,
                     hidden: false,
+                    may_be_apart: false,
                 });
             }
             if !tokens.is_empty() {
@@ -601,6 +604,14 @@ pub mod tests {
             assert_eq!(next, page.lines.len());
         }
         sent
+    }
+
+    #[test]
+    fn keeps_a_line_with_words_that_boxes_may_keep_apart() {
+        let mut pages = layout(&[&["Take with food.", "Rest in bed. Drink water every day."]]);
+        assert_eq!(sent_from(&pages).len(), 2);
+        pages[0].lines[1].tokens[3].may_be_apart = true;
+        assert_eq!(sent_from(&pages), ["Take with food."]);
     }
 
     #[test]
