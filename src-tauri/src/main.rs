@@ -10,7 +10,9 @@ use std::time::Instant;
 use closing::Closing;
 use document::Documents;
 use extraction::PdfReader;
-use tauri::{Manager, Window, WindowEvent};
+use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
+use tauri::webview::PageLoadEvent;
+use tauri::{Manager, Window, WindowEvent, Wry};
 
 fn main() {
     let builder = tauri::Builder::default();
@@ -23,8 +25,25 @@ fn main() {
             let _ = window.close();
         }
     });
+    // The page can crash on its own. Without this, the window would stay empty.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        webview.state::<Documents>().close();
+        // If this fails, the reader can still close the window.
+        let _ = webview.reload();
+    });
     builder
         .manage(Closing::default())
+        .plugin(keep_page_while_open())
+        .on_page_load(|webview, page| {
+            // A new page shows no document, so Rust must not keep one. The first page can load
+            // before `setup` adds `Documents`.
+            if page.event() == PageLoadEvent::Started
+                && let Some(documents) = webview.try_state::<Documents>()
+            {
+                documents.close();
+            }
+        })
         .setup(|app| {
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
@@ -33,8 +52,10 @@ fn main() {
         })
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(event) => window.state::<Documents>().handle_drag(event),
-            WindowEvent::CloseRequested { api, .. } if must_stay_open(window) => {
-                api.prevent_close();
+            WindowEvent::CloseRequested { api, .. } => {
+                if ask_before_closing(window) {
+                    api.prevent_close();
+                }
             }
             _ => {}
         })
@@ -52,8 +73,20 @@ fn main() {
         .expect("failed to run the Tauri application");
 }
 
-/// Returns true after asking the reader about the open document.
-fn must_stay_open(window: &Window) -> bool {
+/// Stops a reload, such as F5 on Windows, while a document is open. It would empty the window
+/// without a question. Tauri offers this check only to plugins.
+fn keep_page_while_open() -> TauriPlugin<Wry> {
+    PluginBuilder::new("keep-page-while-open")
+        .on_navigation(|webview, _| {
+            let documents = webview.try_state::<Documents>();
+            !documents.is_some_and(|documents| documents.is_open())
+        })
+        .build()
+}
+
+/// Asks the reader about the open document. Returns false if there is nothing to ask, or if the
+/// interface does not answer, and then the window can close.
+fn ask_before_closing(window: &Window) -> bool {
     if !window.state::<Documents>().is_open() || !window.state::<Closing>().ask(Instant::now()) {
         return false;
     }
@@ -70,7 +103,7 @@ const QUIT: &str = "quit";
 /// The default menu with another "Quit". The default one ends the app at once, without
 /// `CloseRequested`. This one closes the window, which also ends the app.
 #[cfg(target_os = "macos")]
-fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<Wry>> {
     use tauri::menu::{Menu, MenuItem};
 
     let menu = Menu::default(app)?;

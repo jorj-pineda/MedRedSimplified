@@ -69,6 +69,13 @@ export function DocumentView({ text }: { text: Strings }) {
     setOpening(false);
   }
 
+  // The buttons are never `disabled`, because that would lose the focus, and `change` ignores a
+  // press while it is busy. Safari does not focus a button that the reader clicks.
+  function press(button: HTMLButtonElement, request: Request) {
+    button.focus();
+    void change(request);
+  }
+
   function takeWaitingDrop(): Request | undefined {
     const drop = waitingDrop.current;
     waitingDrop.current = undefined;
@@ -120,10 +127,16 @@ export function DocumentView({ text }: { text: Strings }) {
           )}
           <div className="toolbar">
             <h2>{open.document.name}</h2>
-            <button disabled={opening} onClick={() => void change(choose)}>
+            <button
+              aria-disabled={opening}
+              onClick={(event) => press(event.currentTarget, choose)}
+            >
               {text.openAnother}
             </button>
-            <button disabled={opening} onClick={() => void change(close)}>
+            <button
+              aria-disabled={opening}
+              onClick={(event) => press(event.currentTarget, close)}
+            >
               {text.close}
             </button>
           </div>
@@ -157,7 +170,10 @@ export function DocumentView({ text }: { text: Strings }) {
         <div className="welcome">
           {error && <p role="alert">{text.errors[error]}</p>}
           <p>{text.openPrompt}</p>
-          <button disabled={opening} onClick={() => void change(choose)}>
+          <button
+            aria-disabled={opening}
+            onClick={(event) => press(event.currentTarget, choose)}
+          >
             {opening ? text.opening : text.openFile}
           </button>
         </div>

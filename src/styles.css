@@ -64,6 +64,10 @@ button {
   font: inherit;
 }
 
+button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
 h2,
 h3 {
   margin: 0;

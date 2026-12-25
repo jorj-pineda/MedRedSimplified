@@ -11,6 +11,9 @@ type Props = {
 export function CloseDialog({ isOpen, text, onAnswer }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
+  // How many `close` events come from the code below, and not from Escape. The browser sends them
+  // later, when there can be a new question that they must not answer.
+  const ownCloses = useRef(0);
   const title = useId();
   const reason = useId();
 
@@ -19,7 +22,11 @@ export function CloseDialog({ isOpen, text, onAnswer }: Props) {
     const element = dialog.current;
     element?.showModal();
     keep.current?.focus();
-    return () => element?.close();
+    return () => {
+      if (!element?.open) return;
+      ownCloses.current += 1;
+      element.close();
+    };
   }, [isOpen]);
 
   return (
@@ -28,7 +35,10 @@ export function CloseDialog({ isOpen, text, onAnswer }: Props) {
       ref={dialog}
       aria-labelledby={title}
       aria-describedby={reason}
-      onClose={() => onAnswer(false)}
+      onClose={() => {
+        if (ownCloses.current > 0) ownCloses.current -= 1;
+        else onAnswer(false);
+      }}
     >
       <h2 id={title}>{text.closeQuestion}</h2>
       <p id={reason}>{text.nothingIsSaved}</p>
