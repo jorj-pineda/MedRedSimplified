@@ -208,6 +208,11 @@ const WIDEST_SPACE: f32 = 0.75;
 
 /// Whether a token goes on with the text before it, on the same row and without a column between.
 fn is_next_word(before: &Bounds, next: &Bounds) -> bool {
+    // All words of a form field have the box of the whole field.
+    let sides = |b: &Bounds| [b.left, b.bottom, b.right, b.top];
+    if sides(before) == sides(next) {
+        return true;
+    }
     let height = (before.top - before.bottom).min(next.top - next.bottom);
     let shared = before.top.min(next.top) - before.bottom.max(next.bottom);
     let gap = next.left - before.right;
