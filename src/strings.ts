@@ -56,7 +56,7 @@ export type TranslationStrings = {
   progress: (ready: number, count: number) => string;
   /** Takes the place of `staysInEnglish` when the page has translations. */
   madeByComputer: string;
-  mostlyInEnglish: string;
+  partsInEnglish: string;
   /** Takes the place of `onlyExplanations` when the page has translations. */
   onlyExplanationsInEnglish: string;
   /** Stands at the end of a part that has no translation. */
@@ -205,8 +205,8 @@ export const strings: Record<Language, Strings> = {
       progress: (ready, count) => `${ready} de ${count} partes listas`,
       madeByComputer:
         "Una computadora hizo la traducción al español y puede tener errores. También es posible que falte texto. Compárela con el inglés y con la página original. Si algo no está claro, pregunte a su médico o farmacéutico.",
-      mostlyInEnglish:
-        "La mayor parte de esta página sigue en inglés, porque la aplicación no pudo traducirla de forma segura. Si no entiende una parte, pregunte a su equipo de atención médica.",
+      partsInEnglish:
+        "Las partes que dicen “sin traducir” siguen en inglés, porque la aplicación no pudo traducirlas de forma segura. Pueden tener advertencias importantes. Si no las entiende, pregunte a su equipo de atención médica.",
       onlyExplanationsInEnglish:
         "En el texto en inglés, la aplicación solo agrega explicaciones cortas entre paréntesis. El resto está tal como la aplicación lo leyó en el documento.",
       notTranslated: "sin traducir",

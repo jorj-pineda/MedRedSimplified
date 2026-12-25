@@ -175,7 +175,6 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
   const kept = results.filter((spanish) => spanish === null).length;
   // The other notes are true until the first translation is on the page.
   const words = kept < results.length ? text.translation : null;
-  const isMostlyKept = kept > page.segments.length / 2;
   const lines = page.lines.map((line) =>
     line.map((part) => part.text).join(""),
   );
@@ -196,7 +195,12 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
   return (
     <div className="note">
       <p>{words ? words.madeByComputer : text.staysInEnglish}</p>
-      {words && isMostlyKept && <p>{words.mostlyInEnglish}</p>}
+      {/* A part that stays in English can be a warning, such as when to call 911. */}
+      {words && kept > 0 && (
+        <p>
+          <strong>{words.partsInEnglish}</strong>
+        </p>
+      )}
       {warnings.length > 0 && (
         <ul className="warnings">
           {warnings.map((warning) => (

@@ -230,10 +230,10 @@ test("says what is in English and what a computer translated", async () => {
   expect(isShown(es.staysInEnglish)).toBe(false);
   expect(isShown(es.onlyExplanations)).toBe(false);
   expect(isShown(words.onlyExplanationsInEnglish)).toBe(true);
-  expect(isShown(words.mostlyInEnglish)).toBe(false);
+  expect(isShown(words.partsInEnglish)).toBe(false);
 });
 
-test("one note says that most of the page stays in English", async () => {
+test("one note says that some parts stay in English", async () => {
   const lines = ["Rest.", "Glucose 104", "Sodium 139", "Calcium 9.2"];
   opened = { ...report, pages: [page(...lines)] };
   await openReport();
@@ -244,12 +244,10 @@ test("one note says that most of the page stays in English", async () => {
     request,
     { stage: "translating" },
     { stage: "translated", segment: 0, spanish: [text("Descanse.")] },
-    kept(1),
-    kept(2),
   );
-  expect(screen.queryByText(words.mostlyInEnglish)).toBeNull();
-  send(request, kept(3));
-  expect(screen.getAllByText(words.mostlyInEnglish)).toHaveLength(1);
+  expect(screen.queryByText(words.partsInEnglish)).toBeNull();
+  send(request, kept(1), kept(2), kept(3));
+  expect(screen.getAllByText(words.partsInEnglish)).toHaveLength(1);
 });
 
 test("does not speak of a translation when every part stays in English", async () => {
