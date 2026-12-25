@@ -604,3 +604,168 @@ fn does_not_read_a_dose_as_a_date_or_a_line_as_a_tongue() {
         ("Nitroglycerin 0.4 mg SL", "SL", "debajo de la lengua"),
     ]);
 }
+
+#[test]
+fn reads_short_years_ranges_and_years_first() {
+    for date in [
+        "03 / 04 / 26",
+        "3 / 4 / 26",
+        "3.4.26",
+        "2026/03/04",
+        "2026/3/4",
+    ] {
+        let found = spanish(&[&format!("Admitted {date}")]).remove(0);
+        let warning = glossary::UNCLEAR_DATE.1.to_string();
+        assert_eq!(found, [(date.to_string(), warning)]);
+    }
+    let found = spanish(&["Seen 03 / 04 / 26 and 3.4.26", "Return 03/16/2026"]);
+    assert!(found[0].iter().all(|(_, order)| order == "mes/día/año"));
+    assert_eq!(found[0].len(), 2);
+    // A range is one unclear date, as it is for "03/04/2026 - 03/07/2026".
+    for range in [
+        "03/04/2026 - 03/07/2026",
+        "03 / 04 / 2026 - 03 / 07 / 2026",
+        "03 / 04 / 26 - 03 / 07 / 26",
+        "03.04.2026 - 07.04.2026",
+        "3.4.26–3.7.26",
+        "2026/03/04 - 2026/03/07",
+    ] {
+        let found = spanish(&[&format!("Stay: {range}")]).remove(0);
+        assert_eq!(found, [(range.to_string(), UNCLEAR.to_string())]);
+    }
+
+    let line = |text: &str| TextLine {
+        text: text.to_string(),
+        columns: Vec::new(),
+    };
+    let found = find_values(&[line("Due 03/2026")]).remove(0);
+    assert_eq!(found[0].range, 4..11);
+    assert!(found[0].kind == ValueKind::Date);
+    for text in [
+        "Take 50 / 325 / 40 mg",
+        "Take 5 / 10 / 20 mg",
+        "Take 3.5.2 mg",
+        "Version 1.2.3",
+        "Call 555.123.4567",
+        "Call 555-123-4567",
+        "Call 1.800.555.1212",
+        "Call 12.34.56.78",
+        "Dilute 1/2000",
+        "Take 05/2000 mg",
+    ] {
+        let found = find_values(&[line(text)]).remove(0);
+        assert!(
+            found.iter().all(|value| value.kind != ValueKind::Date),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn does_not_say_every_day_for_some_days_of_the_week() {
+    for (text, term) in [
+        ("Daily 5 days a week", "Daily"),
+        ("Take 1 tab daily 5 days a week", "daily"),
+        ("Take 1 tab daily, 5 days per week", "daily"),
+        ("Take 1 tab daily (five days a week)", "daily"),
+        ("Take 1 tab daily for 5 days a week", "daily"),
+        ("Take 1 tab every day 3 days per week", "every day"),
+        ("Take 1 tab every day 5-6 days/week", "every day"),
+        ("Take 1 tab PO daily 5 days a week", "PO daily"),
+    ] {
+        has_one(&[(text, term, UNCLEAR)]);
+    }
+    has_one(&[
+        ("Take daily for 5 days", "daily", "todos los días"),
+        ("Take daily. Walk 5 days a week", "daily", "todos los días"),
+        (
+            "Take twice daily 3 days a week",
+            "twice daily",
+            "dos veces al día",
+        ),
+    ]);
+    for (first, second) in [
+        ("Take daily", "5 days a week"),
+        ("Take daily 5", "days a week"),
+        ("Take daily 5 days", "a week"),
+    ] {
+        let found = spanish(&[first, second]);
+        assert_eq!(found[0][0].1, UNCLEAR, "{first} / {second}");
+    }
+}
+
+/// Each "|" starts a column.
+fn table(rows: &[&str]) -> Vec<Vec<(String, bool)>> {
+    let line = |row: &&str| {
+        let mut text = String::new();
+        let mut columns = Vec::new();
+        for (index, cell) in row.split(" | ").enumerate() {
+            if index > 0 {
+                text.push(' ');
+                columns.push(text.len());
+            }
+            text.push_str(cell);
+        }
+        TextLine { text, columns }
+    };
+    let lines: Vec<TextLine> = rows.iter().map(line).collect();
+    let of_line = |(line, values): (&TextLine, Vec<FoundValue>)| {
+        let is_unclear = |value: &FoundValue| value.explanation == Explanation::Unclear;
+        let values = values.iter();
+        values
+            .map(|value| {
+                (
+                    line.text[value.range.clone()].to_string(),
+                    is_unclear(value),
+                )
+            })
+            .collect()
+    };
+    lines.iter().zip(find_values(&lines)).map(of_line).collect()
+}
+
+#[test]
+fn doubts_a_frequency_below_any_column_that_needs_more() {
+    for (first, second, term) in [
+        ("Metoprolol | take 1 tablet twice | 30", "daily", "daily"),
+        (
+            "Metoprolol | take 1 tablet once | 30",
+            "daily with food",
+            "daily",
+        ),
+        (
+            "Metoprolol | take 1 tablet once | 30",
+            "tartrate | 2 | weekly",
+            "weekly",
+        ),
+        ("Metoprolol | take 1 tablet 2 times | 30", "daily", "daily"),
+        (
+            "Metoprolol | take 1 tablet three times | 30",
+            "weekly",
+            "weekly",
+        ),
+        ("Metoprolol | take 1 tablet every | 30", "daily", "daily"),
+        (
+            "take 1 tablet twice | Metoprolol | 30",
+            "25 mg | x | daily",
+            "daily",
+        ),
+    ] {
+        let found = table(&[first, second]);
+        let term = (term.to_string(), true);
+        assert!(found[1].contains(&term), "{first} / {second}: {found:?}");
+    }
+    let daily = ("daily".to_string(), false);
+    for rows in [
+        &["Metoprolol | take 1 tablet | 30", "daily"][..],
+        &["Metoprolol | take 1 tablet twice daily | 30", "daily"],
+        &[
+            "Metoprolol | take 1 tablet twice | 30",
+            "with food",
+            "daily",
+        ],
+    ] {
+        let found = table(rows);
+        assert!(found.last().unwrap().contains(&daily), "{found:?}");
+    }
+}
