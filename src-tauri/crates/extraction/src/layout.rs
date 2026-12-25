@@ -51,7 +51,8 @@ pub enum FieldValue {
 
 pub struct Field {
     pub value: FieldValue,
-    pub area: Bounds,
+    /// Missing if the place on the drawn page is not known.
+    pub area: Option<Bounds>,
 }
 
 /// Digits that stand next to each other with the same size and baseline.
@@ -397,23 +398,34 @@ fn share_a_row(a: Bounds, b: Bounds) -> bool {
     shared >= 0.5 * (a.top - a.bottom).min(b.top - b.bottom)
 }
 
+/// For something with an unknown place. No page reaches this far.
+const OFF_THE_PAGE: Bounds = Bounds {
+    left: -10_000_001.0,
+    bottom: -10_000_001.0,
+    right: -10_000_000.0,
+    top: -10_000_000.0,
+};
+
 /// Adds what each form field shows, on lines of its own after the text of the same row.
 ///
 /// Nearness does not show which label a field belongs to: it can be on either side, above, or in
 /// another column. So this never joins a value or a box with other text. Their positions stay
-/// available.
+/// available. A field with an unknown place comes last.
 pub fn add_fields(lines: Vec<Line>, mut fields: Vec<Field>) -> Vec<Line> {
-    fields.sort_by(|a, b| a.area.left.total_cmp(&b.area.left));
+    let left = |field: &Field| field.area.map_or(f32::INFINITY, |area| area.left);
+    fields.sort_by(|a, b| left(a).total_cmp(&left(b)));
     let middle = |b: Bounds| (b.bottom + b.top) / 2.0;
     let areas: Vec<Bounds> = lines.iter().map(line_bounds).collect();
     // The new lines, by the place of the old line that follows them.
     let mut new_lines: Vec<Vec<Line>> = (0..=lines.len()).map(|_| Vec::new()).collect();
     for Field { value, area } in fields {
-        let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
-        let below = areas.iter().position(|line| middle(*line) < middle(area));
-        let place = in_row.map(|line| line + 1).or(below);
+        let place = area.and_then(|area| {
+            let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
+            let below = areas.iter().position(|line| middle(*line) < middle(area));
+            in_row.map(|line| line + 1).or(below)
+        });
         let place = place.unwrap_or(areas.len());
-        new_lines[place].extend(field_lines(value, area));
+        new_lines[place].extend(field_lines(value, area.unwrap_or(OFF_THE_PAGE)));
     }
     let last = new_lines.pop().unwrap_or_default();
     let old = new_lines.into_iter().zip(lines);

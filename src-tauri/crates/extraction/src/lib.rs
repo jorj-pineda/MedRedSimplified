@@ -221,7 +221,7 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
         let mut found = read_lines(read_items(page, turns)?);
         if let Some(mut fields) = fields.take() {
             for field in &mut fields {
-                field.area = field.area.turned_upright(turns);
+                field.area = field.area.map(|area| area.turned_upright(turns));
             }
             found = layout::add_fields(found, fields);
         }
@@ -465,14 +465,6 @@ fn read_glyph(
     })
 }
 
-/// For something with an unknown place. No page reaches this far.
-const OFF_THE_PAGE: Bounds = Bounds {
-    left: -10_000_001.0,
-    bottom: -10_000_001.0,
-    right: -10_000_000.0,
-    top: -10_000_000.0,
-};
-
 /// The page image shows form fields and typed notes, but PDFium leaves them out of the text.
 fn read_fields(page: &PdfPage, is_turned: bool) -> Result<Vec<Field>, PdfiumError> {
     let mut fields = Vec::new();
@@ -503,9 +495,9 @@ fn read_fields(page: &PdfPage, is_turned: bool) -> Result<Vec<Field>, PdfiumErro
         };
         // A field can stay upright when its page turns, and then it is drawn somewhere else.
         let area = if is_turned && !annotation.is_rotatable() {
-            OFF_THE_PAGE
+            None
         } else {
-            annotation.bounds()?.into()
+            Some(annotation.bounds()?.into())
         };
         fields.push(Field { value, area });
     }

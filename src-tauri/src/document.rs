@@ -549,7 +549,7 @@ trailer <</Root 1 0 R>>
     }
 
     #[test]
-    fn has_no_box_for_a_form_field_that_does_not_turn_with_its_page() {
+    fn puts_a_form_field_that_does_not_turn_with_its_page_last_without_a_box() {
         let documents = DOCUMENTS.lock().unwrap();
         let reader = documents.reader.as_ref().unwrap();
         for (rotation, flags, count) in [
@@ -562,15 +562,41 @@ trailer <</Root 1 0 R>>
             let field = format!(
                 "<</Type/Annot/Subtype/Widget/FT/Tx/T(a)/F {flags}/Rect[150 400 280 424]/V(every 6 hours)>>"
             );
+            // Text that is upright on the drawn page, with "daily" on the first line.
+            let matrix = ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"][rotation / 90];
+            let commands = format!(
+                "BT /F1 12 Tf {matrix} 300 300 Tm (daily with food) Tj 0 -20 Td (Call us) Tj ET"
+            );
             let settings = format!("/MediaBox[0 0 612 792]/Rotate {rotation}/Annots[20 0 R]");
-            let pdf = String::from_utf8(small_pdf(&settings, "")).unwrap();
+            let pdf = String::from_utf8(small_pdf(&settings, &commands)).unwrap();
             let pdf = pdf
                 .replace("/Type/Catalog", "/Type/Catalog/AcroForm<</Fields[20 0 R]>>")
                 .replace("trailer", &format!("20 0 obj {field} endobj\ntrailer"));
             let views = page_views(reader.read(pdf.as_bytes()).unwrap());
-            let value = views[0].lines[0][0].value.as_ref().unwrap();
-            assert_eq!(value.explanation.as_ref().unwrap().es, "cada 6 horas");
-            assert_eq!(value.boxes.len(), count, "{rotation} {flags}");
+            // The first part of each line, with its Spanish explanation and number of boxes.
+            let first_parts = views[0].lines.iter().map(|line| {
+                let value = line[0].value.as_ref();
+                let spanish = value.map(|value| value.explanation.as_ref().unwrap().es.as_str());
+                (
+                    line[0].text.as_str(),
+                    spanish,
+                    value.map_or(0, |value| value.boxes.len()),
+                )
+            });
+            let mut expected = vec![
+                ("daily", Some("todos los días"), 1),
+                ("Call us", None, 0),
+                ("every 6 hours", Some("cada 6 horas"), count),
+            ];
+            // A field with a known place goes where it is: here, above the text.
+            if count == 1 {
+                expected.rotate_right(1);
+            }
+            assert_eq!(
+                first_parts.collect::<Vec<_>>(),
+                expected,
+                "{rotation} {flags}"
+            );
         }
     }
 
