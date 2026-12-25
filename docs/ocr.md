@@ -144,7 +144,7 @@ With default features, both crates use a networking crate that `deny.toml` block
 | 45 images of 5 new pages, in 5 other fonts | 5,229 | 130 | 8 | 125 | 8% | 96% |
 | **78 images by a separate tester, in 5 more fonts** | **9,659** | **149** | **39** | **30** | **11%** | **99%** |
 
-- **The marks do not catch most mistakes on new fonts.** Trust the last row most. When the rules for the marks were written, nobody had seen those pages, and the rules caught 30 of 149 wrong values there. The rules came from the mistakes of the first test, and the second row used similar pages.
+- **The marks can miss most mistakes on new fonts.** Trust the last row most. When the rules for the marks were written, nobody had seen those pages, and the rules caught 30 of 149 wrong values there. The rules came from the mistakes of the first test, and the second row used similar pages. On a later set of 10 other fonts, the current rules caught 23 of 26 wrong values.
 - We then added rules for strange symbols such as `θ.122`, misread units such as `mg/dI`, and lost degree signs. With them, 118 of the tester's 149 wrong values have a mark. Of the other 31, 29 only have an extra comma, period, or semicolon after the right value. **This does not show how the rules do on other fonts**, because we wrote them after seeing these mistakes.
 - Spaces in a date, such as `04 / 26 / 2025`, no longer cause a mark. On the tester's two discharge pages, the share of right values with a mark fell from 40% and 26% to 9% and 5%. On all of the tester's pages, it is now 9%.
 - "Right values with a mark" leaves out `H` and `L` flags, because every flag gets a mark.

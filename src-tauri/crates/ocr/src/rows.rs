@@ -57,11 +57,12 @@ pub fn group(mut pieces: Vec<Found>) -> Vec<Vec<Found>> {
             down(&piece) - down(above) < height * 0.4
         };
         // Two pieces of one printed line never stand above each other. This keeps the second line of
-        // a table cell out of the first one. Boxes are a little wider than their text, so the ends of
-        // neighbors can touch.
+        // a table cell out of the first one, even if it is as short as "70". Boxes are a little wider
+        // than their text, so the ends of neighbors can touch.
         let overlaps = |other: &Found| {
-            let half_of_both = (piece.shape().0 + other.shape().0) / 2.0;
-            (along(&piece) - along(other)).abs() < half_of_both * 0.8
+            let (width, other_width) = (piece.shape().0, other.shape().0);
+            let shared = (width + other_width) / 2.0 - (along(&piece) - along(other)).abs();
+            shared > width.min(other_width) * 0.5
         };
         match rows.last_mut() {
             Some(row) if row.last().is_some_and(is_near) && !row.iter().any(overlaps) => {
@@ -201,6 +202,21 @@ mod tests {
                 ],
                 "{degrees} degrees"
             );
+        }
+    }
+
+    #[test]
+    fn a_short_second_line_stays_below_a_long_first_line() {
+        for degrees in [0.0, 3.0, -3.0] {
+            let long = "Check your blood sugar before each meal and call if it is lower than";
+            let pieces = vec![
+                piece("70", 400.0, 118.0, degrees),
+                piece("Insulin", 100.0, 109.0, degrees),
+                piece(long, 400.0, 100.0, degrees),
+                piece("10 units", 260.0, 109.0, degrees),
+            ];
+            let first = format!("Insulin | 10 units | {long}");
+            assert_eq!(rows_of(pieces), [first.as_str(), "70"], "{degrees} degrees");
         }
     }
 
