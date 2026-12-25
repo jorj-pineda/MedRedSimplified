@@ -108,11 +108,11 @@ A separate check repeated the best setup of each engine on the 138 images and go
 |---|---|---|
 | Code license | Apache-2.0. ONNX Runtime uses MIT. | Apache-2.0. Leptonica, which it needs, uses a BSD 2-clause license. |
 | Model license | Apache-2.0 | Apache-2.0 |
-| Our license check | Fails on one crate. `clipper2-rust` uses the permissive BSL-1.0 license, which is not on our list yet. | Passes |
+| Our license check | Passes, now that BSL-1.0 is on our list. | Passes |
 | Rust crate | `oar-ocr` 0.12.0, released December 17, 2026. Needs Rust 1.95. | `tesseract-rs` 0.6.1, released December 3, 2026. Needs Rust 1.88. |
 | Windows build | Links a ready-made ONNX Runtime library | Compiles from source with CMake and the Visual Studio compiler |
 
-One person wrote most of each crate. Both projects run automated tests on Windows, but we have not built either crate there.
+One person wrote most of each crate. Both projects run automated tests on Windows. Our CI builds `oar-ocr` there and reads the fake scans with it. We have not built `tesseract-rs` there.
 
 With default features, both crates use a networking crate that `deny.toml` blocks to download files during the build. With those features off, neither one uses a blocked crate. Download pinned files with a script that checks them instead, as `scripts/fetch-pdfium.js` does.
 
@@ -120,7 +120,7 @@ With default features, both crates use a networking crate that `deny.toml` block
 
 - **Tesseract.** The macOS test program contained no network functions.
 - **Microsoft's ONNX Runtime 1.31.** The official macOS build sends usage data by default. With the network blocked, the test program saved one event to send. It held a device identifier, the Mac model, the macOS version, and the program name. It held no document text. [Microsoft's privacy page](https://github.com/microsoft/onnxruntime/blob/v1.31.0/docs/Privacy.md) says that the official Windows builds send data too.
-- **The ONNX Runtime build from the `ort` project.** On macOS, the test program contained no network functions and saved no event. It read the same text as Microsoft's build on 23 images. The Windows file contains Windows event tracing code, but not the code that sends data directly. We have not run it.
+- **The ONNX Runtime build from the `ort` project.** On macOS, the test program contained no network functions and saved no event. It read the same text as Microsoft's build on 23 images. The Windows file contains Windows event tracing code, but not the code that sends data directly. It has run only in CI.
 
 ## What the design needs
 
@@ -141,12 +141,15 @@ With default features, both crates use a networking crate that `deny.toml` block
 | Images | Clinical values | Wrong | Missing | Wrong values with a mark | Right values with a mark | Lab rows kept together |
 |---|---|---|---|---|---|---|
 | The 138 images of the first test | 10,442 | 89 | 17 | 89 | 6% | 97% |
-| 45 images of 5 new pages, in 5 other fonts | 5,229 | 130 | 8 | 125 | 8% | 95% |
+| 45 images of 5 new pages, in 5 other fonts | 5,229 | 130 | 8 | 125 | 8% | 96% |
+| **78 images by a separate tester, in 5 more fonts** | **9,659** | **149** | **39** | **30** | **11%** | **99%** |
 
-- **Trust the second row more.** The rules for the marks were written after seeing the mistakes of the first test. The new pages were made afterwards. Two rules were added later for 3 of the 5 mistakes without a mark, so they are not in these numbers. The other two were the unit `mIU/L` read as `mlU/L`.
+- **The marks do not catch most mistakes on new fonts.** Trust the last row most. When the rules for the marks were written, nobody had seen those pages, and the rules caught 30 of 149 wrong values there. The rules came from the mistakes of the first test, and the second row used similar pages.
+- We then added rules for strange symbols such as `θ.122`, misread units such as `mg/dI`, and lost degree signs. With them, 118 of the tester's 149 wrong values have a mark. Of the other 31, 29 only have an extra comma, period, or semicolon after the right value. **This does not show how the rules do on other fonts**, because we wrote them after seeing these mistakes.
+- Spaces in a date, such as `04 / 26 / 2025`, no longer cause a mark. On the tester's two discharge pages, the share of right values with a mark fell from 40% and 26% to 9% and 5%. On all of the tester's pages, it is now 9%.
 - "Right values with a mark" leaves out `H` and `L` flags, because every flag gets a mark.
 - **A missing value usually has no mark**, because there is no text to mark. Most of the missing values were flags.
-- The crate kept all lab rows together on pages tilted by up to 6 degrees. **On photos taken at a strong angle, it mixed up many rows.** It kept 25 of 70 at the strongest angle in the first test, and 50 of 90 at a medium angle on the new pages.
+- The crate kept all lab rows together on pages tilted by up to 6 degrees. **On photos taken at a strong angle, it mixed up many rows.** It kept 30 of 70 at the strongest angle in the first test, and 58 of 90 at a medium angle on the new pages.
 
 ### Size, speed, and memory
 
@@ -158,13 +161,13 @@ On macOS, the app would grow by about 45 MB: from 12.6 MB to 44.5 MB for the pro
 | 150 dpi scan | 1.3 s | 460 MB |
 | 12-megapixel photo | 1.3 s | 582 MB |
 
-Loading the models takes 0.1 seconds more. This is with 4 threads.
+Loading the models takes 0.1 seconds more. This is with 4 threads. The tester saw higher numbers: memory reached 1.32 GB over many pages, and a 25-megapixel page of small print took 16.5 seconds and 1.21 GB.
 
 **Unloading the engine does not make the app smaller on macOS.** After the engine was dropped, only 14 MB was still in use, but macOS kept counting about 440 MB for the process, also 20 seconds later. The process can use that memory again: 300 MB of new data did not make it grow. Turning off ONNX Runtime's memory pool did not help. To give the memory back before the language model loads, run the engine in a worker process and end it. Nobody has measured this on Windows.
 
 ### Files
 
-`scripts/fetch-ocr.py` downloads these files and checks each one. None of them is in the repository.
+`scripts/fetch-ocr.py` checks each download before it installs the file, and checks every installed file on each run. None of them is in the repository.
 
 | File | Source | License |
 |---|---|---|
@@ -185,17 +188,20 @@ The Windows archive also holds Microsoft's `DirectML.dll`, which is not open sou
 | The build from the `ort` project | Passes | Passes |
 
 - **On Windows, an address search is not enough.** Microsoft's file has no upload address. It marks its events with a group ID, and a Windows service uploads them. The `ort` build does not have that ID.
-- The `ort` build for Windows can still write events that a tool on the same computer can record. The crate turns them off when it starts.
+- The `ort` build for Windows can still write events that a tool on the same computer can record. The crate asks ONNX Runtime to turn them off, but a recording tool that starts later can turn them on again. They stay on the computer unless such a tool sends them.
 - On macOS, the test program has no network functions. It also reads a page with the network and all file writing blocked.
 
 ## Limits
 
 - The crate ran on Windows only in CI, on the fake scans of the fixtures.
-
+- **Text in two columns joins across the page.** The tester got `Digoxin 88 mcg ... STOP taking Montelukast` as one line. This is dangerous, because an instruction can seem to belong to another medicine. Whoever connects the crate to the app must handle columns first.
+- **Sideways pages give readable nonsense with few marks.** The crate does not notice that a page is sideways.
+- **Missing flags have no mark.** They were 35 of the tester's 39 missing values.
+- The marks miss misspelled words, such as `at bedrime`, and mistakes that look like another real value.
 - A program made the images. Nobody has tested a real scanner, a phone camera, a crumpled page, or a printed form.
 - The two tests had only 11 pages, and used the same kinds of image damage. The same values repeat across images, so the counts are not independent.
 - The 1600-pixel limit was chosen on the images of the first test. The second test did not compare it with full size.
-- Nobody has tested Windows, a computer with 4 GB or 8 GB of RAM, a GPU, handwriting, sideways pages, or print smaller than 6.5 points.
+- Nobody has tested Windows outside CI, a computer with 4 GB or 8 GB of RAM, a GPU, handwriting, or print smaller than 6.5 points.
 - The larger PP-OCRv5 server models, the newer PP-OCRv6, and Apple Vision were not tested.
 - The accuracy test used Microsoft's ONNX Runtime with telemetry turned off and the network blocked, not the build that the app should ship.
 - Two early test runs had network access, before we found the telemetry. They may have sent Microsoft events like the one above. All text in them was invented.
