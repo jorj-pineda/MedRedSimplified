@@ -8,7 +8,7 @@ use regex::Captures;
 
 use super::patterns::{
     AMOUNT_NEXT, BARE_NUMBER_BEFORE, DATE_BEFORE, DATE_NEXT, DURATION, HOW_OFTEN_AFTER, LOOSE_DATE,
-    NUMBER_BEFORE, NUMBER_NEXT, SAID_TWICE, YEAR_DATE,
+    NUMBER_BEFORE, NUMBER_NEXT, Q_DAY, SAID_TWICE, YEAR_DATE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::glossary::{FOR_A_TIME, PERIODS, Period, UNCLEAR_DATE};
@@ -20,6 +20,7 @@ pub fn extra_values(text: &str, dates: Option<DateOrder>) -> Vec<FoundValue> {
     values.extend(year_dates(text));
     values.extend(durations(text));
     values.extend(counts_said_twice(text, dates));
+    values.extend(q_days(text));
     values.sort_by_key(|value| value.range.start);
     let mut end = 0;
     values.retain(|value| {
@@ -141,6 +142,17 @@ fn durations(text: &str) -> Vec<FoundValue> {
         values.push(found(place.range(), ValueKind::Term, explanation));
     }
     values
+}
+
+/// "QDay" gets the explanation of "qd". Beside more of a word, as in "x-qday", it stays unclear.
+fn q_days(text: &str) -> Vec<FoundValue> {
+    let places = Q_DAY.find_iter(text).map(|found| found.range());
+    let whole = places
+        .filter(|place| !text[..place.start].ends_with('-') && !text[place.end..].starts_with('-'));
+    let qd = VALUE.captures("qd").unwrap();
+    whole
+        .map(|place| found(place, ValueKind::Term, known(&qd, None)))
+        .collect()
 }
 
 /// "D", "wks", and "mo" are a day, a week, and a month.

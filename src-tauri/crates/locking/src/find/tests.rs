@@ -672,11 +672,15 @@ fn does_not_say_every_day_for_some_days_of_the_week() {
         ("Take 1 tab every day 3 days per week", "every day"),
         ("Take 1 tab every day 5-6 days/week", "every day"),
         ("Take 1 tab PO daily 5 days a week", "PO daily"),
+        ("Nightly 5 days a week", "Nightly"),
+        ("Take 1 tab nightly, 5 nights a week", "nightly"),
+        ("Take 1 tab every night 3 days per week", "every night"),
     ] {
         has_one(&[(text, term, UNCLEAR)]);
     }
     has_one(&[
         ("Take daily for 5 days", "daily", "todos los días"),
+        ("Take nightly for 5 days", "nightly", "cada noche"),
         ("Take daily. Walk 5 days a week", "daily", "todos los días"),
         (
             "Take twice daily 3 days a week",
@@ -688,10 +692,66 @@ fn does_not_say_every_day_for_some_days_of_the_week() {
         ("Take daily", "5 days a week"),
         ("Take daily 5", "days a week"),
         ("Take daily 5 days", "a week"),
+        ("Take nightly", "5 nights a week"),
     ] {
         let found = spanish(&[first, second]);
         assert_eq!(found[0][0].1, UNCLEAR, "{first} / {second}");
     }
+}
+
+#[test]
+fn a_time_label_leaves_the_date_before_it_clear() {
+    let month_first = "mes/día/año";
+    let unsure = glossary::UNCLEAR_DATE.1;
+    check(&[
+        (
+            "Date: 03/14/2026 Time: 9:00",
+            &[("03/14/2026", month_first), ("9:00", "")],
+        ),
+        (
+            "Date: 03/04/2026 Time: 9:00",
+            &[("03/04/2026", unsure), ("9:00", "")],
+        ),
+        (
+            "03/04/2026 Time 9:00 AM",
+            &[("03/04/2026", unsure), ("9:00 AM", "")],
+        ),
+        ("Date: 03/04/2026 Time:", &[("03/04/2026", unsure)]),
+        // A count, or a date that is not clear.
+        ("Take 3 time", &[("3 time", UNCLEAR)]),
+        ("Take 3 Time: 9:00", &[("3 Time", UNCLEAR), ("9:00", "")]),
+        ("03/04/2026 times 3", &[("03/04/2026 times 3", UNCLEAR)]),
+    ]);
+    let found = spanish(&["Date: 03/04/2026", "Time: 9:00"]);
+    assert_eq!(found[0], [("03/04/2026".to_string(), unsure.to_string())]);
+}
+
+#[test]
+fn explains_q_day_as_qd() {
+    let once = "una vez al día";
+    check(&[
+        ("Take 5 mg qDay", &[("5 mg", ""), ("qDay", once)]),
+        (
+            "Take 5 mg PO QDay PRN",
+            &[
+                ("5 mg", ""),
+                ("PO", "por la boca"),
+                ("QDay", once),
+                ("PRN", "solo si lo necesita"),
+            ],
+        ),
+        ("QDAY", &[("QDAY", once)]),
+        ("x-qday", &[("qday", UNCLEAR)]),
+        ("qDays", &[("qDays", UNCLEAR)]),
+        ("q day", &[("q day", UNCLEAR)]),
+    ]);
+    let english =
+        |text: &str| match &find_values(&text_lines(&[text.to_string()]))[0][0].explanation {
+            Explanation::Known { english, .. } => english.clone(),
+            Explanation::Unclear => UNCLEAR.to_string(),
+        };
+    assert_eq!(english("qDay"), "once a day");
+    assert_eq!(english("qDay"), english("qd"));
 }
 
 /// Each "|" starts a column.
