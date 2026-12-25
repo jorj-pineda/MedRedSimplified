@@ -91,9 +91,9 @@ Items marked "planned" do not exist yet.
 ├── src-tauri/
 │   ├── src/              App entry point, document.rs, which opens files and answers the frontend, page_view.rs, which places
 │   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together
-│   │                     and the line that each part depends on,
-│   │                     translation.rs, which loads the model and sends each verified translation, and closing.rs, which asks
-│   │                     before the window closes
+│   │                     and the line that each part depends on, doses.rs, which finds the lines about a medicine that do not
+│   │                     say if the reader still takes it, translation.rs, which loads the model and sends each verified
+│   │                     translation, and closing.rs, which asks before the window closes
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
