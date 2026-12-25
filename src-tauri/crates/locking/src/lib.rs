@@ -16,12 +16,13 @@ use regex::{Captures, Regex};
 
 pub use checks::Rejection;
 use patterns::{
-    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, DATE_ORDER, DOSE_BEFORE, ENDS_WITH_DIGIT,
+    AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, BLEEDING, DATE_ORDER, DOSE_BEFORE, ENDS_WITH_DIGIT,
     FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE,
-    MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, NOT_ONE_AMOUNT, ORDINAL,
-    PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR,
-    UNCLEAR_SLASH, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, compares_with_the_past,
-    is_amount_before, is_clear_month, is_limit_changed_by, is_reading, is_word,
+    MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, NOT_BLEEDING,
+    NOT_ONE_AMOUNT, ORDINAL, OTHER_FLUIDS, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
+    SOAKED_PAD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNKNOWN_AMOUNT,
+    UNKNOWN_FREQUENCY, VALUE, compares_with_the_past, is_amount_before, is_clear_month,
+    is_limit_changed_by, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -330,19 +331,38 @@ fn reword(source: &str) -> Result<String, LeaveOriginal> {
     if HOLD.is_match(&SAFE_HOLD.replace_all(source, "")) && IN_PLACE.is_match(source) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
+    if SOAKED_PAD.is_match(source) && !is_about_bleeding(source) {
+        return Err(LeaveOriginal::UnclearPhrase);
+    }
     let mut text = source.to_string();
     for (pattern, plain) in REWORDINGS.iter() {
-        text = pattern.replace_all(&text, *plain).into_owned();
+        let reworded = pattern.replace_all(&text, |found: &Captures| {
+            let mut new = String::new();
+            found.expand(plain, &mut new);
+            let before = text[..found.get_match().start()].trim_end();
+            let is_start = before.is_empty() || before.ends_with(['•', '.', '!', '?', ':', ';']);
+            if is_start && found[0].starts_with(char::is_uppercase) {
+                capitalize(&new)
+            } else {
+                new
+            }
+        });
+        text = reworded.into_owned();
     }
     if UNCLEAR.is_match(&SAFE_HOLD.replace_all(&text, "")) {
         return Err(LeaveOriginal::UnclearPhrase);
     }
-    if let Some(first) = text.chars().next()
-        && source.starts_with(char::is_uppercase)
-    {
-        text = first.to_uppercase().collect::<String>() + &text[first.len_utf8()..];
-    }
     Ok(text)
+}
+
+fn capitalize(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(char::to_uppercase);
+    first.into_iter().flatten().chain(letters).collect()
+}
+
+fn is_about_bleeding(text: &str) -> bool {
+    BLEEDING.is_match(&NOT_BLEEDING.replace_all(text, "")) && !OTHER_FLUIDS.is_match(text)
 }
 
 fn explain(found: &Captures, dates: Option<DateOrder>) -> Value {

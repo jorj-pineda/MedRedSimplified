@@ -27,7 +27,7 @@ Each setup translated the same 100 invented segments through the app's real valu
 
 The app shows the original for a segment that is not accepted.
 
-Gemma's two harmful translations hid a warning. "Lock up all guns and medicines" became "put away", and "soak through a pad" became "wet a diaper". Its three wrong ones were about hugging a pillow, swimming, and packing a wound. Code now rewords the lock, pad, and wound phrases before the model sees them, but only in the exact forms in the glossary.
+Gemma's two harmful translations hid a warning. "Lock up all guns and medicines" became "put away", and "soak through a pad" became "wet a diaper". Its three wrong ones were about hugging a pillow, swimming, and packing a wound. Code now rewords the lock, pad, and wound phrases before the model sees them, but only in the exact forms in the glossary. It rewords the pad phrase only when the text mentions bleeding, a period, or birth. Otherwise the app shows the original.
 
 ### The model file
 
@@ -53,8 +53,8 @@ These memory figures include the model file, which macOS maps into memory and ca
 
 The app's code then translated 25 of 32 lines of the synthetic discharge summary, 27 of 28 lines of the lab report, and 71 of 81 other invented sentences. The rest stay in English. The agent that made the change read the Spanish. Two problems led to new checks:
 
-- For "Synthetic test document. The patient and all details are invented.", Gemma answered in English: "Please provide the English text you would like me to translate." The app now refuses an answer that is not Spanish or that talks about the task. These two checks refused none of 540 different answers that the earlier checks had accepted, after one more good answer in this run led to a longer word list.
-- It left "CONTINUE" out of three medicine lines. The app now refuses such an answer, so those lines stay in English.
+- For "Synthetic test document. The patient and all details are invented.", Gemma answered in English: "Please provide the English text you would like me to translate." The app now refuses most answers in English and common remarks about the task. A short English answer can still pass. These two checks refused none of 678 different answers that the earlier checks had accepted, after one more good answer in this run led to a longer word list.
+- It left "CONTINUE" out of three medicine lines. The app now refuses an answer with fewer words for "continue" than the original, so those lines stay in English.
 
 No check catches these problems:
 
