@@ -46,10 +46,22 @@ jobs:
       - run: node scripts/fetch-pdfium.js
       # Checks types and builds the frontend before it compiles the app.
       - run: npm run tauri build -- --no-bundle
+      # The tests link ONNX Runtime and read the fake scans with the OCR models.
+      - run: python3 scripts/fetch-ocr.py
+        shell: bash
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
         working-directory: src-tauri
       - run: cargo test --workspace --locked
         working-directory: src-tauri
+      # cargo test also builds the example, which holds ONNX Runtime. The app does not use it yet.
+      - name: Check that ONNX Runtime cannot upload usage data
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then library=onnxruntime.lib exe=.exe; else library=libonnxruntime.a exe=; fi
+          node scripts/check-no-upload.js \
+            "src-tauri/ocr-files/$library" \
+            "src-tauri/target/debug/examples/read$exe" \
+            "src-tauri/target/release/medred-simplified$exe"
       - name: Check that the Windows app opens its window
         if: runner.os == 'Windows'
         shell: pwsh

@@ -1,0 +1,21 @@
+[package]
+name = "ocr"
+version = "0.1.0"
+description = "Reads text and its position from page images"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+extraction = { path = "../extraction" }
+image = { version = "0.25", default-features = false }
+# Without default features, neither crate downloads anything or needs a networking crate.
+# The exact versions matter, because the library in scripts/fetch-ocr.py must match `ort`.
+oar-ocr = { version = "=0.12.0", default-features = false, features = ["simd"] }
+ort = { version = "=2.0.0-rc.15", default-features = false }
+regex = "1"
+
+[dev-dependencies]
+png = "0.18.1"
+serde_json = "1"
