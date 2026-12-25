@@ -5,12 +5,14 @@
 mod layout;
 mod order;
 mod repeats;
+mod rules;
 
 use std::fmt;
 use std::path::Path;
 
 use layout::{Field, FieldValue, Glyph, Item};
 use pdfium_render::prelude::*;
+use rules::{Rule, Rules};
 
 /// Stands in for a character that the PDF draws but does not identify.
 pub const UNKNOWN_CHARACTER: char = '\u{FFFD}';
@@ -61,6 +63,12 @@ pub struct Token {
     /// The PDF contains this text but draws it with no ink. Scans with a text layer use hidden text.
     /// This does not detect text that is covered, off the page, or the same color as the page.
     pub hidden: bool,
+    /// Drawn lines may keep this token apart from the one before it on the line, as the sides of
+    /// two boxes do. Then a dose may not belong to the medicine before it. PDFs do not name their
+    /// boxes, so the cells of a table can also have this mark. Without it, the tokens can still
+    /// belong apart. If the letters of one token stand far apart, the lines can also be inside it,
+    /// so the first token of a line can have the mark.
+    pub may_be_apart: bool,
 }
 
 /// A box in points from the bottom-left corner of the page as `draw` shows it, after rotation and
@@ -155,8 +163,9 @@ impl PdfReader {
         if usize::try_from(pages.len()).is_ok_and(|count| count > MAX_PAGES) {
             return Err(PdfError::TooManyPages);
         }
+        let mut checks_left = rules::MOST_CHECKS;
         (0..pages.len())
-            .map(|index| read_page(&mut pages.get(index)?))
+            .map(|index| read_page(&mut pages.get(index)?, &mut checks_left))
             .collect::<Result<_, PdfiumError>>()
             .map_err(|_| PdfError::Unreadable)
     }
@@ -199,7 +208,7 @@ fn open_error(error: PdfiumError) -> PdfError {
     }
 }
 
-fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
+fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, PdfiumError> {
     let (width, height) = (page.width().value, page.height().value);
     let drawn = Placement::on_drawn_page(page)?;
     let page_turns = match page.rotation()? {
@@ -210,6 +219,7 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
     };
     repeats::keep_repeated_text(page);
     order::number_text(page)?;
+    let rules = rules::read_rules(page, checks_left)?;
     let mut lines = Vec::new();
     // The fields go with the first text only.
     let mut fields = Some(read_fields(page, page_turns != 0)?);
@@ -222,7 +232,13 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
             2 => PdfPageRenderRotation::Degrees180,
             _ => PdfPageRenderRotation::Degrees270,
         });
-        let mut found = read_lines(read_items(page, turns)?);
+        let upright = Placement::turned(turns);
+        let turn = |rule: &Rule| Rule {
+            from: upright.point(rule.from.0, rule.from.1),
+            to: upright.point(rule.to.0, rule.to.1),
+        };
+        let list = rules.as_ref().map(|rules| rules.iter().map(turn).collect());
+        let mut found = read_lines(read_items(page, turns)?, Rules::new(list, checks_left));
         if let Some(mut fields) = fields.take() {
             for field in &mut fields {
                 field.area = field.area.map(|area| area.turned_upright(turns));
@@ -245,7 +261,7 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
     })
 }
 
-fn read_lines(items: Vec<Item>) -> Vec<Line> {
+fn read_lines(items: Vec<Item>, mut rules: Rules) -> Vec<Line> {
     let mut lines = LineBuilder::default();
     let mut last: Option<Glyph> = None;
     let items = layout::keep_raised_digits(&items);
@@ -263,12 +279,18 @@ fn read_lines(items: Vec<Item>) -> Vec<Line> {
                 });
                 if elsewhere {
                     lines.end_line();
+                    last = None;
                 }
+                let is_apart =
+                    last.is_some_and(|last| layout::may_be_apart(&last, &glyph, &mut rules));
                 last = Some(glyph);
-                lines.push(glyph);
+                lines.push(glyph, is_apart);
             }
             Item::Space => lines.end_token(),
-            Item::LineEnd => lines.end_line(),
+            Item::LineEnd => {
+                lines.end_line();
+                last = None;
+            }
         }
     }
     lines.end_line();
@@ -546,7 +568,7 @@ struct LineBuilder {
 }
 
 impl LineBuilder {
-    fn push(&mut self, glyph: Glyph) {
+    fn push(&mut self, glyph: Glyph, may_be_apart: bool) {
         // Hidden and visible text never share a token.
         if self
             .token
@@ -559,7 +581,9 @@ impl LineBuilder {
             text: String::new(),
             bounds: glyph.area,
             hidden: glyph.hidden,
+            may_be_apart: false,
         });
+        token.may_be_apart |= may_be_apart;
         token.text.push(glyph.value);
         token.bounds = token.bounds.union(glyph.area);
     }
