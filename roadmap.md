@@ -103,6 +103,8 @@ Freeze the candidate after the required paths and any included options are integ
 
 ## After v0.1
 
+- Explain lab reports in plain words, in English and Spanish. Say what each test measures, and repeat the range and the flag that the report prints. Take each explanation from a list that a person with medical experience has reviewed, and never let the model write it. Do not say whether a result is good or bad, or what may have caused it. That needs a change to the [safety rules](AGENTS.md#safety-rules-for-health-content) and a new look at medical device rules.
+- Open several PDFs at the same time and switch between them. v0.1 opens one at a time. Keep the pages, values and translations of each document apart, and ask before closing any of them. Measure memory with several open.
 - Revisit print and copy first for readers who need results away from the computer. Include the disclaimer and warn about unencrypted output. Add PDF export after reviewing privacy risks.
 - Add optional encrypted SQLite storage with an OS keychain key, deletion, notes and checklist state. Keep saving off by default.
 - Evaluate PNG, JPEG, HEIC licensing, photos above 25 megapixels, camera capture, lighting and perspective. Test unreadable images and handwriting.
