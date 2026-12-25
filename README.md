@@ -4,7 +4,7 @@ MedRed Simplified is an open-source desktop reader for English discharge papers 
 
 ## What works today
 
-The development build opens PDFs and shows the text it finds beside each page. It marks doses, dates and other values, and explains common short forms such as `BID` in English or Spanish. When it cannot explain one, it says so. It asks before you close or replace an open document, because it saves nothing. The sentences stay in English. The app cannot yet translate them, read scans or photos, or show a checklist.
+The development build opens PDFs and shows the text it finds beside each page. It marks doses, dates and other values, and explains common short forms such as `BID` in English or Spanish. When it cannot explain one, it says so. It asks before you close or replace an open document, because it saves nothing. It does not ask when you log out, shut down, or choose "Quit" in the macOS Dock menu. The sentences stay in English. The app cannot yet translate them, read scans or photos, or show a checklist.
 
 Text extraction can miss form fields, split fractions or mix up table rows. Check the original page. Use invented documents for testing.
 
