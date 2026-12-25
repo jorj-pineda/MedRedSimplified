@@ -46,8 +46,33 @@ fn month_date() -> String {
 }
 pub static MONTH_DATE: Pattern = LazyLock::new(|| pattern(&month_date()));
 
-const UNIT: &str =
-    r"(?:mg|mcg|µg|μg|ug|ng|pg|g|kg|mL|dL|uL|µL|μL|L|cc|mEq|mmol|IU|mmHg|bpm|lbs?|oz|cm|mm|fL)";
+const UNIT: &str = r"(?:mg|mcg|µg|μg|ug|ng|pg|g|gm|kg|mL|dL|uL|µL|μL|L|cc|mEq|(?:mc|[mnpuµμ])mol|mOsm|[mkuµμ]?IU|[mkuµμ]?U|mm ?Hg|bpm|lbs?|oz|cm|mm|fL|sec|msec|ms)";
+
+/// What a lab unit can divide by, as in mIU/L, K/uL, copies/mL, and mg/m2. Not a time such as "hr",
+/// because "2 tabs/hr" is how often, and Spanish must never show that without an explanation.
+const DIVISOR: &str = r"(?:(?:(?:mc|[dmcnpfuµμ])?L|cc|cu ?mm|cmm|(?:mc|[kmnuµμ])?g|m?mol|[hl]pf|cm|CO|(?:1\.73 ?)?m\^?2|[cm]m\^?[23])\b|(?:1\.73 ?)?m²|[cm]m[²³])";
+
+/// Any short unit with a slash, so that a unit does not need to be in a list. The letters before the
+/// slash cannot have an "x", because "2x" is how often.
+fn slash_unit() -> String {
+    let top = "(?:log(?:10)? )?(?:[a-wyzµμ]{1,4}|mcmol|units?|cells?|copies|copy|thousand|million)";
+    format!(
+        r"(?:(?:{top})?/ ?{DIVISOR}(?:/(?:{DIVISOR}|(?:min|hr|h|sec|s)\b))*|units?/(?:min|hr|h)\b|m?L/min/{DIVISOR})(?: (?:FEU|DDU)\b)?"
+    )
+}
+
+/// The "x10^3" in "4.2 x10^3/uL". Labs also write it as "10*3", "x10E3", "x10(3)", and "10³".
+const POWER_OF_TEN: &str =
+    r"(?:(?:[x×] ?10|\b10)(?:(?:\^|\*|E)\d{1,2}\b|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)|[x×] ?10\(\d{1,2}\))";
+
+/// A unit that `lock` left in the text after a value. One short word can come between them, such as
+/// the "H" in "104 H mg/dL". It also finds an unknown short unit with a small letter before a
+/// capital one, such as "kPa".
+pub static UNIT_AFTER_VALUE: Pattern = LazyLock::new(|| {
+    pattern(&format!(
+        r"^ ?(?:[^ /]{{1,8}} )?\(?(?P<slash>[^ /()]*/{DIVISOR}(?:/{DIVISOR})*)|^ (?P<short>(?-i:[a-zµμ]{{1,2}}[A-Z][A-Za-z]?))\b"
+    ))
+});
 
 /// "May" and "march" are also verbs, as in "Take 1 May repeat" and "DAY 3 MAY SHOWER". Beside a
 /// number they are a month only with a year, or after a word such as "on" and before no unit.
@@ -91,8 +116,11 @@ fn number() -> String {
     );
     // Units after a slash, as in 5 mg/5 mL and mL/min/1.73.
     let per = format!(r"(?: ?/ ?(?:[\d.]+ ?)?(?:{UNIT}|min|kg|hr|h)\b| ?/ ?[\d.]+)");
+    let slash_unit = slash_unit();
+    // A table can have the unit "x10^3/uL" alone, after a flag such as "H".
+    let power = format!("{POWER_OF_TEN}(?: ?{slash_unit})?");
     format!(
-        r"(?:[<>≤≥] ?)?{one}(?:(?: ?[-–—/^] ?|:| : ){one})*(?: ?(?:[AP]M\b|[ap]\.m\.))?(?: ?(?:{UNIT}\b{per}*|%|° ?[FC]\b)|/{UNIT}\b|\w+|[ -]half\b)?"
+        r"(?:{power}|(?:[<>≤≥] ?)?{one}(?:(?: ?[-–—/^] ?|:| : ){one})*(?: ?(?:[AP]M\b|[ap]\.m\.))?(?: ?(?:{power}|{slash_unit}|{UNIT}\b{per}*|%|° ?[FC]\b)|/{UNIT}\b|\w+|[ -]half\b)?)"
     )
 }
 
@@ -379,7 +407,7 @@ pub static LIMIT_ELSEWHERE: Pattern = LazyLock::new(|| {
 /// Amounts that `VALUE` does not cover, and numbers that it covered only in part.
 pub static UNKNOWN_AMOUNT: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:thirteen|fourteen|sixteen|seventeen|eighteen|nineteen|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|double|triple|quarters?|thirds|fourths)\b|\}/[a-z]|\}(?: ?[-–—/] ?|[:.]| [:.] ?)\{|\}-[a-z]|\} and an? \{|\} and \{\d+\} (?:tab|pill|cap)",
+        r"\b(?:thirteen|fourteen|sixteen|seventeen|eighteen|nineteen|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|double|triple|quarters?|thirds|fourths)\b|\}/[a-z]|\}[*^]|[*^]\{|\}\.[a-z]\b|\}(?: ?[-–—/] ?|[:.]| [:.] ?)\{|\}-[a-z]|\} and an? \{|\} and \{\d+\} (?:tab|pill|cap)",
     )
 });
 
