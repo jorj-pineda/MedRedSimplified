@@ -1,8 +1,6 @@
 # MedRed Simplified agent guide
 
-MedRed Simplified is a local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish. The user drops in a PDF or photo. The app rewrites confusing medical text, highlights instructions and dates, and builds a follow-up checklist. All document processing runs on the device.
-
-The project is in Phase 1. The app opens a PDF and shows each page beside the text it read. It cannot read scans or photos yet. The `rewriting` crate translates one segment into plain Spanish with a local model, and the `locking` crate protects its values. The `checklist` crate finds checklist items with rules. The app does not use any of these three yet. Everything else below describes the agreed design, not existing code.
+MedRed Simplified is a local desktop reader for English discharge papers and lab reports. See the [roadmap](roadmap.md#what-works-today) for implemented behavior and the [evaluation protocol](docs/evaluation.md) for release criteria. This guide describes contributor obligations.
 
 ## Core principles
 
@@ -16,15 +14,14 @@ The project is in Phase 1. The app opens a PDF and shows each page beside the te
 | Area | Decision |
 |---|---|
 | Platforms | macOS on Apple Silicon and Windows. Linux and mobile come later. |
-| Source documents | Printed English text in PDFs, scans, and clear phone photos. Spanish source documents are out of scope. |
-| Output languages | English and Spanish |
-| App interface | English and Spanish |
-| Handwriting | Flag it as unreliable where the app can detect it. Never guess. |
-| Full mode | 8 GB of RAM, no dedicated GPU required. Includes the language model. |
-| Basic mode | Target of 4 GB of RAM. Runs without the language model. |
-| Saving | Off by default. The user chooses to save a document. |
+| Source documents | English PDFs with a reliable text layer. Flag unread pages, including in mixed PDFs. |
+| Interface and glossary | English and Spanish |
+| Basic mode | Target 4 GB without a model. Highlight values, dates and instructions. Keep sentences in English. |
+| Full mode | Target 8 GB without a dedicated GPU. Qualify plain English and Spanish separately. |
+| Optional features | Keep scans and rules-based checklists disabled until each passes evaluation. Test combinations separately. |
+| Session | On-screen only. Defer photos, saving, print, copy, export and model-generated checklist suggestions. |
 
-Basic mode includes text extraction, highlighted values and dates, glossary explanations, and a rules-based checklist. In Spanish, basic mode translates the interface and glossary entries, but not whole sentences.
+Do not silently reduce language support or raise hardware requirements. Record Jorge's decision in the [roadmap](roadmap.md) first. Keep development and regression cases separate from the sealed evaluation set. Only the evaluator opens that set after the candidate is frozen.
 
 ## Planned stack
 
@@ -35,9 +32,9 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
 - **OCR engine.** Run the PP-OCRv5 mobile models through the `oar-ocr` crate on both platforms, with Tesseract as the backup. Keep the engine replaceable. Do not ship Microsoft's official ONNX Runtime files, because they send telemetry by default. See [the OCR results](docs/ocr.md).
 - **Language model.** Run Qwen3.5 4B through `llama.cpp`, with Gemma 4 E4B as the backup. Keep the model replaceable. See [the translation results](docs/translation.md).
-- **Storage.** Use encrypted SQLite, with the key in the OS keychain.
+- **Storage after v0.1.** Use encrypted SQLite, with the key in the OS keychain.
 
-Run the first version in one process. Keep PDF parsing, OCR, and inference behind one Rust interface so that they can move to a sandboxed worker process later.
+The prototype runs in one process. Test isolation early. For public builds, run PDF parsing, OCR and inference in a sandboxed worker behind one Rust interface. Refuse processing if the sandbox cannot start.
 
 Use GPU acceleration when it is available, but never require it. Unload the OCR engine before loading the language model.
 
@@ -45,12 +42,12 @@ Use GPU acceleration when it is available, but never require it. Unload the OCR 
 
 A document contains pages. A page contains tokens with text, position, and OCR confidence. Tokens form segments, and segments contain locked values. Every rewrite and checklist item points back to its source segment.
 
-1. **Extract.** Choose the PDF text layer or OCR for each page. Do not assume that a text layer is correct, because some scans contain a bad one.
+1. **Extract.** Withhold derived results for unreliable regions. If OCR is disabled, mark unread pages explicitly. When enabled, choose the PDF text layer or OCR for each page. Do not assume that a text layer is correct, because some scans contain a bad one.
 2. **Lock values.** Find doses, frequencies, dates, numbers, units, lab values, and drug names. Replace each one with a placeholder before the text reaches the model. Also reword risky phrases from a reviewed list, such as "Hold warfarin" to "Do not take warfarin".
 3. **Rewrite.** Give the model one small segment at a time, with the chosen output language.
 4. **Validate.** Check that each placeholder appears once and in order, that the output has no new numbers and is not much longer than the source, and that negations such as "do not" survive.
 5. **Restore or fall back.** Put the source values back into a valid rewrite. If validation fails, retry once, then show the original segment with a note.
-6. **Build the checklist.** Extract items from the original segments, never from the rewritten text.
+6. **Build the checklist only when qualified.** Extract items from the original segments, never from the rewritten text.
 
 Give verified and unverified rewrites different Rust types. The interface must accept only verified rewrites.
 
@@ -60,19 +57,19 @@ Every contributor and every coding agent must follow these rules:
 
 1. **Never alter clinical values.** Copy doses, frequencies, dates, numbers, units, and lab values from the source by code. Do not round, convert, or approximate them. Do not rely on a prompt to preserve them.
 2. **Explain frequencies beside the original.** Show the source text with an explanation from the reviewed glossary, such as `BID (twice a day)` or `BID (dos veces al día)`. The model must not write these explanations.
-3. **Never show an unexplained English frequency in Spanish output.** The English word "once" is also the Spanish word for eleven, so "once daily" can be read as "eleven daily".
+3. **Never show an unexplained English frequency in Spanish output.** Apply this rule in basic mode and to original text shown after a failed rewrite. The English word "once" is also the Spanish word for eleven, so "once daily" can be read as "eleven daily".
 4. **Keep dates as written.** Many Spanish readers expect the day first, so `03/04/2026` is ambiguous. Label the date order when the document makes it clear. Otherwise, flag the date as ambiguous. Do not calculate a date from "in 2 weeks".
 5. **Show the original beside the rewrite.** For scans and photos, the original is the page image, not only the OCR text. Show the image crop for each value that came from OCR.
 6. **Flag uncertainty.** Mark words, numbers, and phrases that OCR or the model could not read or verify.
 7. **Never invent information.** The output must not contain instructions, medications, or dates that are absent from the source.
 8. **Make no diagnostic claims.** Do not diagnose, recommend treatment, or judge whether a lab value is normal. The app may repeat a printed flag, such as "the report marks this value as high".
 9. **Show a disclaimer.** Every screen with results must show this note, or its reviewed Spanish translation: *"This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions."*
-10. **Review Spanish safety text.** Jorge must review the glossary, the disclaimer, and all warnings before release. Seek a second reviewer with medical experience for dosing phrases and warnings.
+10. **Review Spanish safety text.** Jorge must review the glossary, the disclaimer, and all warnings before release. Obtain a second review of dosing phrases and warnings from someone with medical experience before release.
 
 ## Privacy rules for the app
 
-1. Do not save documents by default. Warn the user before closing a document with unsaved results.
-2. Encrypt every saved document. Do not ship a version that saves documents unencrypted.
+1. Keep v0.1 results in memory only. Warn before closing or replacing a document that has results. Explain that the session will be lost.
+2. When saving is added, keep it off by default. Encrypt every saved document. Do not ship a version that saves documents unencrypted.
 3. Keep document content out of logs, crash reports, and leftover temporary files.
 4. Keep the model download code separate from document processing. Verify the checksum of every downloaded or imported model.
 5. Do not claim that the operating system blocks network access on a platform until a test of the app proves it there.
@@ -118,7 +115,7 @@ Items marked "planned" do not exist yet.
 ├── package.json          Frontend dependencies and npm scripts
 ├── docs/                 Design notes and experiment results
 ├── AGENTS.md             This file
-├── roadmap.md            Phased development plan
+├── roadmap.md            Release scope and milestones
 └── README.md             Project overview
 ```
 
@@ -204,4 +201,4 @@ Development machines are an M1 Mac with 16 GB of RAM and a Windows PC with 32 GB
 
 ## See also
 
-- [roadmap.md](roadmap.md) has the phased development plan and the open decisions.
+- [roadmap.md](roadmap.md) defines release scope and milestones.

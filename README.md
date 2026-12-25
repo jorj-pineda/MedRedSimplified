@@ -1,47 +1,29 @@
 # MedRed Simplified
 
-A local, open-source desktop app that explains English discharge papers and lab results in plain English or Spanish and builds a follow-up checklist. Your documents stay on your device.
+MedRed Simplified is an open-source desktop reader for English discharge papers and lab reports. The goal is to help readers understand instructions in plain English or Spanish while keeping the original page in view.
 
-## The problem
+## What works today
 
-Patients leave appointments with confusing discharge papers and lab results and no clear picture of what to do next. Medical jargon, dense formatting, and unfamiliar abbreviations make instructions hard to follow. They are harder still when the papers are in English and the patient reads Spanish.
+The development build opens PDFs and shows the text it finds beside each page. You can switch the interface between English and Spanish. The document stays in English. The app cannot yet translate it, explain it, read scans or photos, or show a checklist.
 
-## What this app will do
+Text extraction can miss form fields, split fractions or mix up table rows. Check the original page. Use invented documents for testing.
 
-Drop in a PDF or a clear photo of a printed discharge summary or lab report. MedRed Simplified will:
+## Planned for v0.1
 
-1. **Extract the text** from the PDF or with on-device OCR.
-2. **Rewrite it in plain English or Spanish** with a local language model.
-3. **Highlight instructions, dates, and values** beside the original page.
-4. **Build a checklist** of medications, follow-up appointments, and warning signs.
+The first release targets Apple Silicon Macs and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
 
-The app will not trust the language model to copy doses, dates, or lab values. Code will lock those values before the rewrite and restore them from the source afterward. If a rewrite fails its checks, you will see the original text instead.
+| Mode | Reading experience | Memory target |
+|---|---|---|
+| Basic | Highlight values and dates. Explain terms and frequencies in English or Spanish. Sentences stay in English. | 4 GB without a model |
+| Full | Add local plain-English rewrites and Spanish translations. Show the original with a notice when checks fail. | 8 GB without a dedicated GPU |
 
-OCR can still misread a page, so always compare important values with the original.
+These are targets. Each output language needs its own evaluation. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
 
 ## Privacy
 
-- Documents, extracted text, and results never leave your device.
-- Document processing works offline.
-- The app has no telemetry or cloud sync.
-- The app discards documents when you close them, unless you choose to save them. Saved documents are encrypted.
+The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. Verification of the packaged app's network isolation and checks for leftover document data are still pending.
 
-The language model is a separate download that you start yourself. You can also import the model from a file, so the app never has to connect to the internet.
-
-## Planned requirements
-
-| | Full mode | Basic mode |
-|---|---|---|
-| RAM | 8 GB | 4 GB (target) |
-| Dedicated GPU | Not required | Not required |
-| Text extraction, highlights, glossary, and checklist | Yes | Yes |
-| Plain-language rewriting and full Spanish translation | Yes | No |
-
-Version 0.1 will support Windows and Macs with Apple Silicon. Linux and mobile will come later.
-
-## Current status
-
-The project is in early development. The app opens a PDF and shows its text beside the original page, in an English or Spanish interface. It cannot read scans or photos, explain text, or build a checklist yet. See [roadmap.md](roadmap.md) for the development plan.
+The plan is to process documents offline. Full mode will support importing a verified model file or starting a separate model download.
 
 ## Development
 
@@ -52,7 +34,7 @@ See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the 
 - Rust backend with a Tauri v2 and React desktop app
 - PDFium for PDFs, and PP-OCRv5 for OCR, with Tesseract as the backup
 - A small language model that runs through `llama.cpp`
-- Encrypted SQLite for saved documents
+- Encrypted SQLite for optional saving after v0.1
 
 ## Existing alternatives
 
@@ -63,7 +45,7 @@ See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the 
 | Patiently AI | General | Partial (strips IDs locally, processes in cloud) | No | No |
 | Clara Health | Aftercare instructions | No (cloud) | Yes | No |
 | MyDischarge | Discharge papers | No (sends to external AI) | No | Yes (Android) |
-| **MedRed Simplified (planned)** | Discharge papers + lab reports | **Yes (fully on-device)** | **Yes** | **Yes** |
+| **MedRed Simplified (planned)** | Discharge papers + lab reports | **Yes (fully on-device)** | Conditional | **Yes** |
 
 ## Related projects
 
