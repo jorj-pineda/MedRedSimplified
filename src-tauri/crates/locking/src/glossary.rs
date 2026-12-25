@@ -235,6 +235,22 @@ pub const REWORDINGS: &[(&str, &str)] = &[
         "your lab culture test $1",
     ),
     (r"\byour PCP\b", "your primary care doctor"),
+    (
+        // Only with something to lock up, because a knee can also "lock up".
+        r"\block up ((?:(?:all|any|your|the|these|those|of) )*(?:(?:guns?|firearms?|weapons?|medicines?|medications?|pills?|opioids?)\b|MEDICINE))",
+        "keep locked with a key $1",
+    ),
+    (
+        // Only with a time, which means heavy bleeding. `UNCLEAR_PHRASES` refuses other fluids.
+        r"\byou soak through (a|one) (?:sanitary |menstrual |maxi )?pad ((?:(?:with)?in |every )?(?:(?:less|under) than |under )?(?:an|one|1|each|every)? ?hour)\b",
+        "you fill $1 sanitary pad with blood $2",
+    ),
+    (
+        // Only with gauze, because "pack the wound in ice" means to cool it. "Cloth" is there
+        // because Gemma wrote "gas" for "gauze".
+        r"\bpack ((?:the|your) (?:open )?wound(?: (?:loosely|lightly|gently))?) with ((?:(?:a|the|moist|damp|wet|dry|clean|sterile|saline|moistened|soaked)[ -])*gauze)\b",
+        "fill $1 with $2 cloth",
+    ),
 ];
 
 /// Uses of "hold" that do not mean "do not take".
@@ -248,7 +264,8 @@ pub const IN_PLACE: &str = r"\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lun
 /// shoulder. "OD" can mean "right eye", "once a day", or "overdose".
 /// "With food, not on an empty stomach" has a "not" without a verb, so the checks cannot tell which
 /// of the two it belongs to.
-pub const UNCLEAR_PHRASES: &str = r"(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
+/// "Sanitary pad with blood" comes from `REWORDINGS`. It is wrong if the pad catches another fluid.
+pub const UNCLEAR_PHRASES: &str = r"\b(?:urin\w*|pee|incontinen\w*|leak\w*|sweat\w*|drain\w*|incision|wound|dressing|gauze)\b[^.;•]*\bsanitary pad with blood\b|\bsanitary pad with blood\b[^.;•]*\b(?:urin\w*|pee|sweat|drainage|fluid)\b|(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
 pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\bper (?:hour|day|week|month)\b|\b(?:every|each) \{|\bx ?daily\b";

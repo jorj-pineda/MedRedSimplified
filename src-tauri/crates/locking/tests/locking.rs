@@ -161,6 +161,65 @@ fn rewords_phrases_that_models_misread() {
 }
 
 #[test]
+fn rewords_locking_up_soaking_a_pad_and_packing_a_wound() {
+    for (source, masked) in [
+        (
+            "Lock up all guns and medicines in your home.",
+            "Keep locked with a key all guns and medicines in your home.",
+        ),
+        (
+            "Lock up your oxycodone.",
+            "Keep locked with a key your {1}.",
+        ),
+        (
+            "Call if you soak through a pad in less than an hour.",
+            "Call if you fill a sanitary pad with blood in less than an hour.",
+        ),
+        (
+            "Call us if: • Your water breaks • You soak through a pad in an hour",
+            "Call us if: • Your water breaks • you fill a sanitary pad with blood in an hour",
+        ),
+        (
+            "Pack the wound loosely with moist gauze and cover it with a dry dressing.",
+            "Fill the wound loosely with moist gauze cloth and cover it with a dry dressing.",
+        ),
+        (
+            "Do not pack the wound with dry gauze.",
+            "Do not fill the wound with dry gauze cloth.",
+        ),
+    ] {
+        assert_eq!(locked(source).text_for_model(), masked);
+    }
+}
+
+#[test]
+fn leaves_other_meanings_of_lock_pad_and_pack_alone() {
+    for source in [
+        "Your knee may lock up.",
+        "Call if your knee locks up the stairs.",
+        "Use an ice pack on your knee.",
+        "Use a heating pad on your back.",
+        "Pad the splint with a soft cloth.",
+        "Pack a bag for the hospital.",
+        "Pack the wound in ice.",
+        "Pack the wound with ice wrapped in gauze.",
+        "Soak a cotton pad in warm water.",
+        "Call if you soak through a pad of gauze.",
+        "Call if you soak through your dressing in an hour.",
+    ] {
+        assert_eq!(locked(source).text_for_model(), source);
+    }
+    // The pad may not have blood on it.
+    for source in [
+        "Call if you leak urine and you soak through a pad in an hour.",
+        "Call if you soak through a pad in an hour with urine.",
+    ] {
+        let reason = Some(LeaveOriginal::UnclearPhrase);
+        assert_eq!(left_original(source), reason, "{source}");
+    }
+}
+
+#[test]
 fn leaves_the_original_when_a_phrase_is_unclear() {
     for source in [
         "Hold for SBP < 100.",
