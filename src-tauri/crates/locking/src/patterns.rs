@@ -393,6 +393,14 @@ pub static IN_PLACE: Pattern = LazyLock::new(|| pattern(glossary::IN_PLACE));
 
 pub static SAFE_HOLD: Pattern = LazyLock::new(|| pattern(glossary::SAFE_HOLDS));
 
+pub static SOAKED_PAD: Pattern = LazyLock::new(|| pattern(glossary::SOAKED_PAD));
+
+pub static BLEEDING: Pattern = LazyLock::new(|| pattern(glossary::BLEEDING));
+
+pub static NOT_BLEEDING: Pattern = LazyLock::new(|| pattern(glossary::NOT_BLEEDING));
+
+pub static OTHER_FLUIDS: Pattern = LazyLock::new(|| pattern(glossary::OTHER_FLUIDS));
+
 /// "Do not hold" and "no longer hold" would turn into a double negative.
 pub static HOLD_AFTER_NOT: Pattern = LazyLock::new(|| {
     pattern(

@@ -173,12 +173,12 @@ fn rewords_locking_up_soaking_a_pad_and_packing_a_wound() {
             "Keep any firearms, medicines, and cleaning products locked up.",
         ),
         (
-            "Call if you soak through a pad in less than an hour.",
-            "Call if you fill a sanitary pad with blood in less than an hour.",
+            "You may have vaginal bleeding. Call if you soak through a pad in less than an hour.",
+            "You may have vaginal bleeding. Call if you fill a sanitary pad with blood in less than an hour.",
         ),
         (
-            "Call us if: • Your water breaks • You soak through a pad in an hour",
-            "Call us if: • Your water breaks • you fill a sanitary pad with blood in an hour",
+            "Call your midwife if: • Your water breaks • You soak through a pad in an hour",
+            "Call your midwife if: • Your water breaks • You fill a sanitary pad with blood in an hour",
         ),
         (
             "Pack the wound loosely with moist gauze and cover it with a dry dressing.",
@@ -206,18 +206,65 @@ fn leaves_other_meanings_of_lock_pad_and_pack_alone() {
         "Pack the wound in ice.",
         "Pack the wound with ice wrapped in gauze.",
         "Soak a cotton pad in warm water.",
-        "Call if you soak through a pad of gauze.",
         "Call if you soak through your dressing in an hour.",
     ] {
         assert_eq!(locked(source).text_for_model(), source);
     }
-    // The pad may not have blood on it.
-    for source in [
-        "Call if you leak urine and you soak through a pad in an hour.",
-        "Call if you soak through a pad in an hour with urine.",
+}
+
+#[test]
+fn never_adds_blood_to_a_pad() {
+    let pad = "Call if you soak through a pad in an hour";
+    for (before, after) in [
+        ("", "."),
+        ("You may leak urine. ", "."),
+        ("", " with breast milk."),
+        ("", " from incontinence."),
+        ("", " from your wound."),
+        ("Expect some drainage from your wound. ", "."),
+        ("Call if: • You leak urine • ", " • You have a fever"),
+        // A word for bleeding does not help when another fluid is there too.
+        ("You may have bleeding and leak urine. ", "."),
+        // These are not about bleeding.
+        ("Check your blood pressure. ", "."),
+        ("Check your blood sugar. ", "."),
+        ("You take a blood thinner. ", "."),
+        ("Ask about birth control. ", "."),
+        ("Rest for a period of time. ", "."),
     ] {
+        let source = format!("{before}{pad}{after}");
         let reason = Some(LeaveOriginal::UnclearPhrase);
-        assert_eq!(left_original(source), reason, "{source}");
+        assert_eq!(left_original(&source), reason, "{source}");
+    }
+    for before in [
+        "Some bleeding is common.",
+        "You may see blood.",
+        "Your period may be heavy.",
+        "You may have vaginal pain.",
+        "After giving birth, rest.",
+        "Call your midwife with questions.",
+        "Check your blood pressure. Some bleeding is common.",
+    ] {
+        let source = format!("{before} {pad}.");
+        let expected = format!("{before} Call if you fill a sanitary pad with blood in an hour.");
+        assert_eq!(locked(&source).text_for_model(), expected);
+    }
+}
+
+#[test]
+fn keeps_the_capital_letter_of_a_reworded_phrase() {
+    for (source, masked) in [
+        (
+            "Before surgery: • Hold warfarin. • NPO after midnight",
+            "Before surgery: • Do not take {1}. • Do not eat or drink anything after midnight",
+        ),
+        ("Rest. Discontinue aspirin.", "Rest. Stop taking {1}."),
+        (
+            "Stay NPO after midnight.",
+            "Stay do not eat or drink anything after midnight.",
+        ),
+    ] {
+        assert_eq!(locked(source).text_for_model(), masked);
     }
 }
 
@@ -998,6 +1045,9 @@ fn refuses_an_answer_that_is_not_spanish() {
             "Please drink water with your meals.",
         ),
         ("Rest your arm.", "Rest el brazo with a pillow."),
+        ("Fever or chills.", "Llame for fever."),
+        ("Pain and swelling.", "Dolor and swelling."),
+        ("Signs of infection.", "Signos of infección."),
         // No common word of either language.
         (
             "Eat soft foods.",
@@ -1005,6 +1055,11 @@ fn refuses_an_answer_that_is_not_spanish() {
         ),
         // The source, unchanged.
         ("Follow-up", "Follow-up"),
+        ("Drink lots of fluids.", "Drink lots of fluids."),
+        ("Fever", "Fever"),
+        ("Fever", "Fever."),
+        ("Severe headache", "Severe headache"),
+        ("SEVERE HEADACHE", "Severe headache"),
         ("MEDICATIONS", "Medications"),
         ("Reason for your stay", "Reason for your stay"),
         ("Take 5 mg daily.", "Take {1} {2}."),
@@ -1023,6 +1078,9 @@ fn accepts_short_spanish_lines_and_words_that_both_languages_share() {
         ("Complete blood count", "Conteo sanguíneo completo"),
         ("Hospital", "Hospital"),
         ("Final", "Final"),
+        ("Total", "Total"),
+        ("Normal", "Normal"),
+        ("Dr. Alex Sample", "Dr. Alex Sample"),
         ("BUN 18 mg/dL 7-20", "BUN {1} {2}"),
         ("CO2 25 mmol/L 22-29", "{1} {2} {3}"),
         ("No fever.", "No fiebre."),
@@ -1056,6 +1114,10 @@ fn refuses_an_answer_about_the_task() {
         "Como modelo de lenguaje, no tengo datos.",
         "Por favor, proporcione el texto en inglés.",
         "Estoy listo para ayudar.",
+        "Claro: documento de prueba.",
+        "Nota: documento de prueba.",
+        "Spanish: documento de prueba.",
+        "Español: documento de prueba.",
     ] {
         assert_eq!(
             rejection(note, rewrite),
@@ -1073,6 +1135,11 @@ fn refuses_an_answer_about_the_task() {
             "Aquí está su lista de medicinas.",
         ),
         ("Ask for a translator.", "Pida un traductor."),
+        ("Note: Rest at home.", "Nota: Descanse en casa."),
+        (
+            "Clear: no signs of infection.",
+            "Claro: no hay signos de infección.",
+        ),
         (
             "We are sorry for your loss.",
             "Lo sentimos. Lo siento mucho.",
@@ -1102,6 +1169,10 @@ fn keeps_the_word_continue() {
             "{start}"
         );
     }
+    let both = "Continue aspirin. Continue lisinopril.";
+    let lost = rejection(both, "Continúe {1}. Tome {2}.");
+    assert_eq!(lost, Some(Rejection::ChangedDetail));
+    assert_eq!(rejection(both, "Continúe {1}. Siga con {2}."), None);
 }
 
 #[test]

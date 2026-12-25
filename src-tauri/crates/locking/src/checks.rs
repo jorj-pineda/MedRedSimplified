@@ -76,13 +76,14 @@ impl Idea {
 /// Common English words that Spanish does not have. "No", "a", "me", "he", "once", and "has" are left
 /// out, because they are words in both languages.
 static ENGLISH_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:the|you|your|please|with|would|this|that|these|is|are|was|were|have|will|should|if|when|until|not|it)\b").unwrap()
+    Regex::new(r"(?i)\b(?:the|you|your|please|with|would|this|that|these|is|are|was|were|have|will|should|if|when|until|not|it|for|of|and)\b").unwrap()
 });
-/// Common words of the papers that are different in Spanish. They show that a line without any of
-/// the words above, such as "Follow-up", was not translated.
-static ENGLISH_PAPER_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:and|or|of|for|to|in|on|at|from|by|take|stop|continue|start|call|keep|use|do|follow|medications?|medicines?|activity|diet|test|results?|blood|pain|chest|heart|wound|care|discharged?|admitted|reason|stay|patient|instructions?|warnings?|signs?|appointments?|allerg(?:y|ies)|diagnosis|doctor|nurse|range|flag|key|other|name|date)\b").unwrap()
+/// Words and short names of tests that are the same in both languages, so a copy of them is fine.
+static SAME_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:hospital|total|normal|final|general|control|panel|oral|renal|viral|no|[a-z]|BUN|WBC|RBC|MCV|MCH|MCHC|RDW|MPV|HDL|LDL|VLDL|TSH|ALT|AST|ALP|GGT|INR|PTT|PSA|CRP|eGFR|CO|pH|mmHg|bpm|fL|pg)$").unwrap()
 });
+/// A line that starts with a title is a name.
+static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:Dr|Dra|Mr|Mrs|Ms)\b").unwrap());
 static SPANISH_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:el|la|los|las|un|una|unos|unas|de|del|al|y|e|o|u|ni|en|con|sin|por|para|su|sus|que|qué|se|si|lo|le|les|es|son|fue|está|están|tiene|usted|este|esta|estos|estas|como|cuando|más|muy|desde|hasta|durante|antes|después|luego|pero|mientras|aunque|cada)\b").unwrap()
 });
@@ -121,6 +122,25 @@ static TASK_TALK: LazyLock<Vec<(Regex, Regex)>> = LazyLock::new(|| {
         ),
     ]
     .map(|(source, rewrite)| (words(source), words(rewrite)))
+    .into()
+});
+
+/// The same for a remark at the start, such as "Nota:".
+static REMARKS: LazyLock<Vec<(Regex, Regex)>> = LazyLock::new(|| {
+    let words = |pattern: &str| Regex::new(&format!(r"(?i)\b(?:{pattern})\b")).unwrap();
+    let start = |pattern: &str| Regex::new(&format!(r"(?i)^\W*(?:{pattern})\W*[:,.!]")).unwrap();
+    [
+        (
+            "clear|sure|certainly|of course",
+            "claro|por supuesto|sure|certainly|of course",
+        ),
+        ("notes?", "notas?|notes?"),
+        (
+            "Spanish|English|answers?|response",
+            "Spanish|English|español|inglés|respuesta|answer",
+        ),
+    ]
+    .map(|(source, rewrite)| (words(source), start(rewrite)))
     .into()
 });
 
@@ -205,14 +225,18 @@ static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "l[ií]mit\\w*|reduzc?\\w*|restrin\\w*|menos|poc[oa]s?",
         ),
         ("each|every", "cada|tod[oa]s"),
-        (
-            "continu\\w*",
-            "contin\\w*|s[ií]g[au]\\w*|persist\\w*|mant[eé]n\\w*",
-        ),
         ("if", "si|en caso|cuando"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
     .into()
+});
+
+/// The rewrite must have this at least as often as the source.
+static CONTINUE: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        r"continu\w*",
+        r"contin\w*|s[ií]g[au]\w*|persist\w*|mant[eé]n\w*",
+    )
 });
 
 /// Words that judge a result. The rewrite can have one only if the source has one like it, so that
@@ -530,6 +554,7 @@ fn sentences(text: &str) -> usize {
 fn talks_about_the_task(source: &str, rewrite: &str) -> bool {
     TASK_TALK
         .iter()
+        .chain(REMARKS.iter())
         .any(|(allowed, talk)| talk.is_match(rewrite) && !allowed.is_match(source))
 }
 
@@ -538,11 +563,6 @@ fn is_spanish(source: &str, rewrite: &str) -> bool {
     if ENGLISH_WORDS.is_match(rewrite) {
         return false;
     }
-    let is_copy = rewrite.to_lowercase() == source.to_lowercase();
-    if is_copy && ENGLISH_PAPER_WORDS.is_match(source) {
-        return false;
-    }
-    // Names of people and places stay the same, so they say nothing about the language.
     let words = |text| -> Vec<String> {
         let text = PLACEHOLDER.replace_all(text, " ");
         let words = text.split(|c: char| !c.is_alphabetic());
@@ -551,10 +571,19 @@ fn is_spanish(source: &str, rewrite: &str) -> bool {
             .map(str::to_string)
             .collect()
     };
-    let source_words = words(source);
+    let (source_words, rewrite_words) = (words(source), words(rewrite));
+    let lower = |words: &[String]| words.join(" ").to_lowercase();
+    if lower(&source_words) == lower(&rewrite_words) {
+        let is_name = TITLE.is_match(source)
+            && source_words
+                .iter()
+                .all(|word| word.starts_with(char::is_uppercase));
+        return is_name || source_words.iter().all(|word| SAME_WORDS.is_match(word));
+    }
+    // Names of people and places stay the same, so they say nothing about the language.
     let is_name =
         |word: &String| word.starts_with(char::is_uppercase) && source_words.contains(word);
-    let count = words(rewrite).iter().filter(|word| !is_name(word)).count();
+    let count = rewrite_words.iter().filter(|word| !is_name(word)).count();
     count <= FEW_WORDS || SPANISH_WORDS.is_match(rewrite)
 }
 
@@ -734,7 +763,8 @@ fn changes_a_condition(source: &str, written: &str, language: Language) -> bool 
     let is_lost = CONDITIONS
         .iter()
         .any(|idea| idea.is_in(&without_even_if, english) && !idea.is_in(written, language));
-    is_lost || differs(&SHARED_CONDITIONS, source, written, language)
+    let loses_continue = CONTINUE.count(source, english) > CONTINUE.count(written, language);
+    is_lost || loses_continue || differs(&SHARED_CONDITIONS, source, written, language)
 }
 
 fn adds_a_judgment(source: &str, written: &str, language: Language) -> bool {

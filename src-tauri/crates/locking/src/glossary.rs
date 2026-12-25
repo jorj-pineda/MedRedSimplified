@@ -243,7 +243,7 @@ pub const REWORDINGS: &[(&str, &str)] = &[
         "keep $1 locked up$2",
     ),
     (
-        // Only with a time, which means heavy bleeding. `UNCLEAR_PHRASES` refuses other fluids.
+        // Only with a time. `reword` first checks that the text is about bleeding.
         r"\byou soak through (a|one) (?:sanitary |menstrual |maxi )?pad ((?:(?:with)?in |every )?(?:(?:less|under) than |under )?(?:an|one|1|each|every)? ?hour)\b",
         "you fill $1 sanitary pad with blood $2",
     ),
@@ -257,6 +257,17 @@ pub const REWORDINGS: &[(&str, &str)] = &[
 
 pub const LOCKABLE: &str = r"(?:(?:all|any|your|the|these|those|of|household) )*(?:(?:guns?|firearms?|weapons?|medicines?|medications?|pills?|opioids?|cleaning (?:products?|supplies)|cleaners?|poisons?)\b|MEDICINE)";
 
+pub const SOAKED_PAD: &str = r"\bsoak\w* through\b[^.;•]*\bpads?\b";
+
+/// A text with a soaked pad must have one of these, so that the rewording does not invent blood.
+pub const BLEEDING: &str = r"\b(?:bleed\w*|blood|bloody|(?:your|heavy|menstrual|monthly) periods?|vaginal\w*|birth|childbirth|midwife|midwives)\b";
+
+/// Phrases with a word from `BLEEDING` that are not about bleeding.
+pub const NOT_BLEEDING: &str = r"\bblood[ -](?:pressures?|sugars?|glucose|thinn\w+|tests?|work|counts?|clots?|cultures?|draws?|samples?|types?|cells?|cholesterol|flow|vessels?|transfusions?|donat\w+|oxygen|levels?)\b|\bbirth[ -]?(?:control|date|day|weight|mark)\b|\bdate of birth\b|\bperiods? of\b";
+
+/// If the text has one of these, the pad may catch something other than blood.
+pub const OTHER_FLUIDS: &str = r"\b(?:urin\w*|pee\w*|bladder|incontinen\w*|leak\w*|sweat\w*|drain\w*|ooz\w+|wounds?|incisions?|dressings?|gauze|milk|breast\w*|nursing|pus|saline|stools?|diarrhea|fluids?|vaginal discharge|discharge from)\b";
+
 /// Uses of "hold" that do not mean "do not take".
 pub const SAFE_HOLDS: &str = r"\bhold (?:firm |steady )?(?:pressure (?:on|over|for|to|until)|your breath|(?:on to |onto )?(?:the|a) (?:hand)?rail(?:ing)?)\b";
 
@@ -268,8 +279,8 @@ pub const IN_PLACE: &str = r"\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lun
 /// shoulder. "OD" can mean "right eye", "once a day", or "overdose".
 /// "With food, not on an empty stomach" has a "not" without a verb, so the checks cannot tell which
 /// of the two it belongs to.
-/// "Sanitary pad with blood" comes from `REWORDINGS`. It is wrong if the pad catches another fluid.
-pub const UNCLEAR_PHRASES: &str = r"\b(?:urin\w*|pee|incontinen\w*|leak\w*|sweat\w*|drain\w*|incision|wound|dressing|gauze)\b[^.;•]*\bsanitary pad with blood\b|\bsanitary pad with blood\b[^.;•]*\b(?:urin\w*|pee|sweat|drainage|fluid)\b|(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
+/// A pad that someone can soak becomes a diaper in Gemma's Spanish.
+pub const UNCLEAR_PHRASES: &str = r"\bsoak\w* through [^.;•]*\bpads?\b|(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
 pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\bper (?:hour|day|week|month)\b|\b(?:every|each) \{|\bx ?daily\b";
