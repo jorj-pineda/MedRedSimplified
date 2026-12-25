@@ -1426,7 +1426,8 @@ const LAB_UNITS: &str = "\
     cells/mm³ | /uL | /mm3 | copies/mL | log copies/mL | CFU/mL | /hpf | /lpf | mg/g | \
     mg/mmol | gm/dL | mg/dL | ng/mL/hr | ng/mL FEU | mL/min | mL/min/1.73 m2 | \
     mL/min/1.73m2 | mL/min/1.73 m² | L/min/m2 | mm/hr | mm Hg | sec | kg/m2 | mg/m² | \
-    mg/kg | mcg/kg/min | mcg/hr | units/hr | units/kg/hr";
+    mg/kg | mcg/kg/min | mcg/hr | units/kg | \
+    million cells/mcL";
 
 #[test]
 fn locks_every_lab_unit_with_its_number() {
@@ -1513,6 +1514,56 @@ fn refuses_a_changed_unit_that_is_still_in_the_text() {
             "Bilirrubina {1} Ehrlich/L.",
         ),
         (
+            "TSH (mIU/L): 6.8 High",
+            "TSH (mIU/L): {1} Alto",
+            "TSH (UI/L): {1} Alto",
+        ),
+        (
+            "Thyroid test, mIU/L 6.8 H",
+            "Prueba de tiroides, mIU/L {1} H",
+            "Prueba de tiroides, UI/L {1} H",
+        ),
+        (
+            "Thyroid test 6.8 Abnormal High mIU/L",
+            "Prueba de tiroides {1} Anormal Alto mIU/L",
+            "Prueba de tiroides {1} Anormal Alto UI/L",
+        ),
+        (
+            "Thyroid test 6.8 (H) (A) mIU/L",
+            "Prueba de tiroides {1} (H) (A) mIU/L",
+            "Prueba de tiroides {1} (H) (A) UI/L",
+        ),
+        (
+            "Thyroid test 6.8 H mIU / L",
+            "Prueba de tiroides {1} H mIU / L",
+            "Prueba de tiroides {1} H UI / L",
+        ),
+        (
+            "Platelets (K/uL): 90 (Low)",
+            "Plaquetas (K/uL): {1} (Bajo)",
+            "Plaquetas: {1} (Bajo)",
+        ),
+        (
+            "Glucose 104 [mg/dL]",
+            "Glucosa {1} [mg/dL]",
+            "Glucosa {1} [mg/L]",
+        ),
+        (
+            "Red cells 4.1 (L) million cells/mcL",
+            "Glóbulos rojos {1} (L) million cells/mcL",
+            "Glóbulos rojos {1} (L) cells/mcL",
+        ),
+        (
+            "Pressure 88 (L) mm Hg",
+            "Presión {1} (L) mm Hg",
+            "Presión {1} (L) cm Hg",
+        ),
+        (
+            "Pressure 11.2 H kPa",
+            "Presión {1} H kPa",
+            "Presión {1} H Pa",
+        ),
+        (
             "Dose 5 mCi today.",
             "Dosis {1} mCi hoy.",
             "Dosis {1} Ci hoy.",
@@ -1520,6 +1571,38 @@ fn refuses_a_changed_unit_that_is_still_in_the_text() {
     ] {
         assert_eq!(rejection(source, right), None, "{source}");
         assert_eq!(rejection(source, wrong), changed, "{source}");
+    }
+}
+
+/// "Units" and "hr" are English words, and the glossary does not explain them.
+#[test]
+fn never_shows_units_per_hour_in_spanish() {
+    for rate in [
+        "0.8 units/hr",
+        "0.8units/hr",
+        "1 unit/hour",
+        "2 U/hr",
+        "2U/h",
+        "18 units/kg/hr",
+        "18 U/kg/h",
+        "18 units / kg / hr",
+        "1 unit/min",
+        "2 U/kg/min",
+        "20 units/24 hr",
+    ] {
+        let source = format!("Run the drip at {rate}.");
+        let reason = Some(LeaveOriginal::UnknownFrequency);
+        assert_eq!(left_original(&source), reason, "{source}");
+    }
+    for rate in [
+        "5 mL/hr",
+        "25 mcg/hr",
+        "10 mg/kg / hr",
+        "5 mg/kg/24 hr",
+        "100 units/kg",
+    ] {
+        let source = format!("Run the drip at {rate}.");
+        assert_eq!(locked(&source).text_for_model(), "Run the drip at {1}.");
     }
 }
 
@@ -1533,6 +1616,7 @@ fn does_not_lock_words_with_a_slash() {
         ("Pulse 72 beats/min.", "Pulse {1} beats/min."),
         ("Return 03/04/2026.", "Return {1}."),
         ("Take 18 units daily.", "Take {1} units {2}."),
+        ("You have stage 2 MS.", "You have stage {1} MS."),
     ] {
         assert_eq!(locked(source).text_for_model(), masked);
     }
@@ -1540,6 +1624,12 @@ fn does_not_lock_words_with_a_slash() {
         rejection("Pulse 72 beats/min.", "Pulso: {1} latidos por minuto."),
         None
     );
+    // "Tablet/day" is not a unit that must be copied.
+    let per_day = rejection(
+        "Take 1 tablet/day and/or rest.",
+        "Tome {1} tableta/día y/o descanse.",
+    );
+    assert_eq!(per_day, None);
     // Half of a unit, or a frequency with no explanation, must not reach the model.
     for source in [
         "Give 15 mg/kg/day.",

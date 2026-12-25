@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::patterns::{PLACEHOLDER, TERM_IN_RUN, UNIT_AFTER_VALUE};
+use crate::patterns::{PLACEHOLDER, TERM_IN_RUN, UNIT_AFTER_VALUE, VISIBLE_UNIT};
 use crate::{Language, LockedSegment, is_unsafe_character};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -932,20 +932,23 @@ fn changes_what_a_value_means(segment: &LockedSegment, rewrite: &str, language: 
         })
 }
 
-/// `lock` hides most units. If one is still in the text after a value, the rewrite must copy it
-/// exactly after the same value, so that "mIU/L" does not become "UI/L", which is 1,000 times larger.
+/// `lock` hides most units. The rewrite must copy the other ones exactly, so that "mIU/L" does not
+/// become "UI/L", which is 1,000 times larger. Units with a slash must be the same in the whole
+/// segment, in order. A unit without a slash must stay after its value.
 fn changes_a_unit(segment: &LockedSegment, rewrite: &str) -> bool {
+    let source = segment.text_for_model();
+    let units = |text| VISIBLE_UNIT.find_iter(text).map(|unit| unit.as_str());
+    if !units(source).eq(units(rewrite)) {
+        return true;
+    }
     // The text before the first value has no value before it.
-    let source = PLACEHOLDER.split(segment.text_for_model()).skip(1);
+    let source = PLACEHOLDER.split(source).skip(1);
     let rewrite = PLACEHOLDER.split(rewrite).skip(1);
     source.zip(rewrite).any(|(source, written)| {
-        let Some(found) = UNIT_AFTER_VALUE.captures(source) else {
-            return false;
-        };
-        let unit = found.name("slash").or(found.name("short"));
-        unit.is_some_and(|unit| {
-            let mut words = written.split([' ', ',', ';', ':', '(', ')']);
-            !words.any(|word| word.trim_end_matches('.') == unit.as_str())
+        UNIT_AFTER_VALUE.captures(source).is_some_and(|found| {
+            let written =
+                format!("{written} ").replace(['.', ',', ';', ':', '(', ')', '[', ']'], " ");
+            !written.contains(&format!(" {} ", &found["unit"]))
         })
     })
 }
