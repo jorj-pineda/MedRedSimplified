@@ -19,18 +19,25 @@ use sha2::{Digest, Sha256};
 
 use crate::{Translation, Try, translate};
 
-/// Qwen3.5-4B-Q4_K_M.gguf from huggingface.co/unsloth/Qwen3.5-4B-GGUF. See docs/translation.md.
-const MODEL_BYTES: u64 = 2_740_937_888;
-const MODEL_SHA256: &str = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4";
+// The constants down to `INSTRUCTIONS`, and prompt.txt, are all that depends on the model. To change
+// the model, replace them and test again. See docs/translation.md.
 
-/// The prompt from the translation experiment. Test again after any change.
-const INSTRUCTIONS: &str = "You translate hospital papers for a patient who reads Spanish. \
-    Write plain Latin American Spanish that someone with little schooling understands, and use 'usted'. \
-    Replace medical jargon with everyday words. Keep the full meaning, including every warning and every 'not'. \
-    Do not add advice, facts, or comments. Do not leave anything out. \
-    Copy numbers and anything in braces, such as {1}, exactly. Output only the Spanish text.";
+/// gemma-4-E4B_q4_0-it.gguf from huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf.
+const MODEL_BYTES: u64 = 5_154_941_280;
+const MODEL_SHA256: &str = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee";
 
-/// Limits in tokens. A token is a short word or a part of a longer one.
+/// The marks that say who is speaking, from the chat template inside the model file. The model ends
+/// its answer with "<turn|>", which llama.cpp knows as an end. Gemma reasons at length only when a
+/// "<|think|>" mark asks for it, so there is none here.
+const BEFORE_INSTRUCTIONS: &str = "<bos><|turn>system\n";
+const BEFORE_TEXT: &str = "<turn|>\n<|turn>user\n";
+const BEFORE_ANSWER: &str = "<turn|>\n<|turn>model\n";
+
+/// Test again after any change.
+const INSTRUCTIONS: &str = include_str!("prompt.txt");
+
+/// Limits in tokens. A token is a short word or a part of a longer one. The instructions take about
+/// 345 of the prompt.
 const LONGEST_PROMPT: usize = 1000;
 const LONGEST_ANSWER: usize = 400;
 
@@ -129,19 +136,17 @@ impl Model {
         None
     }
 
-    /// Marks who says what in the format that Qwen expects. The empty "think" part turns off its
-    /// long reasoning. Text from the document cannot contain a mark, because it is read as plain
-    /// text.
+    /// Text from the document cannot contain a mark, because it is read as plain text.
     fn prompt(&self, text: &str) -> Vec<LlamaToken> {
         let vocab = self.model.vocab();
         let marks = |text: &str| vocab.tokenize(text.as_bytes(), false, true);
         let plain = |text: &str| vocab.tokenize(text.as_bytes(), false, false);
         [
-            marks("<|im_start|>system\n"),
-            plain(INSTRUCTIONS),
-            marks("<|im_end|>\n<|im_start|>user\n"),
+            marks(BEFORE_INSTRUCTIONS),
+            plain(INSTRUCTIONS.trim()),
+            marks(BEFORE_TEXT),
             plain(text),
-            marks("<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"),
+            marks(BEFORE_ANSWER),
         ]
         .concat()
     }
