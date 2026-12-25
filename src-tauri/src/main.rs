@@ -3,6 +3,7 @@
 
 mod closing;
 mod document;
+mod doses;
 mod page_view;
 mod segments;
 mod translation;
