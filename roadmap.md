@@ -1,209 +1,108 @@
 # MedRed Simplified roadmap
 
-This plan covers the work from an empty repository to a desktop release, followed by Linux and mobile support. Check off each milestone when it lands. [AGENTS.md](AGENTS.md) holds the design and safety rules that every phase must follow.
+## What v0.1 should do
 
-## Phase 0: Project setup
+Open an English discharge summary or lab report with a reliable PDF text layer. Let the reader compare each explanation with the original page, see what the app could not verify, and close the document without saving it.
 
-> Goal: a buildable skeleton with CI, documentation, and synthetic test data.
+The first public release is an **on-screen reader** for Apple Silicon Macs and Windows PCs. The interface and glossary support English and Spanish. Basic mode works without a model. Full mode targets plain English and Spanish, with separate evidence for each language.
 
-- [x] Create the repository and add initial documentation
-- [x] Choose an open-source license (Apache-2.0)
-- [x] Add the Apache-2.0 `LICENSE` file
-- [x] Scaffold a Tauri v2 project with a Rust backend and a React frontend
-- [x] Set up `rustfmt`, `clippy`, Prettier, and ESLint
-- [x] Set up English and Spanish interface strings
-- [x] Add a `.gitignore` for Rust, Node, Tauri build output, and model weights
-- [x] Add GitHub Actions checks on macOS and Windows: `cargo check`, `cargo clippy`, `cargo test`, and the frontend type-check
-- [x] Add a CI check for dependency licenses and unexpected networking libraries
-- [x] Create `tests/fixtures/` with at least two synthetic documents and their expected text and values:
-  - A discharge summary with medications, follow-up dates, and activity restrictions
-  - A lab report with invented values
-- [x] Confirm that the app opens a window on macOS and Windows
-  - On Windows, CI checks the window title. Nobody has checked how the window looks there yet.
-- [x] Prototype network blocking for a worker process on macOS and Windows, and [record what each platform can enforce](docs/network-blocking.md)
+**The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, switch languages, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
 
-## Phase 1: File import and text extraction
+| Work | When it can ship |
+|---|---|
+| Text PDFs, basic mode, accessible comparison, privacy | Required in every build released to the public |
+| Full mode | Each language must pass its own evaluation. If either fails, stop and ask Jorge to approve a narrower release or wait. |
+| Scanned PDF pages and rules-based checklists | Optional. Disable each path that lacks evidence, including combinations. Their absence need not delay the reader. |
+| Photos, saving, print, copy and export | After v0.1. Closing the reader discards the session. |
 
-> Goal: the user can drop in an English PDF or photo and see the extracted text beside the page image.
+Check a box only when the work lands on the default branch. Link the evidence for release decisions in the [evaluation record](docs/evaluation.md). Follow [AGENTS.md](AGENTS.md) for safety rules and build commands.
 
-- [x] Add drag-and-drop and a file picker for PDF files
-- [ ] Accept PNG, JPEG, and HEIC files
-  - Check HEIC decoder licensing before choosing a library
-- [x] Limit file size to 100 MB and PDFs to 200 pages
-- [ ] Detect file types by content
-- [x] Extract text and positions from PDF text layers
-- [ ] Rebuild the reading order from positions
-  - PDFium returns text in drawing order, so a table that is drawn by column loses its rows
-  - A raised fraction can move to its own line, which separates `1 1/2` into `1` and `1/2`
-- [ ] Decide how to treat hidden text, which can differ from what the page shows
-  - For now, the app leaves it out and says so
-  - The app does not detect text that is covered, off the page, or the same color as the page
-- [ ] Read filled form fields, which the page image shows but the extracted text leaves out
-- [x] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos, and [record the results](docs/ocr.md)
-  - PP-OCRv5 was chosen. Windows outside CI, real scans, real photos, and Apple Vision are not tested yet.
-- [x] Read one page image with PP-OCRv5 in the `ocr` crate, on macOS and Windows
-  - It uses an ONNX Runtime build without telemetry, and CI checks that the library cannot upload data
-  - It marks low confidence, letters in place of digits, unusual numbers, and `H` or `L` flags
-- [ ] Connect the `ocr` crate to the app
-  - Put the models and their license files in the app
-  - Add the app to the upload check in CI
-  - Handle text in two columns first, because the crate joins lines across them
-  - Turn off ONNX Runtime telemetry at the start of `main`, before other threads start
-  - Show the image of the whole lab row, because the engine can miss an `H` or `L` flag
-  - Convert positions on PDF pages that the file rotates
-  - Shrink photos above 25 megapixels
-- [ ] Read pages that are sideways or upside down
-- [ ] Choose the text layer or OCR for each page, and detect bad text layers
-- [ ] Keep each lab value with its test name, unit, and reference range
-- [ ] Mark low-confidence text, and flag handwriting where the app can detect it
-- [x] Show clear errors for PDFs that the app cannot open, and a note for pages without text
-- [ ] Show clear errors for unreadable images
-- [ ] Test extraction against the synthetic fixtures
+## What works today
 
-## Phase 2: Basic mode
+- [x] Apache-2.0 project, Rust, Tauri and React, bilingual interface and disclaimer.
+- [x] macOS and Windows CI checks builds, tests, licenses and networking dependencies. Windows automation checks the window title.
+- [x] Pick or drop a PDF, limit it to 100 MB and 200 pages, and render each page beside its extracted text.
+- [x] Read text and positions with PDFium. Warn about hidden characters, missing text and unreadable files. Compare both synthetic PDFs with expected text and values in [extraction tests](src-tauri/crates/extraction/tests/pdf.rs).
+- [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader does not expose those libraries yet.
+- [x] Compare [Spanish models](docs/translation.md), [OCR engines](docs/ocr.md) and [sandbox options](docs/network-blocking.md). These experiments cover individual components. Gemma 4 E4B replaced Qwen3.5 4B after a blind test. In [the latest one](docs/translation.md#third-test), 2 of 89 accepted translations were wrong and none was harmful.
 
-> Goal: the app is useful without a language model, in English and Spanish.
+## Phase 1: Prepare evaluation and test feasibility
 
-- [x] Detect and lock doses, frequencies, dates, numbers, units, lab values, and common drug names
-  - The drug list has about 230 names. The model can still change a name that is not on it.
-- [x] Reword risky phrases by code, such as "hold" when it means "do not take"
-- [ ] Build an English and Spanish glossary of medical terms and abbreviations
-- [ ] Highlight locked values, dates, and instructions, with the image crop beside values from OCR
-- [ ] Label the order of numeric dates, or flag them as ambiguous
-- [x] Build a rules-based checklist from the original text:
-  - Medication instructions
-  - Follow-up appointments
-  - Activity restrictions and precautions
-  - Warning signs, such as "call your doctor if"
-  - The app does not show it yet
-  - The rules are not good enough to show on a screen. In the first run of an independent test on ten new summaries, 133 of 176 items were right (76%), 19 were unclear or unsorted, 20 were wrong, and 4 were dangerous. The 4 reported examples are fixed, but close variants can still fail, and no new text has measured the result. Do not show the checklist until new summaries give at least 90% and no dangerous result.
-- [ ] Group checklist items by category, and link each one to its source
-- [ ] Show a "no items found" state
-- [ ] Show the disclaimer on every results screen in the chosen language
-- [ ] Test that values match the source exactly in both languages
-- [ ] Run basic mode with memory limited to 4 GB
+Start these tasks alongside Phase 2. The first change should add synthetic PDFs and expected outcomes for a column-drawn lab table, a raised fraction and a filled form field. Record how the current reader handles each one before changing extraction. Use invented documents throughout. Resolve feasibility before committing to a model or publishing requirements.
 
-## Phase 3: Plain-language rewriting
+- [ ] Recruit a second reviewer with medical Spanish experience. Seek advice on medical device rules for patient-facing software. Start Windows signing and model hosting decisions.
+- [ ] Follow the [evaluation protocol](docs/evaluation.md). Prepare development cases, regression cases and a sealed set of whole documents. Run the current reader on development cases to establish a baseline.
+- [ ] Test the worker with PDFium and real local inference on both platforms. Include GPU initialization, CPU fallback, cancellation and worker shutdown. End the OCR process before the language model loads, because macOS keeps about 440 MB for a process after OCR. Test OCR there before enabling scans.
+- [ ] Measure basic mode at 4 GB and full mode at 8 GB with GPU disabled. The 5.2 GB model may not fit. Use constrained runs early and actual target hardware before publishing requirements. Record peak memory, time to first result, total time and memory after close. If a target fails, optimize or obtain Jorge's approval for a revised target.
+- [ ] Check dependency and model licenses, distribution terms, host file limits and deployment restrictions before selecting binaries.
 
-> Goal: full mode rewrites English documents in plain English or Spanish with a local model.
+## Phase 2: Make text PDFs trustworthy
 
-- [ ] Compare three or four models through `llama.cpp`
-  - [Four models were tested in Spanish](docs/translation.md). Qwen3.5 4B was chosen first, and Gemma 4 E4B replaced it after a blind test. Plain English is not tested yet.
-  - Test plain English and Spanish output separately
-  - Rank by meaning errors first, then fallback rate, readability, and speed
-  - Require a license that is compatible with the project
-- [ ] Add a model download (5.2 GB) that the user starts, with progress and checksum verification
-- [ ] Add "Import model from file" with the same verification
-- [ ] Offer basic mode when the model is missing or the device has too little memory
-- [x] Translate one segment at a time into Spanish with locked values as placeholders
-- [ ] Do the same for plain English
-- [x] Validate placeholders, new numbers, and negations in both languages
-- [x] Retry a failed segment once, then keep the original
-- [ ] Show a note beside a segment that stays in the original
-- [ ] Read the model's instructions once per document. They take a third of the time now.
-- [ ] Show each verified segment as soon as it is ready
-- [ ] Use the model to suggest checklist items that the rules miss, with a required link to the original text
-- [ ] Treat document text as untrusted model input, and test documents that contain hidden instructions
-- [ ] Test dropped, repeated, and reordered values, lost negations, and invented numbers
-- [ ] Run full mode with the GPU disabled and memory limited to 8 GB
-  - The 5.2 GB model may not fit. Nobody has tested a real 8 GB computer.
+Work in [extraction](src-tauri/crates/extraction), the [document backend](src-tauri/src/document.rs) and [page view](src/views/PageView.tsx). Use the Phase 1 development cases.
 
-## Phase 4: Reading view, saving, and export
+- [ ] Identify PDFs by content. Test malformed files, mixed scanned and digital pages, and limits. Mark every unread page in the reader and in the document summary.
+- [ ] Reconstruct reading order from positions. Keep raised fractions intact and each lab result with its test, unit, range and printed flag. Test tables drawn by column.
+- [ ] Compare the text layer with the rendered page. Handle hidden, covered, off-page, low-contrast and faulty embedded OCR text. Read filled fields or flag missing content.
+- [ ] Preserve headings, lists, negations and sentences across line and page breaks. Keep source locations for each segment. Test a warning heading shared by several items.
+- [ ] Withhold derived results for unreliable regions. If the boundaries are unclear, show the original page alone with a localized warning. Never silently skip a page.
 
-> Goal: the user can compare, save, and print results.
+## Phase 3: Deliver basic mode and isolate processing
 
-- [ ] Show the original and the rewrite side by side, aligned by segment
-- [ ] Highlight the source when the user selects a rewritten sentence
-- [ ] Add "Save on this device", with encrypted SQLite and the key in the OS keychain
-- [ ] Discard unsaved documents on close, after a warning
-- [ ] Let the user delete saved documents
-- [ ] Let the user check off items and add notes
-- [ ] Export the rewrite and checklist as a PDF, print them, or copy them
-  - Include the disclaimer in every export
-  - Tell the user that exported files are not encrypted
-- [ ] Support screen readers, keyboard navigation, and larger text
+Build the reader on Phase 2. Start the worker from the Phase 1 prototype in parallel. Both must pass before public use.
 
-## Phase 5: Privacy and security hardening
+- [ ] Connect [locking](src-tauri/crates/locking) to the reader. Highlight instructions, dates and values. Select a segment to locate it on the page. Test unknown drug names and ambiguous numeric dates.
+- [ ] Build and review the bilingual glossary. Explain frequencies beside the exact original even in fallback text. Rates such as `5 mL/hr` have no Spanish explanation yet. Basic mode must say that full sentences remain in English.
+- [ ] Keep the disclaimer on every results screen. Test keyboard navigation, screen readers, large text, focus, cancellation, and warnings before close or replacement. Inspect both desktop apps visually.
+- [ ] Move PDF parsing, OCR and inference behind a Rust worker interface. Pass data through pipes. Apply the [worker rules](docs/network-blocking.md#rules-for-the-worker) before sending document bytes. Fail closed if isolation fails.
+- [ ] Test macOS deny-by-default isolation and Windows 11 AppContainer without capabilities. Automate every route with controls, including browser handoff. Audit dependencies and keep model delivery separate.
+- [ ] Complete the next milestone above on both platforms with no model installed and the network disabled.
 
-> Goal: show that documents stay on the device.
+## Phase 4: Add local rewriting
 
-- [ ] Move PDF parsing, OCR, and inference to a worker process with no network access
-  - End the OCR process before the language model loads, because macOS keeps about 440 MB for a process after OCR
-- [ ] Sandbox the worker as described in [the network blocking results](docs/network-blocking.md), and keep every tested route as an automated test
-- [ ] Repeat the network blocking experiment on Windows 11, and test GPU use inside an AppContainer
-- [ ] Audit dependencies for network calls
-- [ ] Run the full pipeline with the network disabled
-- [ ] Capture network traffic during document processing and confirm that there is none
-- [ ] Check logs, crash reports, temporary files, and backups for document content
-- [ ] Clear document data from memory on close where possible, and document the limits
-- [ ] Write `SECURITY.md` with the threat model, platform differences, and reporting steps
+Use the trusted segments and isolated worker. Keep basic mode available when memory is insufficient, a model is missing or a model fails verification.
+
+- [ ] Support model file import first. Then add a user-started 5.2 GB download with progress and cancellation. Verify the expected size and checksum for both paths before loading. Reject a damaged file.
+- [ ] Evaluate plain English separately from Spanish. Compare models by meaning, coverage, readability and speed. A replacement model must pass the same checks. Never switch to an unevaluated backup.
+- [ ] Accept only verified rewrites in the interface. Test missing, repeated and reordered values, invented numbers, lost negations, altered drug names, wrong-language replies, task commentary and instructions embedded in PDFs.
+- [ ] Show each result beside its source as it becomes ready. Explain fallback in the chosen language. Make untranslated warnings prominent. Keep completed segments only for the open session.
+- [ ] Test cancellation during loading and inference. Measure prompt processing and reuse the fixed prompt if needed without carrying text between documents.
+
+## Phase 5: Qualify optional features
+
+Develop these independently. Leave unqualified controls and processing paths disabled. Run Phase 6 on each combination offered to readers.
+
+### Scanned PDF pages
+
+- [x] Read one page image with PP-OCRv5 in the [`ocr` crate](docs/ocr.md), with a telemetry-free runtime. CI checks on both platforms that the library cannot upload data.
+- [ ] Connect the crate to the reader. Ship the models with their licenses, and add the app to the upload check. Turn off ONNX Runtime telemetry at the start of `main`.
+- [ ] Handle text in two columns first, because the crate joins lines across them. Then handle sideways, upside down and rotated pages.
+- [ ] Choose the text layer or OCR per page. Flag handwriting, uncertain characters, strange decimals, fractions and letters in numbers. Confidence alone cannot establish accuracy.
+- [ ] Show the source crop for every OCR value and the whole lab row for each result. Test real scans of invented pages with unfamiliar fonts and mixed PDFs. Apply the [scan criteria](docs/evaluation.md#optional-features).
+
+### Rules-based checklist
+
+- [ ] Keep the checklist hidden until it passes on fresh summaries. The [earlier independent test](src-tauri/crates/checklist/tests/summaries.rs) found 133 of 176 correct and four dangerous results. Fixes to those examples need independent retesting.
+- [ ] Group medicines, stops, appointments, restrictions, precautions and warnings. Preserve urgency, show uncertainty, link every item to the original, and distinguish no items from unread pages.
+- [ ] Apply the [checklist criteria](docs/evaluation.md#optional-features). Keep scanned content out of checklists until the combined workflow passes.
 
 ## Phase 6: Evaluation on synthetic data
 
-> Goal: meet the quality bar before release.
+Freeze the candidate after the required paths and any included options are integrated. Use the [sealed evaluation procedure](docs/evaluation.md) only now.
 
-- [ ] Expand the test set to 10 to 20 synthetic documents from varied settings
-- [ ] Measure both output languages against these criteria:
-  - **Value preservation.** Every displayed value matches the source document. The release bar is 100%.
-  - **OCR value accuracy.** Count wrong values that the app did not flag.
-  - **Meaning.** Rewrites do not reverse, drop, or add an instruction. The release bar for Spanish, on new text, is no harmful translation and at most 1 in 50 wrong. In [the last test](docs/translation.md#second-test), 2 of 84 were harmful and 3 were wrong.
-  - **Completeness.** The proposed release bar is at least 90% of actionable items in the checklist.
-  - **Readability.** English text is at or below an 8th-grade level. Spanish text uses a Spanish readability formula, because Flesch-Kincaid is designed for English.
-  - **Fallback rate.** Count segments that show the original because validation failed.
-- [ ] Have Jorge review the Spanish glossary, warnings, disclaimer, and sample rewrites
-- [ ] Seek a second review of Spanish dosing phrases and warnings from someone with medical experience
-- [ ] Record the results in `docs/evaluation.md`
+- [ ] Record human review, per-language results, omissions and fallback rates for the complete reader. Resolve every failed requirement or exclude the affected option and retest.
+- [ ] Run the packaged app offline and capture traffic during processing with networking available. Verify no document-related traffic or telemetry. Inspect logs, crash reports, temporary files and backups after close, replacement, cancellation and crashes. Clear memory where possible and document limits.
+- [ ] Repeat hardware tests on both platforms with all shipping components. Publish supported configurations and exclusions. Write SECURITY.md with the threat model, evidence, platform differences and private reporting instructions.
 
-## Phase 7: Desktop release
+## Phase 7: Publish v0.1
 
-> Goal: users can install v0.1 on macOS and Windows.
+- [ ] Close the regulatory review and record Jorge's release decision against the evidence. Confirm unsupported paths are disabled.
+- [ ] Sign and notarize the Apple Silicon DMG. Sign the Windows MSI or EXE. Include the licenses of PDFium, ONNX Runtime, the OCR models and everything else that ships. Test clean installation, offline use and removal on both systems.
+- [ ] Update the README with actual requirements, model setup, limitations, synthetic screenshots and usage. Add CONTRIBUTING.md. Verify the release workflow publishes only tested installers, then publish v0.1.0.
 
-- [ ] Get advice on medical device rules for patient-facing software before the public release
-- [ ] Sign and notarize the macOS app through the Apple Developer Program
-- [ ] Choose how to sign the Windows app
-- [ ] Build a `.dmg` for Apple Silicon Macs
-- [ ] Build an `.msi` or `.exe` installer for Windows
-- [ ] Include the license files of PDFium, ONNX Runtime, and the OCR models in the installers
-- [ ] Publish installers from a GitHub Actions release workflow
-- [ ] Choose where to host the model file, and check the host's file size limit
-- [ ] Complete the README with installation steps, screenshots, and a usage guide
-- [ ] Add `CONTRIBUTING.md`
-- [ ] Publish v0.1.0
+## After v0.1
 
-## Phase 8: Linux and mobile
-
-> Goal: support more devices after the desktop release.
-
-- [ ] Add a Linux build and packages
-- [ ] Evaluate Tauri v2 on iOS and Android
-- [ ] Add camera capture
-- [ ] Adapt the interface for small screens and touch
-- [ ] Measure model size and speed on phones
-- [ ] Test OCR on photos with varied lighting and angles
-- [ ] Distribute through the App Store and Play Store
-
-## Decisions made
-
-| Decision | Choice | Reason |
-|---|---|---|
-| License | Apache-2.0 | Permissive, with an explicit patent grant |
-| App stack | Rust and Tauri v2 | One small desktop app for both platforms, with strict types for safety checks |
-| Frontend | React | Matches AutoSubs |
-| v0.1 platforms | macOS on Apple Silicon and Windows, without Intel Macs | Jorge can test on both |
-| Languages | English source, with English and Spanish output and interface | Serves Spanish-speaking patients who receive English documents |
-| Spanish source documents | Not in v0.1 | They need their own value detection, OCR tests, and fixtures |
-| Spanish reviewer | Jorge | Jorge knows Spanish. A second reviewer with medical experience is preferred. |
-| App store fees | Jorge will pay for the Apple and Google Play developer accounts | Apple is needed for the macOS release, and Google Play for Android in Phase 8 |
-| Memory | Full mode at 8 GB, basic mode at 4 GB | A 4B model does not realistically fit on a 4 GB device |
-| Model delivery | User-started download or file import | Keeps the installer small and supports offline setup |
-| Inference engine | `llama.cpp` | Wide model support |
-| Language model | Gemma 4 E4B, with Qwen3.5 4B as the backup | [Translation results](docs/translation.md) |
-| OCR engine | PP-OCRv5, with Tesseract as the backup | [OCR results](docs/ocr.md) |
-| Storage | Encrypted SQLite, saving off by default | Limits how much health data stays on the device |
-| Process design | One process first, a worker process in Phase 5 | Gets a working pipeline sooner |
-
-## Open decisions
-
-| Decision | Options | How to decide |
-|---|---|---|
-| Windows signing | Microsoft Store, a signing service, or a certificate | Compare current cost and eligibility before Phase 7. Unsigned builds show security warnings. |
+- Revisit print and copy first for readers who need results away from the computer. Include the disclaimer and warn about unencrypted output. Add PDF export after reviewing privacy risks.
+- Add optional encrypted SQLite storage with an OS keychain key, deletion, notes and checklist state. Keep saving off by default.
+- Evaluate PNG, JPEG, HEIC licensing, photos above 25 megapixels, camera capture, lighting and perspective. Test unreadable images and handwriting.
+- Reconsider model suggestions only with independently verified links to original instructions. Keep rules as the source of checklist items.
+- Explore Linux packages and Tauri on iOS and Android, including touch layouts, mobile performance and store distribution.

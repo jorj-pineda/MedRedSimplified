@@ -1,6 +1,6 @@
 # Blocking network access for document processing
 
-The app must read documents in a process that cannot send them anywhere. This page records what macOS and Windows blocked in a December 2026 experiment, and what the Phase 5 worker process should use.
+The app must read documents in a process that cannot send them anywhere. This page records what macOS and Windows blocked in a December 2026 experiment, and what the worker process should use.
 
 The app does not use any of this yet.
 
@@ -70,7 +70,7 @@ The second column is a check on the first. Adding one capability restored intern
 - **Blocked routes are the ones we tried.** The results do not prove that no other route exists.
 - **The GPU test used a tiny program.** `llama.cpp` may need more permissions.
 
-## Rules for the Phase 5 worker
+## Rules for the worker
 
 1. Start the sandbox before the worker receives any document data.
 2. Stop with an error if the sandbox does not start. Never continue without it.
