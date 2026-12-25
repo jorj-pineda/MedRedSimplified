@@ -26,7 +26,7 @@ OCR can still misread a page, so always compare important values with the origin
 - The app has no telemetry or cloud sync.
 - The app discards documents when you close them, unless you choose to save them. Saved documents are encrypted.
 
-The language model is a separate download that you start yourself. You can also import the model from a file, so the app never has to connect to the internet.
+The language model is a separate 5.2 GB download that you start yourself. You can also import the model from a file, so the app never has to connect to the internet.
 
 ## Planned requirements
 
@@ -36,6 +36,8 @@ The language model is a separate download that you start yourself. You can also 
 | Dedicated GPU | Not required | Not required |
 | Text extraction, highlights, glossary, and checklist | Yes | Yes |
 | Plain-language rewriting and full Spanish translation | Yes | No |
+
+Nobody has tested full mode on a computer with 8 GB of RAM yet, so this requirement may change.
 
 Version 0.1 will support Windows and Macs with Apple Silicon. Linux and mobile will come later.
 
@@ -51,7 +53,7 @@ See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the 
 
 - Rust backend with a Tauri v2 and React desktop app
 - PDFium for PDFs, and PP-OCRv5 for OCR, with Tesseract as the backup
-- A small language model that runs through `llama.cpp`
+- Gemma 4 E4B, a small language model from Google, through `llama.cpp`
 - Encrypted SQLite for saved documents
 
 ## Existing alternatives

@@ -82,11 +82,11 @@ This plan covers the work from an empty repository to a desktop release, followe
 > Goal: full mode rewrites English documents in plain English or Spanish with a local model.
 
 - [ ] Compare three or four models through `llama.cpp`
-  - [Four models were tested in Spanish](docs/translation.md), and Qwen3.5 4B was chosen. Plain English is not tested yet.
+  - [Four models were tested in Spanish](docs/translation.md). Qwen3.5 4B was chosen first, and Gemma 4 E4B replaced it after a blind test. Plain English is not tested yet.
   - Test plain English and Spanish output separately
   - Rank by meaning errors first, then fallback rate, readability, and speed
   - Require a license that is compatible with the project
-- [ ] Add a model download that the user starts, with progress and checksum verification
+- [ ] Add a model download (5.2 GB) that the user starts, with progress and checksum verification
 - [ ] Add "Import model from file" with the same verification
 - [ ] Offer basic mode when the model is missing or the device has too little memory
 - [x] Translate one segment at a time into Spanish with locked values as placeholders
@@ -100,6 +100,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Treat document text as untrusted model input, and test documents that contain hidden instructions
 - [ ] Test dropped, repeated, and reordered values, lost negations, and invented numbers
 - [ ] Run full mode with the GPU disabled and memory limited to 8 GB
+  - The 5.2 GB model may not fit. Nobody has tested a real 8 GB computer.
 
 ## Phase 4: Reading view, saving, and export
 
@@ -138,7 +139,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 - [ ] Measure both output languages against these criteria:
   - **Value preservation.** Every displayed value matches the source document. The release bar is 100%.
   - **OCR value accuracy.** Count wrong values that the app did not flag.
-  - **Meaning.** Rewrites do not reverse, drop, or add an instruction.
+  - **Meaning.** Rewrites do not reverse, drop, or add an instruction. The release bar for Spanish, on new text, is no harmful translation and at most 1 in 50 wrong. In [the last test](docs/translation.md#second-test), 2 of 84 were harmful and 3 were wrong.
   - **Completeness.** The proposed release bar is at least 90% of actionable items in the checklist.
   - **Readability.** English text is at or below an 8th-grade level. Spanish text uses a Spanish readability formula, because Flesch-Kincaid is designed for English.
   - **Fallback rate.** Count segments that show the original because validation failed.
@@ -189,7 +190,7 @@ This plan covers the work from an empty repository to a desktop release, followe
 | Memory | Full mode at 8 GB, basic mode at 4 GB | A 4B model does not realistically fit on a 4 GB device |
 | Model delivery | User-started download or file import | Keeps the installer small and supports offline setup |
 | Inference engine | `llama.cpp` | Wide model support |
-| Language model | Qwen3.5 4B, with Gemma 4 E4B as the backup | [Translation results](docs/translation.md) |
+| Language model | Gemma 4 E4B, with Qwen3.5 4B as the backup | [Translation results](docs/translation.md) |
 | OCR engine | PP-OCRv5, with Tesseract as the backup | [OCR results](docs/ocr.md) |
 | Storage | Encrypted SQLite, saving off by default | Limits how much health data stays on the device |
 | Process design | One process first, a worker process in Phase 5 | Gets a working pipeline sooner |

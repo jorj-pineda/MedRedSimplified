@@ -1,23 +1,81 @@
 # Translation results
 
-This experiment tested whether a small local model can translate discharge papers into plain Spanish. It can, but only when code protects the doses and rewords risky phrases first.
+Two tests asked whether a small local model can translate discharge papers into plain Spanish. It can, but only when code protects the doses and rewords risky phrases first.
 
-The scripts and full output are on the [`experiment/translation`](https://github.com/jorj-pineda/MedRedSimplified/tree/experiment/translation/experiment) branch. All text was invented.
+All text in both tests was invented.
 
 ## Decision
 
-Use **Qwen3.5 4B** as the default model, and keep **Gemma 4 E4B** as the backup. Jorge reviewed sample Spanish from both.
+Use **Gemma 4 E4B** as the default model, and keep **Qwen3.5 4B** as the backup. Jorge approved the switch on December 24, 2026, after [a second, blind test](#second-test) found Gemma clearly better. Qwen was the first choice, from the first test.
 
-Keep the model replaceable. No code outside the inference module may depend on one model.
+**The translations are not good enough to release.** About 1 in 17 accepted Gemma translations was wrong or harmful. The release bar is in [roadmap.md](../roadmap.md#phase-6-evaluation-on-synthetic-data): on new text, no harmful translation and at most 1 in 50 wrong.
 
-## Method
+Keep the model replaceable. The file, chat marks, and prompt are in one place, `model.rs` and `prompt.txt` in the `rewriting` crate.
+
+## Second test
+
+The scripts, prompts, output, and the judge's verdicts are on the [`experiment/translation-2`](https://github.com/jorj-pineda/MedRedSimplified/tree/experiment/translation-2/experiment) branch.
+
+Each setup translated the same 100 invented segments through the app's real value locking and checks. An AI judge (Claude Opus) then rated every accepted translation without knowing which setup wrote it.
+
+| Setup | Accepted | OK | Minor | Wrong | Harmful |
+|---|---|---|---|---|---|
+| Qwen3.5 4B Q4_K_M, first prompt | 74 | 38 | 26 | 6 | 4 |
+| Qwen3.5 4B Q4_K_M, new prompt | 83 | 48 | 25 | 6 | 4 |
+| Qwen3.5 4B Q8_0, new prompt | 83 | 54 | 20 | 5 | 4 |
+| **Gemma 4 E4B Q4_0, new prompt** | **84** | **69** | **10** | **3** | **2** |
+
+The app shows the original for a segment that is not accepted.
+
+Gemma's two harmful translations hid a warning. "Lock up all guns and medicines" became "put away", and "soak through a pad" became "wet a diaper". Its three wrong ones were about hugging a pillow, swimming, and packing a wound. Code now rewords the lock, pad, and wound phrases before the model sees them, but only in the exact forms in the glossary.
+
+### The model file
+
+| | |
+|---|---|
+| File | `gemma-4-E4B_q4_0-it.gguf` from [Google](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) |
+| Size and download | 5,154,941,280 bytes (5.2 GB). Qwen's file is 2.7 GB. |
+| SHA-256 | `676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee` |
+| License | Apache-2.0 |
+
+### Speed and memory
+
+Measured on one M1 Pro Mac with 16 GB of RAM. The time is the average for one segment, with a second try when the first one fails. The processor runs used 10 of the segments.
+
+| | Time, GPU | Time, processor only | Most memory in use, GPU | Most memory in use, processor only |
+|---|---|---|---|---|
+| Gemma 4 E4B Q4_0 | 2.5 s | 6.3 s | 5.2 GB | 7.6 GB |
+| Qwen3.5 4B Q4_K_M, first prompt | 1.8 s | 3.8 s | 3.1 GB | 5.8 GB |
+
+These memory figures include the model file, which macOS maps into memory and can drop and read again when another program needs the space. Without mapped files, macOS counted 0.3 GB for Gemma with the GPU and 3.2 GB with the processor only. The true need is between the two figures. **Nobody has tested a real 8 GB computer.** Gemma may be slow there or may not fit.
+
+### Check of the app's own code
+
+The app's code then translated 29 of 32 lines of the synthetic discharge summary, 28 of 28 lines of the lab report, and 74 of 81 other invented sentences. The agent that made the change read the Spanish and found these problems, which no check caught:
+
+- For "Synthetic test document. The patient and all details are invented.", Gemma answered the prompt in English: "Please provide the English text you would like me to translate." The checks accepted it, because nothing checks that the answer is in Spanish.
+- It left "Example" out of the names "Example Valley Hospital" and "Example Valley Laboratory".
+- It left "Flag" out of the lab table header, and "CONTINUE" out of three medicine lines.
+- It wrote "gas" for "gauze" in wound packing. Code now writes "gauze cloth" there. That fixed two of three test sentences, but "Do not pack the wound with dry gauze" still became "gas estéril seco" (dry sterile gas).
+
+### Limits of the second test
+
+- It is one test, with one AI judge, on one Mac, with invented text. No person has checked the judge's verdicts.
+- With 84 accepted translations, the counts of wrong and harmful ones are small and could differ on new text.
+- The three rewordings were written after seeing these mistakes, so this test cannot show how much they help.
+
+## First test
+
+### Method
+
+The scripts and full output are on the [`experiment/translation`](https://github.com/jorj-pineda/MedRedSimplified/tree/experiment/translation/experiment) branch.
 
 - Each model translated 32 segments: 22 from the synthetic discharge summary and 10 invented sentences that are easy to get wrong.
 - Each segment ran twice. The raw run gave the model the original text. The locked run replaced doses, dates, frequencies, and drug names with placeholders, and code put them back.
 - A second test used 14 segments. Code first reworded risky phrases in plain English, such as "Hold warfarin" to "Do not take warfarin".
 - All models ran through `llama.cpp` on an M1 Pro with its GPU, with temperature 0.
 
-## Results
+### Results
 
 | Model | File size | Time for 64 requests | Result |
 |---|---|---|---|
@@ -28,14 +86,14 @@ Keep the model replaceable. No code outside the inference module may depend on o
 
 All four models use the Apache-2.0 license.
 
-## What the design needs
+### What the design needs
 
 1. **Lock doses and frequencies.** From the raw text, Hy-MT3 translated `TID` (three times a day) as "every 2 days". All four models rewrote the date `03/16/2026`, either with the day first or in words. The locked runs of Qwen, Gemma, and Hy-MT3 kept these values.
 2. **Reword risky phrases by code.** With the drug name locked, Qwen, Gemma, and Hy-MT3 translated "Hold warfarin" as "Keep warfarin". No automatic check noticed. With the phrase list, Qwen and Gemma told the patient not to take the medicine in all four "hold" sentences about medicines, and left "Hold pressure on the site" alone.
 3. **Reject long output.** Ministral often answered one line with a page of advice. A limit on length compared with the source would catch this.
 4. **Expect mistakes that no check finds.** Qwen changed "the morning of surgery" to "the day of surgery". The original must stay beside the translation.
 
-## Limits
+### Limits of the first test
 
 - The test is small, and one person reviewed only some of the Spanish.
 - Nobody has tested an 8 GB computer, a computer without a GPU, Windows, or plain English output.
@@ -44,10 +102,10 @@ All four models use the Apache-2.0 license.
 
 ## Rules on Chinese technology
 
-Checked on December 23, 2026. This is not legal advice.
+Checked on December 24, 2026. This is not legal advice.
 
 Alibaba makes Qwen. [Texas lists Alibaba](https://dir.texas.gov/information-security/covered-applications-and-prohibited-technologies) and its affiliates as prohibited on state-owned devices and networks. The list is for state agencies and their staff. It does not mention private use or publishing open-source software. It does not say whether it covers a downloaded model that runs offline.
 
-A Texas agency, a public university, or a state-run hospital may therefore be unable to use the app with Qwen. For those users, Gemma comes from Google, which is not on the list.
+The default model, Gemma, comes from Google, which is not on the list. A Texas agency, a public university, or a state-run hospital may be unable to use the app with the backup, Qwen.
 
 The same list includes Baidu, which makes PP-OCRv5, and Tencent, which makes Hy-MT3.

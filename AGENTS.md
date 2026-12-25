@@ -34,7 +34,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Tauri v2 shell with a React frontend.** The frontend has no direct file, shell, or network access. It calls a small set of Tauri commands.
 - **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
 - **OCR engine.** Run the PP-OCRv5 mobile models through the `oar-ocr` crate on both platforms, with Tesseract as the backup. Keep the engine replaceable. Do not ship Microsoft's official ONNX Runtime files, because they send telemetry by default. See [the OCR results](docs/ocr.md).
-- **Language model.** Run Qwen3.5 4B through `llama.cpp`, with Gemma 4 E4B as the backup. Keep the model replaceable. See [the translation results](docs/translation.md).
+- **Language model.** Run Gemma 4 E4B through `llama.cpp`, with Qwen3.5 4B as the backup. The file is a 5.2 GB download. Its translations are not good enough to release yet. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage.** Use encrypted SQLite, with the key in the OS keychain.
 
 Run the first version in one process. Keep PDF parsing, OCR, and inference behind one Rust interface so that they can move to a sandboxed worker process later.
@@ -157,7 +157,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked # Needs the PDFium library
 ```
 
-To test a change to the prompt, the model, or the checks, download [Qwen3.5-4B-Q4_K_M.gguf](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.7 GB) and translate a text file. The command prints the text, so use invented text only:
+To test a change to the prompt, the model, or the checks, download [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB) and translate a text file. The command prints the text, so use invented text only:
 
 ```bash
 cargo run --release -p rewriting --example translate -- <model.gguf> ../tests/fixtures/discharge-summary.txt
@@ -180,7 +180,7 @@ uv run scripts/make-fixtures.py # Write the PDFs, expected text, and expected va
 
 Mark a command as working only after the pull request that makes it work lands.
 
-Development machines are an M1 Mac with 16 GB of RAM and a Windows PC with 32 GB of RAM and an RTX 4070. Neither one represents the minimum hardware. Test full mode with the GPU disabled and memory limited to 8 GB, and test basic mode with memory limited to 4 GB.
+Development machines are an M1 Mac with 16 GB of RAM and a Windows PC with 32 GB of RAM and an RTX 4070. Neither one represents the minimum hardware. Nobody has tested a real 8 GB computer with the 5.2 GB model yet. Test full mode with the GPU disabled and memory limited to 8 GB, and test basic mode with memory limited to 4 GB.
 
 ## Working rules for agents
 
