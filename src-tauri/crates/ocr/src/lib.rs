@@ -11,7 +11,7 @@ mod rows;
 
 use std::fmt;
 use std::path::Path;
-use std::sync::Once;
+use std::sync::OnceLock;
 
 pub use extraction::{Bounds, PageImage};
 use image::RgbImage;
@@ -118,7 +118,9 @@ impl Reader {
         if !std::arch::is_x86_feature_detected!("avx2") {
             return Err(OcrError::ProcessorTooOld);
         }
-        start_without_telemetry();
+        if !start_without_telemetry() {
+            return Err(OcrError::EngineUnavailable);
+        }
 
         // These are the settings that docs/ocr.md tested.
         let find_text = TextDetectionConfig {
@@ -211,21 +213,24 @@ impl Reader {
     }
 }
 
-/// The library from scripts/fetch-ocr.py cannot send usage data. This turns telemetry off as well,
-/// in case someone links another library.
-fn start_without_telemetry() {
-    static START: Once = Once::new();
-    START.call_once(|| {
+/// The library from scripts/fetch-ocr.py cannot send usage data. This also asks ONNX Runtime to turn
+/// telemetry off. It does not make Microsoft's Windows library safe to use.
+///
+/// Returns false if that failed. The engine must not start then.
+fn start_without_telemetry() -> bool {
+    static STARTED: OnceLock<bool> = OnceLock::new();
+    *STARTED.get_or_init(|| {
         // SAFETY: this is only unsafe if another thread reads or changes environment variables
         // through C code at the same moment. It runs once, before ONNX Runtime starts its threads.
         unsafe { std::env::set_var("ORT_DISABLE_TELEMETRY", "1") };
         // On Windows, `ort` turns on event tracing unless the app says no.
-        if let Ok(environment) = ort::init().with_telemetry(false).build() {
-            environment.set_log_level(ort::logging::LogLevel::Error);
-            // This only fails if the engine has already started, which `Once` rules out.
-            let _ = set_ort_environment(environment);
-        }
-    });
+        let Ok(environment) = ort::init().with_telemetry(false).build() else {
+            return false;
+        };
+        environment.set_log_level(ort::logging::LogLevel::Error);
+        // This fails if other code has already started the engine with its own settings.
+        set_ort_environment(environment).is_ok()
+    })
 }
 
 /// Checks the size of the image, and puts it on white paper.
