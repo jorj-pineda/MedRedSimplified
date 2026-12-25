@@ -545,4 +545,23 @@ trailer <</Root 1 0 R>>
         let news = serde_json::to_value(FileDrag::Over).unwrap();
         assert_eq!(news, serde_json::json!({ "stage": "over" }));
     }
+
+    #[test]
+    fn explains_the_values_in_form_fields() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let view = documents.open(&fixture("form-fields.pdf")).unwrap();
+        let parts: Vec<_> = view.pages[0].lines.iter().flatten().collect();
+        let value = |text: &str| {
+            let part = parts.iter().find(|part| part.text == text);
+            part.and_then(|part| part.value.as_ref()).expect(text)
+        };
+        let explanation = value("once daily").explanation.as_ref().unwrap();
+        // Plain English needs no explanation.
+        assert_eq!(explanation.en, "");
+        assert_eq!(explanation.es, "una vez al día");
+        // One box, not one for each word.
+        for text in ["Lisinopril", "10 mg", "once daily", "04/15/2026"] {
+            assert_eq!(value(text).boxes.len(), 1, "{text}");
+        }
+    }
 }
