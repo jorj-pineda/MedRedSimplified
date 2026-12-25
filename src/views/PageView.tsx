@@ -11,9 +11,13 @@ import {
   type Box,
   type OpenDocument,
   type Page,
+  type Part,
+  type SpanishPart,
   type Value,
 } from "../backend";
 import type { Strings } from "../strings";
+import { TranslationStatus } from "./TranslationStatus";
+import { useTranslation, type Translation } from "./useTranslation";
 
 const unknownCharacter = "\uFFFD";
 // Also "[x]" and "[ ]" in typed forms.
@@ -28,6 +32,9 @@ export function PageView({ document, index, text }: Props) {
   const [selected, setSelected] = useState<Value>();
   const [imageFailed, setImageFailed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const words = text.translation;
+  const canTranslate = words !== null && page.lines.length > 0;
+  const [translation, tryAgain] = useTranslation(document, index, canTranslate);
 
   function select(value: Value, from: HTMLButtonElement) {
     button.current = from;
@@ -52,6 +59,23 @@ export function PageView({ document, index, text }: Props) {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
+  const line = (parts: Part[]) =>
+    parts.map((part, position) =>
+      part.value ? (
+        <ValueButton
+          key={position}
+          source={part.text}
+          value={part.value}
+          text={text}
+          isSelected={part.value === selected}
+          hasPlace={part.value.boxes.length > 0 && !imageFailed}
+          onSelect={select}
+        />
+      ) : (
+        <Fragment key={position}>{part.text}</Fragment>
+      ),
+    );
+
   return (
     <div className="page">
       <section className="original">
@@ -74,28 +98,42 @@ export function PageView({ document, index, text }: Props) {
           </>
         ) : (
           <>
-            <Notes page={page} text={text} imageFailed={imageFailed} />
+            <Notes
+              page={page}
+              text={text}
+              imageFailed={imageFailed}
+              translation={translation}
+            />
+            {words && (
+              <TranslationStatus
+                translation={translation}
+                count={page.segments.length}
+                words={words}
+                onTryAgain={tryAgain}
+              />
+            )}
             {/* Source documents are in English, whatever language the app uses. */}
             <div className="lines" lang="en">
-              {page.lines.map((line, number) => (
-                <p key={number}>
-                  {line.map((part, position) =>
-                    part.value ? (
-                      <ValueButton
-                        key={position}
-                        source={part.text}
-                        value={part.value}
-                        text={text}
-                        isSelected={part.value === selected}
-                        hasPlace={part.value.boxes.length > 0 && !imageFailed}
-                        onSelect={select}
-                      />
-                    ) : (
-                      <Fragment key={position}>{part.text}</Fragment>
-                    ),
-                  )}
-                </p>
-              ))}
+              {page.segments.map(({ start, end }, segment) => {
+                const spanish = translation.results[segment];
+                return (
+                  <div key={segment} className="segment">
+                    {page.lines.slice(start, end).map((parts, number) => (
+                      <p key={number}>
+                        {line(parts)}
+                        {spanish === null && start + number === end - 1 && (
+                          <span className="kept" lang={text.language}>
+                            {` ${words?.notTranslated}`}
+                          </span>
+                        )}
+                      </p>
+                    ))}
+                    {spanish && (
+                      <Spanish parts={spanish} language={text.language} />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
@@ -104,9 +142,40 @@ export function PageView({ document, index, text }: Props) {
   );
 }
 
-type NotesProps = { page: Page; text: Strings; imageFailed: boolean };
+type SpanishProps = { parts: SpanishPart[]; language: string };
 
-function Notes({ page, text, imageFailed }: NotesProps) {
+function Spanish({ parts, language }: SpanishProps) {
+  return (
+    <p className="spanish" lang={language}>
+      {parts.map((part, number) => (
+        <Fragment key={number}>
+          {part.isSource ? (
+            <span className="source" lang="en">
+              {part.text}
+            </span>
+          ) : (
+            part.text
+          )}
+          {part.explanation && ` (${part.explanation})`}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
+type NotesProps = {
+  page: Page;
+  text: Strings;
+  imageFailed: boolean;
+  translation: Translation;
+};
+
+function Notes({ page, text, imageFailed, translation }: NotesProps) {
+  const results = Object.values(translation.results);
+  const kept = results.filter((spanish) => spanish === null).length;
+  // The other notes are true until the first translation is on the page.
+  const words = kept < results.length ? text.translation : null;
+  const isMostlyKept = kept > page.segments.length / 2;
   const lines = page.lines.map((line) =>
     line.map((part) => part.text).join(""),
   );
@@ -126,7 +195,8 @@ function Notes({ page, text, imageFailed }: NotesProps) {
 
   return (
     <div className="note">
-      <p>{text.staysInEnglish}</p>
+      <p>{words ? words.madeByComputer : text.staysInEnglish}</p>
+      {words && isMostlyKept && <p>{words.mostlyInEnglish}</p>}
       {warnings.length > 0 && (
         <ul className="warnings">
           {warnings.map((warning) => (
@@ -137,7 +207,7 @@ function Notes({ page, text, imageFailed }: NotesProps) {
       <details>
         <summary>{text.moreAboutPage}</summary>
         <p>{text.compareWithPage}</p>
-        <p>{text.onlyExplanations}</p>
+        <p>{words?.onlyExplanationsInEnglish ?? text.onlyExplanations}</p>
         {hasPlaces && <p>{text.selectValue}</p>}
       </details>
     </div>
