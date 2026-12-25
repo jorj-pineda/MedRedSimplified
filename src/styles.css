@@ -177,6 +177,39 @@ nav {
   overflow-wrap: anywhere;
 }
 
+/* The space keeps each translation closer to its own English than to the next part. */
+.spanish {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 4px solid var(--term);
+}
+
+.lines .spanish {
+  margin-bottom: 1rem;
+}
+
+.source {
+  font-weight: 600;
+}
+
+.kept {
+  font-size: 0.8125rem;
+  font-style: italic;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+.translation {
+  margin: 0.75rem 0;
+}
+
+.translation p {
+  margin: 0.25rem 0;
+}
+
+progress {
+  width: 100%;
+}
+
 .value {
   display: inline;
   padding: 0 0.125rem;
@@ -231,6 +264,10 @@ nav {
 
 .note p {
   margin: 0;
+}
+
+.note p + p {
+  margin-top: 0.5rem;
 }
 
 .note details p {

@@ -1,4 +1,5 @@
-// The only file that talks to the Rust backend. See document.rs and closing.rs in src-tauri/src.
+// The only file that talks to the Rust backend. See document.rs, translation.rs and
+// closing.rs in src-tauri/src.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Language } from "./strings";
 
@@ -27,8 +28,13 @@ export type Value = {
 // A value, or the plain text between two values.
 export type Part = { text: string; value: Value | null };
 
+// Lines of a page that the app translates together: from `start` to the line before `end`.
+export type Segment = { start: number; end: number };
+
 export type Page = {
   lines: Part[][];
+  // They follow each other and cover every line.
+  segments: Segment[];
   hasHiddenText: boolean;
 };
 
@@ -41,6 +47,23 @@ export type OpenDocument = {
 export type FileDrag =
   { stage: "over" } | { stage: "left" } | { stage: "dropped"; drop: number };
 
+export type ModelProblem = "cannotReadFile" | "wrongFile" | "cannotLoad";
+
+export type SpanishPart = {
+  text: string;
+  // The text is a value in English, copied from the document.
+  isSource: boolean;
+  explanation: string | null;
+};
+
+export type TranslationProgress =
+  | { stage: "noModel" }
+  | { stage: "loadingModel" }
+  | { stage: "modelFailed"; problem: ModelProblem }
+  | { stage: "translating" }
+  | { stage: "translated"; segment: number; spanish: SpanishPart[] }
+  | { stage: "keptOriginal"; segment: number };
+
 // These two calls reject with an OpenError.
 export const chooseDocument = () =>
   invoke<OpenDocument | null>("choose_document");
@@ -52,6 +75,23 @@ export const closeDocument = () => invoke<void>("close_document");
 export async function pageImage(document: number, page: number): Promise<Blob> {
   const png = await invoke<ArrayBuffer>("page_image", { document, page });
   return new Blob([png], { type: "image/png" });
+}
+
+// Returns false if the reader cancels the file picker.
+export const chooseModel = () => invoke<boolean>("choose_model");
+
+// Returns a function that stops the translation. Nothing arrives after that.
+export function translatePage(
+  document: number,
+  page: number,
+  handle: (progress: TranslationProgress) => void,
+): () => void {
+  const channel = new Channel<TranslationProgress>(handle);
+  void invoke("translate_page", { document, page, channel });
+  return () => {
+    channel.onmessage = () => {};
+    void invoke("stop_translation", { request: channel.id });
+  };
 }
 
 // Closes the window without a question, also when a document is open.

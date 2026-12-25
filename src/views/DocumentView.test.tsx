@@ -14,8 +14,12 @@ import { strings } from "../strings";
 import { DocumentView } from "./DocumentView";
 
 const plain = (text: string): Part => ({ text, value: null });
+// Each line is a segment of its own.
+const segments = (count: number) =>
+  Array.from({ length: count }, (_, start) => ({ start, end: start + 1 }));
 const page = (...lines: string[]) => ({
   lines: lines.map((line) => [plain(line)]),
+  segments: segments(lines.length),
   hasHiddenText: false,
 });
 const report = {
@@ -106,6 +110,7 @@ const medicines = {
   pages: [
     {
       hasHiddenText: false,
+      segments: segments(2),
       lines: [
         [plain("Take "), value("5 mg"), plain(" "), bid, plain(".")],
         [
@@ -254,8 +259,8 @@ test.each(["en", "es"] as const)(
     answers.choose_document = {
       ...report,
       pages: [
-        { lines, hasHiddenText: true },
-        { lines: noBoxes, hasHiddenText: false },
+        { lines, segments: segments(1), hasHiddenText: true },
+        { lines: noBoxes, segments: segments(1), hasHiddenText: false },
       ],
     };
     const { container } = render(<DocumentView text={text} />);

@@ -1,4 +1,4 @@
-import type { OpenError } from "./backend";
+import type { ModelProblem, OpenError } from "./backend";
 
 export type Language = "en" | "es";
 
@@ -38,6 +38,30 @@ export type Strings = {
   hiddenText: string;
   unknownCharacter: string;
   errors: Record<OpenError, string>;
+  /** Null in English, because the app does not translate into English. */
+  translation: TranslationStrings | null;
+};
+
+export type TranslationStrings = {
+  noModel: string;
+  whichModel: string;
+  chooseModel: string;
+  chooseAnotherModel: string;
+  tryAgain: string;
+  preparing: string;
+  loadingModel: string;
+  translating: string;
+  done: string;
+  nothingTranslated: string;
+  progress: (ready: number, count: number) => string;
+  /** Takes the place of `staysInEnglish` when the page has translations. */
+  madeByComputer: string;
+  mostlyInEnglish: string;
+  /** Takes the place of `onlyExplanations` when the page has translations. */
+  onlyExplanationsInEnglish: string;
+  /** Stands at the end of a part that has no translation. */
+  notTranslated: string;
+  problems: Record<ModelProblem, string>;
 };
 
 // Jorge must review every change to the Spanish text. See AGENTS.md.
@@ -101,6 +125,7 @@ export const strings: Record<Language, Strings> = {
       readerUnavailable:
         "A part of the app that reads PDFs is missing. Install the app again.",
     },
+    translation: null,
   },
   es: {
     language: "es",
@@ -161,6 +186,38 @@ export const strings: Record<Language, Strings> = {
         "La aplicación no pudo leer todo este PDF. Es posible que el archivo esté dañado.",
       readerUnavailable:
         "Falta una parte de la aplicación que lee los PDF. Instale la aplicación de nuevo.",
+    },
+    translation: {
+      noModel:
+        "La aplicación puede traducir partes de esta página con un modelo de lenguaje, un archivo que usted descarga una sola vez. Su documento no sale de su computadora.",
+      whichModel:
+        "Elija el archivo gemma-4-E4B_q4_0-it.gguf (5.2 GB). La aplicación no acepta ningún otro archivo.",
+      chooseModel: "Elegir el archivo del modelo",
+      chooseAnotherModel: "Elegir otro archivo",
+      tryAgain: "Intentar de nuevo",
+      preparing: "Preparando la traducción…",
+      loadingModel:
+        "Revisando y cargando el modelo de lenguaje. Esto puede tardar un minuto.",
+      translating: "Traduciendo esta página…",
+      done: "La aplicación terminó esta página.",
+      nothingTranslated:
+        "La aplicación terminó esta página. No pudo traducir ninguna parte de forma segura.",
+      progress: (ready, count) => `${ready} de ${count} partes listas`,
+      madeByComputer:
+        "Una computadora hizo la traducción al español y puede tener errores. También es posible que falte texto. Compárela con el inglés y con la página original. Si algo no está claro, pregunte a su médico o farmacéutico.",
+      mostlyInEnglish:
+        "La mayor parte de esta página sigue en inglés, porque la aplicación no pudo traducirla de forma segura. Si no entiende una parte, pregunte a su equipo de atención médica.",
+      onlyExplanationsInEnglish:
+        "En el texto en inglés, la aplicación solo agrega explicaciones cortas entre paréntesis. El resto está tal como la aplicación lo leyó en el documento.",
+      notTranslated: "sin traducir",
+      problems: {
+        cannotReadFile:
+          "La aplicación no pudo leer el archivo del modelo. Es posible que lo hayan movido o borrado.",
+        wrongFile:
+          "Este no es el archivo del modelo que necesita la aplicación, o la descarga no está completa.",
+        cannotLoad:
+          "La aplicación no pudo cargar el modelo de lenguaje. Es posible que la computadora no tenga suficiente memoria libre. Cierre otros programas e intente de nuevo.",
+      },
     },
   },
 };
