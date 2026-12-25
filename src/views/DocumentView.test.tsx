@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Box, FileDrag, OpenError, Part, Value } from "../backend";
+import marks from "../../tests/check-boxes.json";
 import { strings } from "../strings";
 import { DocumentView } from "./DocumentView";
 
@@ -226,7 +227,8 @@ test("keeps the page and the selection when the language changes", async () => {
   expect(pressed()).toEqual([]);
 });
 
-const boxes = ["☑", "☐", "☒", "○", "◉", "□", "■", "✓", "✔", "[x] Rest", "[ ]"];
+// The Rust tests check the same marks, which keep a line in English.
+const boxes = marks.checkBoxes.map((mark) => `${mark} Rest`);
 
 test.each(["en", "es"] as const)(
   "warns about check boxes only on a page that has them in %s",
@@ -234,11 +236,11 @@ test.each(["en", "es"] as const)(
     const text = strings[language];
     answers.choose_document = {
       ...report,
-      pages: [page("Rest [5 mg] or [a]"), ...boxes.map((box) => page(box))],
+      pages: [page(...marks.otherText), ...boxes.map((box) => page(box))],
     };
     render(<DocumentView text={text} />);
     click(text.openFile);
-    await screen.findByText("Rest [5 mg] or [a]");
+    await screen.findByText(marks.otherText[0]);
     expect(screen.queryByText(text.checkBoxes)).toBeNull();
     for (const box of boxes) {
       click(text.nextPage);
