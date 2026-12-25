@@ -4,9 +4,13 @@
 //! `LockedSegment::verify` checks what the model wrote and puts the values back.
 //! When either one fails, the app must show the original text.
 //!
+//! `find_values` is for a reader that shows the original text without a model. It changes nothing,
+//! and only finds and explains the values.
+//!
 //! Types that hold text do not implement `Debug`, so that it cannot reach a log by accident.
 
 mod checks;
+mod find;
 mod glossary;
 mod patterns;
 #[cfg(test)]
@@ -15,6 +19,7 @@ mod tests;
 use regex::{Captures, Regex};
 
 pub use checks::Rejection;
+pub use find::{Explanation, FoundValue, ValueKind, find_values};
 use patterns::{
     AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, BLEEDING, DATE_ORDER, DOSE_BEFORE, ENDS_WITH_DIGIT,
     FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE,

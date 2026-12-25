@@ -280,7 +280,10 @@ pub const IN_PLACE: &str = r"\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lun
 /// "With food, not on an empty stomach" has a "not" without a verb, so the checks cannot tell which
 /// of the two it belongs to.
 /// A pad that someone can soak becomes a diaper in Gemma's Spanish.
-pub const UNCLEAR_PHRASES: &str = r"\bsoak\w* through [^.;•]*\bpads?\b|(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable|AC|PC|HS|OD|OS|OU)\b";
+pub const UNCLEAR_PHRASES: &str = r"\bsoak\w* through [^.;•]*\bpads?\b|(?:,| and| but) not (?:on|in|with|at|before|after|by|the|an?)\b|\b(?:hold|holds|held|holding|D/C|d/c'd|discontinu\w+|unremarkable)\b";
+
+/// Short forms for when or where, with more than one meaning. `UNCLEAR_PHRASES` explains them.
+pub const UNCLEAR_TIMES: &str = r"\b(?:AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
 pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\bper (?:hour|day|week|month)\b|\b(?:every|each) \{|\bx ?daily\b";
