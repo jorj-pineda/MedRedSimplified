@@ -703,6 +703,211 @@ fn reads_a_crooked_page_like_a_level_one() {
     }
 }
 
+/// Draws the commands on a slope, directly on the page or inside groups that turn and shrink.
+fn sloped(commands: &str, degrees: f32, in_groups: bool) -> Vec<u8> {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let commands = format!("q {cos} {sin} {} {cos} 100 500 cm {commands} Q", -sin);
+    if !in_groups {
+        return small_pdf(&commands);
+    }
+    let group = |id: u32, commands: &str| {
+        format!(
+            "{id} 0 obj <</Type/XObject/Subtype/Form/BBox[-2000 -2000 2000 2000]/Resources<</Font<</F1 5 0 R>>/XObject<</Inner 21 0 R>>>>/Length {}>> stream\n{commands}\nendstream endobj\n",
+            commands.len()
+        )
+    };
+    let outer = group(20, "q 0 1 -1 0 0 0 cm /Inner Do Q");
+    let inner = group(21, &commands);
+    String::from_utf8(small_pdf("q 0 -.5 .5 0 0 400 cm /Outer Do Q"))
+        .unwrap()
+        .replace("/ExtGState", "/XObject<</Outer 20 0 R>>/ExtGState")
+        .replace("trailer", &format!("{outer}{inner}trailer"))
+        .into_bytes()
+}
+
+#[test]
+fn keeps_every_line_that_repeats_the_line_above_it() {
+    let directions = "Take 1 tablet twice a day";
+    // Text of 10 points. The lines are close, or the page is crooked, or both.
+    for (degrees, distance) in [
+        (0.0, 8.0),
+        (0.0, 9.5),
+        (2.0, 12.0),
+        (-4.0, 12.0),
+        (2.0, 8.0),
+    ] {
+        for in_groups in [false, true] {
+            // Bold text that the PDF draws twice still counts once.
+            for copies in [1, 2] {
+                let mut commands = String::new();
+                // PDFium leaves out many lines in a row.
+                for row in 0..20 {
+                    for copy in 0..copies {
+                        let copy = 0.3 * copy as f32;
+                        let (x, y) = (copy, -distance * row as f32 - copy);
+                        commands += &format!("BT /F1 10 Tf {x} {y} Td ({directions}) Tj ET ");
+                    }
+                }
+                let found = text_of(&read(&sloped(&commands, degrees, in_groups)));
+                assert_eq!(
+                    found, [directions; 20],
+                    "{degrees} {distance} {in_groups} {copies}"
+                );
+            }
+        }
+    }
+}
+
+/// The font size of a piece of text, its place in the row, how far it is raised, and its text.
+type RowPiece = (f32, f32, f32, &'static str);
+
+/// Draws rows of pieces and compares each row with its expected text.
+fn check_rows(rows: &[(&[RowPiece], &str)]) {
+    for (degrees, distance) in [(0.0, 8.0), (2.0, 12.0), (3.0, 10.0), (-2.0, 10.0)] {
+        let mut commands = String::new();
+        for (row, (pieces, _)) in rows.iter().enumerate() {
+            for (size, x, rise, text) in *pieces {
+                let y = rise - distance * row as f32;
+                commands += &format!("BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET ");
+            }
+        }
+        let expected: Vec<&str> = rows.iter().map(|(_, text)| *text).collect();
+        for in_groups in [false, true] {
+            let found = text_of(&read(&sloped(&commands, degrees, in_groups)));
+            assert_eq!(found, expected, "{degrees} {distance} {in_groups}");
+        }
+    }
+}
+
+#[test]
+fn keeps_a_row_whole_when_part_of_it_repeats() {
+    let directions = (10.0, 150.0, 0.0, "Take 12.5 mg twice a day");
+    check_rows(&[
+        (
+            &[(10.0, 0.0, 0.0, "Aspirin"), directions],
+            "Aspirin Take 12.5 mg twice a day",
+        ),
+        (
+            &[(10.0, 0.0, 0.0, "Metformin"), directions],
+            "Metformin Take 12.5 mg twice a day",
+        ),
+        (
+            &[(10.0, 0.0, 0.0, "Lisinopril"), directions],
+            "Lisinopril Take 12.5 mg twice a day",
+        ),
+    ]);
+    let dose = (10.0, 5.56, 0.0, "25.5 mg twice daily");
+    check_rows(&[
+        (&[(10.0, 0.0, 0.0, "1"), dose], "125.5 mg twice daily"),
+        (&[(10.0, 0.0, 0.0, "2"), dose], "225.5 mg twice daily"),
+    ]);
+    let warning = [
+        (10.0, 0.0, 0.0, "Do not take "),
+        (10.0, 57.0, 0.0, "warfarin 5 mg every evening"),
+    ];
+    check_rows(&[(&warning[..], "Do not take warfarin 5 mg every evening"); 2]);
+    let count = [
+        (10.0, 0.0, 0.0, "White blood cell count 10"),
+        (6.0, 111.72, 4.0, "3"),
+        (10.0, 115.22, 0.0, "/uL"),
+    ];
+    check_rows(&[(&count[..], "White blood cell count 10³/uL"); 2]);
+}
+
+#[test]
+fn keeps_a_line_that_repeats_in_another_style() {
+    let text = "Take 1 tablet twice a day";
+    // Another font, or other spaces.
+    for style in [
+        "/F3 10 Tf",
+        "/F1 10 Tf .05 Tc",
+        "/F1 10 Tf 1 Tw",
+        "/F1 10 Tf 98 Tz",
+    ] {
+        for (degrees, distance) in [(0.0, 8), (2.0, 12)] {
+            let commands =
+                format!("BT /F1 10 Tf ({text}) Tj ET BT {style} 0 -{distance} Td ({text}) Tj ET");
+            let found = text_of(&read(&sloped(&commands, degrees, false)));
+            assert_eq!(found, [text, text], "{style} {degrees}");
+        }
+    }
+}
+
+#[test]
+fn does_not_take_other_text_in_the_same_place_for_a_copy() {
+    let text = "(Take 1 tablet twice a day) Tj ET";
+    let commands =
+        format!("BT /F1 10 Tf {text} BT /F1 10 Tf 0 -8 Td (.) Tj ET BT /F1 10 Tf 0 -8 Td {text}");
+    let found = text_of(&read(&sloped(&commands, 0.0, false))).join(" ");
+    assert_eq!(found.matches("Take 1 tablet twice a day").count(), 2);
+}
+
+#[test]
+fn keeps_a_line_that_repeats_beside_a_line_drawn_under_it() {
+    let text = "(Take 1 tablet twice a day) Tj ET";
+    let commands = format!(
+        "BT /F1 10 Tf {text} BT /F1 10 Tf 0 -9 Td (______________________) Tj ET
+        BT /F1 10 Tf 0 -9 Td {text}"
+    );
+    let found = text_of(&read(&sloped(&commands, 0.0, false))).join(" ");
+    assert_eq!(found.matches("Take 1 tablet").count(), 2, "{found}");
+}
+
+#[test]
+fn keeps_tight_lines_with_shadows() {
+    let text = "Take 1 tablet twice a day";
+    let mut commands = String::new();
+    for row in 0..5 {
+        let y = 500.0 - 8.0 * row as f32;
+        for (x, y) in [(100.0, y), (102.5, y - 2.5)] {
+            commands += &format!("BT /F1 10 Tf {x} {y} Td ({text}) Tj ET ");
+        }
+    }
+    assert_eq!(text_of(&read(&small_pdf(&commands))), [text; 5]);
+}
+
+#[test]
+fn finishes_reading_text_with_an_endless_font_size() {
+    // Too large for a 32-bit float, or the largest that fits.
+    for size in [
+        "1".repeat(60),
+        "340282346638528859811704183484516925440.0".into(),
+    ] {
+        let text = format!("BT /F1 {size} Tf 1 1 1 1 100 500 Tm (A) Tj ET ");
+        assert_eq!(read(&small_pdf(&text.repeat(3))).len(), 1);
+    }
+}
+
+#[test]
+fn counts_bold_text_and_shadows_once() {
+    let text = "(Take 5 mg daily) Tj ET";
+    for second in [
+        format!("BT /F1 10 Tf 100.3 500 Td {text}"),
+        format!("BT /F1 10 Tf 102.5 497.5 Td {text}"),
+        format!("BT /F1 10 Tf 100 495 Td {text}"),
+        format!("BT /F1 10 Tf 1 Tr 103.5 500 Td {text}"),
+        format!("BT /F1 10 Tf 3 Tr 104 500 Td {text}"),
+    ] {
+        let commands = format!("BT /F1 10 Tf 100 500 Td {text} {second}");
+        assert_eq!(
+            text_of(&read(&small_pdf(&commands))),
+            ["Take 5 mg daily"],
+            "{second}"
+        );
+    }
+    // Narrow and leaning letters.
+    for (matrix, x, y) in [(".5 0 0 1", 103.5, 500), ("1 0 .8 1", 103.5, 497)] {
+        let commands = format!(
+            "BT /F1 10 Tf {matrix} 100 500 Tm {text} BT /F1 10 Tf {matrix} {x} {y} Tm {text}"
+        );
+        let found = text_of(&read(&small_pdf(&commands)));
+        assert_eq!(found, ["Take 5 mg daily"], "{matrix}");
+    }
+    let stretched =
+        format!("BT /F1 10 Tf 2 0 0 1 100 500 Tm {text} BT /F1 10 Tf 2 0 0 1 103.5 500 Tm {text}");
+    assert_eq!(text_of(&read(&small_pdf(&stretched))), ["Take 5 mg daily"]);
+}
+
 #[test]
 fn withholds_a_stacked_fraction_on_a_steep_line() {
     for degrees in [-40.0, -30.0, -15.0, 15.0, 30.0, 40.0] {

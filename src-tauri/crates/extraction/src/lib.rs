@@ -3,6 +3,7 @@
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
 mod layout;
+mod repeats;
 
 use std::fmt;
 use std::path::Path;
@@ -206,6 +207,7 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
         PdfPageRenderRotation::Degrees180 => 2,
         PdfPageRenderRotation::Degrees270 => 3,
     };
+    repeats::keep_repeated_text(page);
     let mut lines = Vec::new();
     // The fields go with the first text only.
     let mut fields = Some(read_fields(page, page_turns != 0)?);

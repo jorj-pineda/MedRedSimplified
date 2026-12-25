@@ -73,4 +73,5 @@ In `raised-fractions`, the stacked `1/2` is now `�`, because its position does
 - A form field gives its stored value, and a list gives the label of the chosen entry. A damaged or misleading PDF can draw something else.
 - Typed notes, stamps, and signature fields become `�`.
 - In text that is stored sideways or upside down, or slopes by more than about 3 degrees, a raised digit can move to its own line, also beside a slanted stamp, so 10³ becomes `10` and `3`.
-- On a page that is slightly crooked, PDFium can leave out a line that repeats the line right above it. The app does not notice yet. If two medicines in a table have the same directions, one of them can be missing.
+- **A dose can stand beside the wrong medicine.** If a table slopes down by about 3 degrees and its rows are close, the directions of one row can join the medicine in the row below, without a warning. The app must not ship with this.
+- PDFium leaves out a line that repeats a line near it if the lines are close or the page is slightly crooked. The app keeps such a line. In very narrow text that slopes by about 25 degrees, two equal digits that are drawn one by one can still become one. Two copies closer than half the text size count as one bold text or its shadow.
