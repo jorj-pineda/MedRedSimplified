@@ -27,6 +27,10 @@ pub enum Rejection {
     Negation,
     /// The rewrite is empty, much longer than the source, or has extra sentences or lines.
     Length,
+    /// The rewrite is not in Spanish, or it repeats the English.
+    WrongLanguage,
+    /// The model wrote about its task, such as "Here is the translation".
+    AboutTheTask,
 }
 
 /// The same idea in both languages. Each pattern matches whole words.
@@ -68,6 +72,57 @@ impl Idea {
         self.pattern(language).is_match(text)
     }
 }
+
+/// Common English words that Spanish does not have. "No", "a", "me", "he", "once", and "has" are left
+/// out, because they are words in both languages.
+static ENGLISH_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:the|you|your|please|with|would|this|that|these|is|are|was|were|have|will|should|if|when|until|not|it)\b").unwrap()
+});
+/// Common words of the papers that are different in Spanish. They show that a line without any of
+/// the words above, such as "Follow-up", was not translated.
+static ENGLISH_PAPER_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:and|or|of|for|to|in|on|at|from|by|take|stop|continue|start|call|keep|use|do|follow|medications?|medicines?|activity|diet|test|results?|blood|pain|chest|heart|wound|care|discharged?|admitted|reason|stay|patient|instructions?|warnings?|signs?|appointments?|allerg(?:y|ies)|diagnosis|doctor|nurse|range|flag|key|other|name|date)\b").unwrap()
+});
+static SPANISH_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:el|la|los|las|un|una|unos|unas|de|del|al|y|e|o|u|ni|en|con|sin|por|para|su|sus|que|qué|se|si|lo|le|les|es|son|fue|está|están|tiene|usted|este|esta|estos|estas|como|cuando|más|muy|desde|hasta|durante|antes|después|luego|pero|mientras|aunque|cada)\b").unwrap()
+});
+/// An answer with this many words or fewer can be Spanish without a word from `SPANISH_WORDS`, such
+/// as "Conteo sanguíneo completo".
+const FEW_WORDS: usize = 6;
+
+/// The second pattern has what a model says about its task, in either language. The first pattern
+/// must be in the source to allow it.
+static TASK_TALK: LazyLock<Vec<(Regex, Regex)>> = LazyLock::new(|| {
+    let words = |pattern: &str| Regex::new(&format!(r"(?i)\b(?:{pattern})\b")).unwrap();
+    [
+        (
+            r"translat\w*|interpret\w*",
+            r"translat\w*|traducci[oó]n\w*|traduc\w*|traduzc\w*",
+        ),
+        (
+            r"sorry|apolog\w*|regret\w*|unfortunately",
+            r"sorry|apologi\w*|lo siento|lamento|disculp\w*|perdón",
+        ),
+        (
+            r"here|this is|these are",
+            r"here(?: is| are|['’]s)|aquí (?:está|están|tiene|va)",
+        ),
+        (
+            r"models?|assistants?|artificial|AI",
+            r"as an? (?:AI|model|language model|assistant)|(?:language|AI) model|como (?:un |una )?(?:modelo|asistente|IA|inteligencia)|modelo de lenguaje",
+        ),
+        (
+            r"text|texts|English|Spanish|language",
+            r"(?:English|Spanish|the) text|(?:el|un|este|su) texto|(?:en|al|del) (?:inglés|español)",
+        ),
+        (
+            r"I|my|me|we|our|us",
+            r"I(?: am| can| cannot| will|['’]\w+)|puedo|estoy|soy",
+        ),
+    ]
+    .map(|(source, rewrite)| (words(source), words(rewrite)))
+    .into()
+});
 
 /// These must appear in the rewrite as often as in the source, and in the same order.
 static DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
@@ -150,6 +205,10 @@ static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "l[ií]mit\\w*|reduzc?\\w*|restrin\\w*|menos|poc[oa]s?",
         ),
         ("each|every", "cada|tod[oa]s"),
+        (
+            "continu\\w*",
+            "contin\\w*|s[ií]g[au]\\w*|persist\\w*|mant[eé]n\\w*",
+        ),
         ("if", "si|en caso|cuando"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
@@ -411,6 +470,13 @@ pub(crate) fn check(
     }
     check_placeholders(segment, rewrite)?;
 
+    if talks_about_the_task(source, rewrite) {
+        return Err(Rejection::AboutTheTask);
+    }
+    if language == Language::Spanish && !is_spanish(source, rewrite) {
+        return Err(Rejection::WrongLanguage);
+    }
+
     // Keep a mark where each value was, so that the words around it do not join.
     let written = PLACEHOLDER.replace_all(rewrite, "#");
     if written.contains(char::is_numeric) || NUMBER_WORD.is_in(&written, language) {
@@ -459,6 +525,37 @@ fn sentences(text: &str) -> usize {
         .filter(|word| word.ends_with(['.', '!', '?', ';']))
         .count();
     ends + usize::from(!text.trim_end().ends_with(['.', '!', '?', ';']))
+}
+
+fn talks_about_the_task(source: &str, rewrite: &str) -> bool {
+    TASK_TALK
+        .iter()
+        .any(|(allowed, talk)| talk.is_match(rewrite) && !allowed.is_match(source))
+}
+
+/// Short lines have few common words, so this only refuses clear cases.
+fn is_spanish(source: &str, rewrite: &str) -> bool {
+    if ENGLISH_WORDS.is_match(rewrite) {
+        return false;
+    }
+    let is_copy = rewrite.to_lowercase() == source.to_lowercase();
+    if is_copy && ENGLISH_PAPER_WORDS.is_match(source) {
+        return false;
+    }
+    // Names of people and places stay the same, so they say nothing about the language.
+    let words = |text| -> Vec<String> {
+        let text = PLACEHOLDER.replace_all(text, " ");
+        let words = text.split(|c: char| !c.is_alphabetic());
+        words
+            .filter(|word| !word.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let source_words = words(source);
+    let is_name =
+        |word: &String| word.starts_with(char::is_uppercase) && source_words.contains(word);
+    let count = words(rewrite).iter().filter(|word| !is_name(word)).count();
+    count <= FEW_WORDS || SPANISH_WORDS.is_match(rewrite)
 }
 
 /// The values must be there, in order, with nothing attached that could change how they read.
