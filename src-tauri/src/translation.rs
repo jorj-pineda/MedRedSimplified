@@ -18,6 +18,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::document::Documents;
+use crate::doses;
 use crate::page_view::PageView;
 use crate::segments::{Place, Segment};
 
@@ -55,10 +56,13 @@ impl EnglishText {
                 .iter()
                 .map(|line| line.iter().map(|part| part.text.as_str()).collect())
                 .collect();
-            let source = |segment: &Segment| Source {
-                text: lines[segment.start..segment.end].join(" "),
-                can_translate: segment.can_translate,
-                introduction: segment.introduction,
+            let source = |segment: &Segment| {
+                let text = lines[segment.start..segment.end].join(" ");
+                Source {
+                    can_translate: segment.can_translate && !doses::lacks_status(&text),
+                    introduction: segment.introduction,
+                    text,
+                }
             };
             sources.push(page.segments.iter().map(source).collect());
             lines_of_document.extend(lines);
@@ -585,11 +589,13 @@ mod tests {
             Stopping it suddenly can raise your risk of a stroke.";
         let (sent, kept) = (texts(&english, 0, true), texts(&english, 0, false));
         assert!(sent.contains(&wrapped));
-        // The app cannot tell where these rows end.
-        assert_eq!((sent.len(), kept.len()), (19, 2));
+        // The app cannot tell where two of these rows end, and "AS NEEDED" is not a status.
+        assert_eq!((sent.len(), kept.len()), (18, 3));
+        let reasons = ["DOB", "/2026", "AS NEEDED: Acetaminophen 500 mg"];
         assert!(
             kept.iter()
-                .all(|text| text.contains("/2026") || text.contains("DOB"))
+                .zip(reasons)
+                .all(|(text, reason)| text.contains(reason))
         );
         // Both lists start with "if you have", so all six lines stay in the original.
         let (sent, kept) = (texts(&english, 1, true), texts(&english, 1, false));

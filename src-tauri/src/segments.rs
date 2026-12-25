@@ -252,11 +252,20 @@ fn joined_text(lines: &[Line]) -> String {
 }
 
 /// The words of a text in small letters, without the punctuation around them.
-fn words(text: &str) -> impl Iterator<Item = String> {
+pub fn words(text: &str) -> impl Iterator<Item = String> {
     text.split([' ', '/', '-', '‐', '‑', '–', '—']).map(|word| {
         word.trim_matches(|c: char| !c.is_alphanumeric())
             .to_lowercase()
     })
+}
+
+/// Whether a list of words, with spaces between them, has this one.
+pub fn is_in(list: &str, word: &str) -> bool {
+    list.split_whitespace().any(|other| other == word)
+}
+
+pub fn has_word(text: &str, list: &str) -> bool {
+    words(text).any(|word| is_in(list, &word))
 }
 
 /// The line ends with a colon or with the end of a sentence.
@@ -363,11 +372,7 @@ fn label(line: &Line) -> Option<u32> {
 fn is_heading(page: &Page, line: usize, body: f32) -> bool {
     let lines = &page.lines;
     let heading = &lines[line];
-    let is_large = |line: &Line| {
-        line.tokens
-            .iter()
-            .all(|token| token_height(token) > body * 1.08)
-    };
+    let is_large = |line: &Line| is_large(line, body);
     let is_above_finished = line.checked_sub(1).is_none_or(|above| {
         let above = &lines[above];
         let gap = bottom(above) - bottom(heading);
@@ -384,6 +389,11 @@ fn is_heading(page: &Page, line: usize, body: f32) -> bool {
         && !heading.text().ends_with([',', '-', '‐'])
         && lines.get(line + 1).is_none_or(|below| !is_large(below))
         && is_above_finished
+}
+
+fn is_large(line: &Line, body: f32) -> bool {
+    let mut tokens = line.tokens.iter();
+    tokens.all(|token| token_height(token) > body * 1.08)
 }
 
 /// The height that most characters of the document have.

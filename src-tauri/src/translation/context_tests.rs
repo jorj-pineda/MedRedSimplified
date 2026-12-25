@@ -1,11 +1,12 @@
-//! Checks that no line is in Spanish when the line that introduces it is not.
+//! Checks that no line is in Spanish when the line that introduces it is not, and that a line about a
+//! medicine is in Spanish only if it says what happens to the medicine.
 
 use super::*;
 use crate::page_view::Part as ViewPart;
 use crate::segments;
 use crate::segments::tests::layout;
 use locking::{Language, lock};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 fn english(pages: &[&[&str]]) -> EnglishText {
     let pages = layout(pages);
@@ -57,6 +58,28 @@ fn in_spanish(
     shown.into_inner()
 }
 
+/// What the reader gets in Spanish from a model that accepts everything, from one that rejects only
+/// the introduction, and from three that reject every third part.
+fn in_spanish_from_each_model(
+    english: &EnglishText,
+    order: &[usize],
+    is_intro: impl Fn(&str) -> bool,
+) -> Vec<Vec<String>> {
+    let mut found = vec![
+        in_spanish(english, order, |_| true),
+        in_spanish(english, order, |text| !is_intro(text)),
+    ];
+    for rejected in 0..3 {
+        let calls = Cell::new(0);
+        let accepts = |_: &str| {
+            calls.set(calls.get() + 1);
+            calls.get() % 3 != rejected
+        };
+        found.push(in_spanish(english, order, accepts));
+    }
+    found
+}
+
 /// The real `lock` decides, and the model never makes a mistake.
 fn locks(text: &str) -> bool {
     lock(text, None).is_ok()
@@ -93,36 +116,28 @@ fn a_list_stays_in_english_with_its_heading() {
             }
         }
     }
-    // The items follow when the heading is in Spanish.
-    let past = ["# Past medicines", items[0], items[1]];
+    // Other items follow when the heading is in Spanish.
+    let past = ["# Past illnesses", "Asthma.", "A broken arm.", items[0]];
     let found = in_spanish(&english(&[&past]), &[0], locks);
-    assert_eq!(found, ["Past medicines", items[0], items[1]]);
+    assert_eq!(found, ["Past illnesses", past[1], past[2]]);
 }
 
 #[test]
 fn needs_the_introduction_on_an_earlier_page() {
     let first = [
-        "# Past medicines",
-        "• Lisinopril 10 mg once daily.",
-        "• Aspirin 81 mg once daily.",
+        "# Past illnesses",
+        "• Asthma.",
+        "• A broken arm.",
         "Page 1 of 2",
     ];
-    let second = [
-        "• Naproxen 220 mg once daily.",
-        "",
-        "# Activity",
-        "Walk every day.",
-    ];
+    let second = ["• The flu.", "", "# Activity", "Walk every day."];
     let english = english(&[&first, &second]);
     let after = ["Activity", "Walk every day."];
     // Nobody opened the first page yet, so nobody knows if its heading is in Spanish.
     assert_eq!(in_spanish(&english, &[1], locks), after);
     let found = in_spanish(&english, &[0, 1], locks);
-    assert!(
-        found.contains(&"• Naproxen 220 mg once daily.".to_string()),
-        "{found:?}"
-    );
-    let rejects_heading = |text: &str| text != "Past medicines";
+    assert!(found.contains(&"• The flu.".to_string()), "{found:?}");
+    let rejects_heading = |text: &str| text != "Past illnesses";
     assert_eq!(in_spanish(&english, &[0, 1], rejects_heading), after);
 }
 
@@ -157,15 +172,19 @@ fn no_layout_separates_a_list_from_its_introduction() {
         unknown("You took these at the hospital."),
         unknown("Medicines from last year –"),
     ];
-    const FIRST: &str = "Ibuprofen 200 mg twice a day";
-    const SECOND: &str = "Drink one beer every day";
+    const FIRST: &str = "Drive your car to work";
+    const DOSE: &str = "Ibuprofen 200 mg twice a day";
+    const LAST: &str = "Drink beer with your dinner";
     type Style = dyn Fn(&str) -> Vec<String>;
     let styles: [&Style; 8] = [
         &|item| vec![format!("• {item}")],
         &|item| vec![format!("- {item}.")],
         &|item| vec![format!("  ◦ {item}.")],
         &|item| vec![format!("•{item}")],
-        &|item| vec![format!("{}. {item}", if item == FIRST { 1 } else { 2 })],
+        &|item| {
+            let number = [FIRST, DOSE, LAST].iter().position(|other| *other == item);
+            vec![format!("{}. {item}", number.unwrap() + 1)]
+        },
         &|item| vec![format!("{item}.")],
         &|item| vec!["# Naproxen 220 mg tablet".to_string(), format!("{item}.")],
         &|item| vec!["## Pain medicine".to_string(), format!("• {item}")],
@@ -190,7 +209,6 @@ fn no_layout_separates_a_list_from_its_introduction() {
     let sentence = "Your body needs time to heal, so rest at home and eat well for one week.";
     let mut shown_items = 0;
     for intro in &intros {
-        let can_lock = locks(intro.text);
         for size in ["", "# ", "## "] {
             for style in styles {
                 for middle in breaks {
@@ -199,32 +217,39 @@ fn no_layout_separates_a_list_from_its_introduction() {
                     rows.push(format!("{size}{}", intro.text));
                     rows.extend(style(FIRST));
                     rows.extend(middle.iter().map(|row| row.to_string()));
-                    rows.extend(style(SECOND));
+                    rows.extend(style(DOSE));
+                    rows.extend(style(LAST));
                     rows.extend(["", "## Diet", "Eat fruit."].map(str::to_string));
                     let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
                     let pages: Vec<&[&str]> = rows.split(|row| *row == "PAGE").collect();
                     let english = english(&pages);
                     let all: Vec<usize> = (0..pages.len()).collect();
 
-                    for rejects_intro in [false, true] {
-                        let accepts = |text: &str| text != intro.text || can_lock && !rejects_intro;
-                        let found = in_spanish(&english, &all, accepts);
-                        let has_intro = found.iter().any(|text| text == intro.text);
-                        let is_item =
-                            |text: &&String| text.contains(FIRST) || text.contains(SECOND);
+                    let is_intro = |text: &str| text == intro.text;
+                    let found = in_spanish_from_each_model(&english, &all, is_intro);
+                    // The next section does not stay in English for no reason.
+                    for found in &found[..2] {
+                        assert!(found.contains(&"Eat fruit.".to_string()), "{rows:#?}");
+                    }
+                    for found in found {
+                        let has_intro = found.iter().any(|text| is_intro(text));
+                        let is_item = |text: &&String| text.contains(FIRST) || text.contains(LAST);
                         let items = found.iter().filter(is_item).count();
                         assert!(
                             items == 0 || has_intro && !intro.has_guard,
                             "{rows:#?} showed {found:#?}"
                         );
                         shown_items += items;
-                        // The next section does not stay in English for no reason.
-                        assert!(found.contains(&"Eat fruit.".to_string()), "{rows:#?}");
+                        // Even with its introduction, this line does not say that it is current.
+                        let has_dose = found
+                            .iter()
+                            .any(|text| text.contains(DOSE) || text.contains("Naproxen"));
+                        assert!(!has_dose, "{rows:#?} showed {found:#?}");
                     }
                     // The reader can open the second page first.
                     if pages.len() > 1 {
                         let found = in_spanish(&english, &[1], |_| true);
-                        assert!(!found.iter().any(|text| text.contains(SECOND)), "{rows:#?}");
+                        assert!(!found.iter().any(|text| text.contains(LAST)), "{rows:#?}");
                     }
                 }
             }
@@ -504,7 +529,8 @@ fn keeps_the_lines_that_need_a_missing_introduction() {
     ];
     for rows in cases {
         let unmarked: Vec<String> = rows.iter().map(|row| row.replace(['!', '%'], "")).collect();
-        let mut all = vec!["## My plan", sentence, sentence, ""];
+        // Three whole sentences, so that nothing goes on across the end of the page.
+        let mut all = vec!["## My plan", sentence, sentence, sentence, ""];
         all.extend(unmarked.iter().map(String::as_str));
         let pages: Vec<&[&str]> = all.split(|row| *row == "PAGE").collect();
         let english = english(&pages);
@@ -516,9 +542,7 @@ fn keeps_the_lines_that_need_a_missing_introduction() {
             .trim_start_matches(['#', ' ', '•'])
             .replace(" | ", " ");
         let is_intro = |text: &str| text.ends_with(&intro);
-        for rejects_intro in [false, true] {
-            let accepts = |text: &str| locks(text) && !(rejects_intro && is_intro(text));
-            let found = in_spanish(&english, &order, accepts);
+        for found in in_spanish_from_each_model(&english, &order, is_intro) {
             let has_intro = found.iter().any(|text| is_intro(text));
             for (_, item) in marked('%') {
                 let item = item.trim_start_matches(['•', ' ']).replace(" | ", " ");
@@ -528,4 +552,132 @@ fn keeps_the_lines_that_need_a_missing_introduction() {
         }
     }
     assert!(cases.len() > 50);
+}
+
+/// Realistic medicine lists from reviews of earlier rules. "%" marks a line about a medicine that
+/// does not say what happens to it. No layout and no model may show it in Spanish.
+#[test]
+fn a_medicine_line_needs_its_own_status() {
+    let cases: &[&[&str]] = &[
+        // The status is below the medicine.
+        &[
+            "# %Ibuprofen 200 mg tablet",
+            "%Take 1 tablet by mouth every 6 hours.",
+            "STOP TAKING",
+            "# %Zorvexa 25 mg tablet",
+            "%Take 1 tablet by mouth twice a day.",
+            "CONTINUE",
+        ],
+        &[
+            "%Ibuprofen 200 mg, 1 tablet every 6 hours.",
+            "Status: Discontinued",
+        ],
+        &[
+            "%Zorvexa 200 mg, 1 tablet every 6 hours.",
+            "Reason for stopping: bleeding",
+        ],
+        &[
+            "%Prednisone 20 mg, 2 tablets every morning.",
+            "Stop date: 03/10/2026",
+        ],
+        &[
+            "# Medications",
+            "%Lisinopril 10 mg tablet. Take 1 tablet by mouth once daily.",
+            "Discontinued on 05/15/2026.",
+            "",
+            "# Diet",
+            "Eat less salt.",
+        ],
+        &[
+            "# Medications",
+            "%• Lisinopril 10 mg tablet. Take 1 tablet by mouth once daily.",
+            "%• The medicine above was stopped on 05/15/2026. Take 1 tablet of Zorvexa.",
+            "%• Glipizide 5 mg tablet. Take 1 tablet by mouth twice daily. (Stopped)",
+        ],
+        &[
+            "%• Ibuprofen 200 mg twice a day",
+            "%• Naproxen",
+            "Do not take the medicines above.",
+        ],
+        &[
+            "1. %Ibuprofen 200 mg",
+            "   %Take 1 tablet every 6 hours.",
+            "   Stopped",
+        ],
+        // The status is in another column or at the side.
+        &[
+            "%Ibuprofen 200 mg tablet | Removed",
+            "%Take 1 tablet by mouth every 6 hours.",
+            "%Take it with food.",
+        ],
+        &[
+            "Keep taking | For later",
+            "%Amoxicillin 500 mg | Ibuprofen 200 mg",
+            "%Take it with food.",
+        ],
+        // The heading is above, but something seems to end its list.
+        &[
+            "# STOP taking these medicines",
+            "%• Lisinopril 10 mg tablet. Take 1 tablet by mouth once daily.",
+            "# Reason",
+            "It made you cough.",
+            "%• Naproxen 220 mg tablet. Take 1 tablet every 12 hours.",
+        ],
+        &[
+            "STOP taking these medicines",
+            "%• Ibuprofen 200 mg twice a day",
+            "PAGE",
+            "# Your Hospital Visit",
+            "Jane Doe.",
+            "%• Zorvexa 500 mg twice a day",
+        ],
+        &[
+            "PAGE",
+            "GIVEN IN THE HOSPITAL",
+            "%Ketorolac 30 mg, 1 dose every 6 hours.",
+            "%Morphine 2 mg, 1 dose every 4 hours.",
+            "%Heparin 5,000 units twice a day.",
+        ],
+        // The heading is a whole sentence.
+        &[
+            "Your doctor stopped your blood thinners.",
+            "%Apixaban 5 mg, 1 tablet twice a day.",
+            "%Aspirin 81 mg, 1 tablet every day.",
+        ],
+        &[
+            "This is how you took it at home.",
+            "%Take 2 tablets twice a day.",
+        ],
+    ];
+    for rows in cases {
+        let unmarked: Vec<String> = rows.iter().map(|row| row.replace('%', "")).collect();
+        let mut all = vec![
+            "## My plan",
+            "Rest at home.",
+            "Eat well.",
+            "Drink water.",
+            "",
+        ];
+        all.extend(unmarked.iter().map(String::as_str));
+        let pages: Vec<&[&str]> = all.split(|row| *row == "PAGE").collect();
+        let english = english(&pages);
+        let order: Vec<usize> = (0..pages.len()).collect();
+        let is_intro = |text: &str| text.to_lowercase().contains("stop");
+        for found in in_spanish_from_each_model(&english, &order, is_intro) {
+            for (_, line) in rows.iter().filter_map(|row| row.split_once('%')) {
+                let line = line.replace(" | ", " ");
+                let has_line = found.iter().any(|text| text.contains(&line));
+                assert!(!has_line, "{rows:#?} showed {found:#?}");
+            }
+        }
+    }
+    // The same lists with a status in each line.
+    let current = [
+        "# Medications",
+        "• NEW: Amoxicillin 500 mg capsule. Take 1 capsule PO TID for 7 days.",
+        "• STOP: Ibuprofen 200 mg. It can cause bleeding.",
+        "• CONTINUE: Zorvexa 25 mg. Take 1 tablet twice a day.",
+    ];
+    let expected = current.map(|row| row.trim_start_matches("# "));
+    assert_eq!(in_spanish(&english(&[&current]), &[0], |_| true), expected);
 }
