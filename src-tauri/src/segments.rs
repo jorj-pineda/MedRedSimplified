@@ -12,6 +12,8 @@ mod introductions;
 use extraction::{Line, Page, Token, UNKNOWN_CHARACTER};
 use serde::Serialize;
 
+use crate::page_view::is_on_page;
+
 /// Lines of one page that belong together. It has no text of its own, so that it cannot differ from
 /// the lines.
 #[derive(Clone, Copy, Serialize)]
@@ -70,14 +72,9 @@ const DAYS: &[&str] = &["Sat", "Sun", "SAT", "SUN"];
 /// Returns the segments of each page. They follow each other and cover every line. All pages go
 /// together, because a sentence can continue on the next one.
 pub fn split(pages: &[Page]) -> Vec<Vec<Segment>> {
-    let pages: Vec<&[Line]> = pages.iter().map(|page| page.lines.as_slice()).collect();
-    let pages = pages.as_slice();
     let body = body_height(pages);
     let links: Vec<Vec<Link>> = pages.iter().map(|page| link_lines(page, body)).collect();
-    let is_out_of_order: Vec<Vec<bool>> = pages
-        .iter()
-        .map(|page| introductions::out_of_order(page))
-        .collect();
+    let is_out_of_order: Vec<Vec<bool>> = pages.iter().map(introductions::out_of_order).collect();
     let section_starts = introductions::section_starts(pages, &is_out_of_order, body);
     let mut keep = is_out_of_order;
     for ((page, links), keep) in pages.iter().zip(&links).zip(&mut keep) {
@@ -107,18 +104,26 @@ pub fn split(pages: &[Page]) -> Vec<Vec<Segment>> {
     segments
 }
 
+/// The line runs from left to right, and the app knows where it is. All other lines stay in the
+/// original, and nothing is measured by them.
+fn is_measured(page: &Page, line: &Line) -> bool {
+    line.quarter_turns == 0 && line.tokens.iter().all(|token| is_on_page(page, token))
+}
+
 /// Returns one link for each line of a page. The last one has no line below it.
-fn link_lines(page: &[Line], body: f32) -> Vec<Link> {
+fn link_lines(page: &Page, body: f32) -> Vec<Link> {
     let page_right = page_right(page);
-    let mut links: Vec<Link> = (0..page.len())
-        .map(|line| match page.get(line + 1) {
-            Some(_) => link(page, line, page_right, body),
-            None => Link::Separate,
-        })
-        .collect();
+    let link = |line: usize| match page.lines.get(line + 1) {
+        None => Link::Separate,
+        Some(below) if !is_measured(page, &page.lines[line]) || !is_measured(page, below) => {
+            Link::Unsure
+        }
+        Some(_) => link(page, line, page_right, body),
+    };
+    let mut links: Vec<Link> = (0..page.lines.len()).map(link).collect();
     // If a joined sentence never ends, its lines may be a list.
     for (start, end) in groups(&links) {
-        if start < end && !is_finished(&page[end]) {
+        if start < end && !is_finished(&page.lines[end]) {
             links[start..end].fill(Link::Unsure);
         }
     }
@@ -126,8 +131,8 @@ fn link_lines(page: &[Line], body: f32) -> Vec<Link> {
 }
 
 /// Compares a line with the one below it.
-fn link(page: &[Line], line: usize, page_right: f32, body: f32) -> Link {
-    let (above, below) = (&page[line], &page[line + 1]);
+fn link(page: &Page, line: usize, page_right: f32, body: f32) -> Link {
+    let (above, below) = (&page.lines[line], &page.lines[line + 1]);
     let below_continues = continues(below) && !has_bullet(below);
     if below_continues {
         let is_joined = is_long(above, page_right)
@@ -170,22 +175,24 @@ fn groups(links: &[Link]) -> Vec<(usize, usize)> {
 }
 
 /// Finds the lines of one page that must stay in the original.
-fn unsure_lines(page: &[Line], links: &[Link]) -> Vec<bool> {
+fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
+    let lines = &page.lines;
     let is_unsure = |line: usize| {
         let above = line.checked_sub(1).map(|above| links[above]);
         links[line] == Link::Unsure
-            || cannot_stand_alone(&page[line])
+            || !is_measured(page, &lines[line])
+            || cannot_stand_alone(&lines[line])
             || above == Some(Link::Unsure)
-            || has_wide_gap(&page[line])
-            || !has_prose(&page[line].text())
+            || has_wide_gap(&lines[line])
+            || !has_prose(&lines[line].text())
     };
-    let mut keep: Vec<bool> = (0..page.len()).map(is_unsure).collect();
+    let mut keep: Vec<bool> = (0..lines.len()).map(is_unsure).collect();
     // A wrapped sentence can end with a line that has only a number.
     for (start, end) in groups(links).into_iter().filter(|(start, end)| start < end) {
         let has_unsure_edge = links[end] == Link::Unsure
             || start > 0 && links[start - 1] == Link::Unsure
-            || page[start..=end].iter().any(has_wide_gap)
-            || page[start..=end].iter().any(cannot_stand_alone);
+            || lines[start..=end].iter().any(has_wide_gap)
+            || lines[start..=end].iter().any(cannot_stand_alone);
         keep[start..=end].fill(has_unsure_edge);
     }
     keep
@@ -193,36 +200,49 @@ fn unsure_lines(page: &[Line], links: &[Link]) -> Vec<bool> {
 
 /// A sentence can continue on the next page, with headers and footers in the middle.
 fn keep_sentences_across_pages(
-    pages: &[&[Line]],
+    pages: &[Page],
     links: &[Vec<Link>],
     section_starts: &[Vec<bool>],
     keep: &mut [Vec<bool>],
 ) {
+    // A note at the side of the page is not a part of the sentence.
+    let measured = |page: &Page| -> Vec<usize> {
+        let lines = 0..page.lines.len();
+        lines
+            .filter(|line| is_measured(page, &page.lines[*line]))
+            .collect()
+    };
     for next in 1..pages.len() {
-        let (above, below) = (pages[next - 1], pages[next]);
-        let edge = above.len().saturating_sub(EDGE);
+        let (above, below) = (&pages[next - 1].lines, &pages[next].lines);
+        let (lines_above, lines_below) = (measured(&pages[next - 1]), measured(&pages[next]));
+        let edge = &lines_above[lines_above.len().saturating_sub(EDGE)..];
         // Joined lines form a sentence that starts and ends on its own page.
         let joins_next = |page: usize, line: usize| links[page][line] == Link::SameSentence;
-        let is_end = |line: usize| {
-            let text = &above[line];
-            is_finished(text) || is_page_number(text) || joins_next(next - 1, line)
+        let is_end = |line: &usize| {
+            let text = &above[*line];
+            is_finished(text) || is_page_number(text) || joins_next(next - 1, *line)
         };
         let is_middle =
-            |line: usize| continues(&below[line]) && !(line > 0 && joins_next(next, line - 1));
-        let is_clear = !above.is_empty()
-            && !below.is_empty()
-            && (edge..above.len()).all(is_end)
-            && !(0..below.len().min(EDGE)).any(is_middle);
+            |line: &usize| continues(&below[*line]) && !(*line > 0 && joins_next(next, line - 1));
+        let is_clear = !lines_above.is_empty()
+            && !lines_below.is_empty()
+            && edge.iter().all(is_end)
+            && !lines_below.iter().take(EDGE).any(is_middle);
         if is_clear {
             continue;
         }
-        keep[next - 1][edge..].fill(true);
-        // The rest of the sentence may take more lines than the edge.
-        let first_end = below.iter().skip(EDGE - 1).position(is_finished);
-        let end = first_end.map_or(below.len(), |line| EDGE + line);
-        let section = section_starts[next].iter().position(|is_start| *is_start);
-        let end = section.map_or(end, |section| end.min(section));
-        keep[next][..end].fill(true);
+        for line in edge {
+            keep[next - 1][*line] = true;
+        }
+        // The rest of the sentence may take more lines than the edge. A new section ends it.
+        let mut has_end = false;
+        for (index, line) in lines_below.iter().enumerate() {
+            if has_end || section_starts[next][*line] {
+                break;
+            }
+            keep[next][*line] = true;
+            has_end = index + 1 >= EDGE && is_finished(&below[*line]);
+        }
     }
 }
 
@@ -340,39 +360,37 @@ fn label(line: &Line) -> Option<u32> {
 }
 
 /// A heading is a short line in larger text, and the line above it is complete.
-fn is_heading(page: &[Line], line: usize, body: f32) -> bool {
-    let heading = &page[line];
+fn is_heading(page: &Page, line: usize, body: f32) -> bool {
+    let lines = &page.lines;
+    let heading = &lines[line];
     let is_large = |line: &Line| {
         line.tokens
             .iter()
             .all(|token| token_height(token) > body * 1.08)
     };
     let is_above_finished = line.checked_sub(1).is_none_or(|above| {
-        let above = &page[above];
+        let above = &lines[above];
         let gap = bottom(above) - bottom(heading);
         is_finished(above)
             || is_table_row(above)
             || is_large(above) && line == 1
             || starts_item(above) && gap > 1.5 * height(heading)
     });
-    is_large(heading)
+    is_measured(page, heading)
+        && is_large(heading)
         && heading.tokens.len() <= 8
         && !has_wide_gap(heading)
         && !continues(heading)
         && !heading.text().ends_with([',', '-', '‐'])
-        && page.get(line + 1).is_none_or(|below| !is_large(below))
+        && lines.get(line + 1).is_none_or(|below| !is_large(below))
         && is_above_finished
 }
 
 /// The height that most characters of the document have.
-fn body_height(pages: &[&[Line]]) -> f32 {
+fn body_height(pages: &[Page]) -> f32 {
     let mut counts: Vec<(f32, usize)> = Vec::new();
-    for token in pages
-        .iter()
-        .copied()
-        .flatten()
-        .flat_map(|line| &line.tokens)
-    {
+    let lines = pages.iter().flat_map(measured_lines);
+    for token in lines.flat_map(|line| &line.tokens) {
         let height = token_height(token);
         let length = token.text.chars().count();
         match counts
@@ -468,8 +486,12 @@ fn right(line: &Line) -> f32 {
     rights.fold(0.0, f32::max)
 }
 
-fn page_right(page: &[Line]) -> f32 {
-    page.iter().map(right).fold(0.0, f32::max)
+fn measured_lines(page: &Page) -> impl Iterator<Item = &Line> {
+    page.lines.iter().filter(|line| is_measured(page, line))
+}
+
+fn page_right(page: &Page) -> f32 {
+    measured_lines(page).map(right).fold(0.0, f32::max)
 }
 
 /// The line goes on almost to the right edge, so its sentence probably wraps.
@@ -493,7 +515,7 @@ pub mod tests {
     /// line. "@500 " puts the line at that height.
     fn page(rows: &[&str]) -> Vec<Line> {
         let mut lines = Vec::new();
-        let mut bottom = 700.0;
+        let mut bottom = 1900.0;
         for row in rows {
             bottom -= if row.is_empty() { 60.0 } else { 15.0 };
             let mut row = *row;
@@ -531,7 +553,10 @@ pub mod tests {
                 });
             }
             if !tokens.is_empty() {
-                lines.push(Line { tokens });
+                lines.push(Line {
+                    tokens,
+                    quarter_turns: 0,
+                });
             }
         }
         lines
@@ -539,8 +564,9 @@ pub mod tests {
 
     pub fn layout(pages: &[&[&str]]) -> Vec<Page> {
         let page = |rows: &&[&str]| Page {
-            width: 612.0,
-            height: 792.0,
+            // Tall and wide enough for every test.
+            width: 2000.0,
+            height: 2000.0,
             lines: page(rows),
         };
         pages.iter().map(page).collect()
@@ -548,9 +574,12 @@ pub mod tests {
 
     /// The segments of every page that the model may see.
     pub fn sent(pages: &[&[&str]]) -> Vec<String> {
-        let pages = layout(pages);
+        sent_from(&layout(pages))
+    }
+
+    pub fn sent_from(pages: &[Page]) -> Vec<String> {
         let mut sent = Vec::new();
-        for (page, segments) in pages.iter().zip(split(&pages)) {
+        for (page, segments) in pages.iter().zip(split(pages)) {
             let mut next = 0;
             for segment in segments {
                 assert_eq!(segment.start, next);

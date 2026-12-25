@@ -194,7 +194,7 @@ fn boxes(page: &Page, line: &Line, range: &Range<usize>) -> Vec<ImageBox> {
     runs.iter().map(image_box).collect()
 }
 
-fn is_on_page(page: &Page, token: &Token) -> bool {
+pub fn is_on_page(page: &Page, token: &Token) -> bool {
     let Bounds {
         left,
         bottom,

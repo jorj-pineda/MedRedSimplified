@@ -8,11 +8,12 @@
 //! name of a common section, such as "Activity". A list of words that introduce something can never
 //! be complete. A list of headings that end something can, because a missing one is only a loss.
 
-use extraction::Line;
+use extraction::{Line, Page};
 
 use super::{
     EDGE, Link, Place, bottom, groups, has_prose, has_wide_gap, height, is_heading, is_long,
-    is_next_item, is_page_number, joined_text, left, page_right, right, starts_item, words,
+    is_measured, is_next_item, is_page_number, joined_text, left, page_right, right, starts_item,
+    words,
 };
 
 /// A line with one of these can change the meaning of a list below it. The list then always stays
@@ -184,6 +185,7 @@ struct Block {
     is_item: bool,
     is_heading: bool,
     is_section: bool,
+    is_measured: bool,
 }
 
 /// An introduction whose reach has not ended.
@@ -198,13 +200,9 @@ struct Open {
 
 /// Finds the headings that clearly start a new section. `is_out_of_order` marks the lines that the
 /// PDF does not store in reading order.
-pub fn section_starts(
-    pages: &[&[Line]],
-    is_out_of_order: &[Vec<bool>],
-    body: f32,
-) -> Vec<Vec<bool>> {
+pub fn section_starts(pages: &[Page], is_out_of_order: &[Vec<bool>], body: f32) -> Vec<Vec<bool>> {
     let mut names = Vec::new();
-    for line in pages.iter().copied().flatten() {
+    for line in pages.iter().flat_map(|page| &page.lines) {
         let text = line.text();
         if names_section(&text) {
             names.push(text.to_lowercase());
@@ -215,20 +213,20 @@ pub fn section_starts(
     let mut starts = Vec::new();
     for (page, is_out_of_order) in pages.iter().zip(is_out_of_order) {
         let is_start = |line: usize| {
-            let text = page[line].text();
+            let text = page.lines[line].text();
             names_section(&text)
                 && is_heading(page, line, body)
                 && !is_out_of_order[line]
                 && !is_repeated(&text.to_lowercase())
         };
-        starts.push((0..page.len()).map(is_start).collect());
+        starts.push((0..page.lines.len()).map(is_start).collect());
     }
     starts
 }
 
 /// Returns the context of each segment of each page.
 pub fn find(
-    pages: &[&[Line]],
+    pages: &[Page],
     links: &[Vec<Link>],
     section_starts: &[Vec<bool>],
     body: f32,
@@ -251,7 +249,8 @@ pub fn find(
         });
         // An item or a whole sentence shows that the list has started.
         let has_pronoun = || words(&block.text).any(|word| PRONOUNS.contains(&word.as_str()));
-        if block.is_item || !introduces && !is_title && !has_pronoun() {
+        let is_content = block.is_item || !introduces && !is_title && !has_pronoun();
+        if is_content && block.is_measured {
             for open in &mut open {
                 open.awaits_list = false;
             }
@@ -259,7 +258,11 @@ pub fn find(
         if introduces {
             open.push(Open {
                 place: block.place,
-                size: block.height(pages),
+                size: match block.is_measured {
+                    true => block.height(pages),
+                    // Every heading can be smaller than this one.
+                    false => f32::INFINITY,
+                },
                 awaits_list: !block.is_section && (block.is_heading || points_below(&block.text)),
             });
         }
@@ -281,13 +284,14 @@ fn end_reach(open: &mut Vec<Open>, size: f32) {
 }
 
 fn blocks(
-    pages: &[&[Line]],
+    pages: &[Page],
     links: &[Vec<Link>],
     section_starts: &[Vec<bool>],
     body: f32,
 ) -> Vec<Block> {
     let mut blocks = Vec::new();
-    for (page, lines) in pages.iter().enumerate() {
+    for (page, content) in pages.iter().enumerate() {
+        let lines = &content.lines;
         for (segment, (start, end)) in groups(&links[page]).into_iter().enumerate() {
             blocks.push(Block {
                 place: Place { page, segment },
@@ -295,8 +299,9 @@ fn blocks(
                 last_line: end,
                 text: joined_text(&lines[start..=end]),
                 is_item: starts_item(&lines[start]) || starts_with_number(&lines[start]),
-                is_heading: is_heading(lines, start, body),
+                is_heading: is_heading(content, start, body),
                 is_section: section_starts[page][start],
+                is_measured: is_measured(content, &lines[start]),
             });
         }
     }
@@ -304,25 +309,27 @@ fn blocks(
 }
 
 impl Block {
-    fn first<'a>(&self, pages: &[&'a [Line]]) -> &'a Line {
-        &pages[self.place.page][self.first_line]
+    fn first<'a>(&self, pages: &'a [Page]) -> &'a Line {
+        &pages[self.place.page].lines[self.first_line]
     }
 
-    fn last<'a>(&self, pages: &[&'a [Line]]) -> &'a Line {
-        &pages[self.place.page][self.last_line]
+    fn last<'a>(&self, pages: &'a [Page]) -> &'a Line {
+        &pages[self.place.page].lines[self.last_line]
     }
 
-    fn height(&self, pages: &[&[Line]]) -> f32 {
+    fn height(&self, pages: &[Page]) -> f32 {
         height(self.first(pages))
     }
 
     /// Headers and footers are here.
-    fn is_near_edge(&self, pages: &[&[Line]]) -> bool {
+    fn is_near_edge(&self, pages: &[Page]) -> bool {
         self.first_line < EDGE || self.is_near_end(pages)
     }
 
-    fn is_near_end(&self, pages: &[&[Line]]) -> bool {
-        self.last_line + EDGE >= pages[self.place.page].len()
+    fn is_near_end(&self, pages: &[Page]) -> bool {
+        let page = &pages[self.place.page];
+        let end = page.lines.iter().rposition(|line| is_measured(page, line));
+        end.is_none_or(|end| self.last_line + EDGE > end)
     }
 }
 
@@ -338,10 +345,14 @@ fn starts_with_number(line: &Line) -> bool {
 
 /// Whether a list starts below each block, before the next heading. Every sentence above a list can
 /// introduce it, as in "Do not do everything yet. / Your body needs rest. / • Drive".
-fn has_list_below(pages: &[&[Line]], blocks: &[Block]) -> Vec<bool> {
+fn has_list_below(pages: &[Page], blocks: &[Block]) -> Vec<bool> {
     let mut has_list = vec![false; blocks.len()];
     for index in (1..blocks.len()).rev() {
         let next = &blocks[index];
+        if !next.is_measured {
+            has_list[index - 1] = has_list[index];
+            continue;
+        }
         // A header can look like a heading.
         let is_header = next.place.page > 0 && next.first_line < EDGE && !next.is_section;
         let is_break = next.is_heading && !is_header;
@@ -353,9 +364,13 @@ fn has_list_below(pages: &[&[Line]], blocks: &[Block]) -> Vec<bool> {
 }
 
 /// Whether the lines below a block can depend on it.
-fn introduces(pages: &[&[Line]], blocks: &[Block], index: usize, has_list_below: bool) -> bool {
+fn introduces(pages: &[Page], blocks: &[Block], index: usize, has_list_below: bool) -> bool {
     let block = &blocks[index];
     let (first, last) = (block.first(pages), block.last(pages));
+    if first.quarter_turns != 0 {
+        // A note at the side of the page. The text that it points to can only be on the next one.
+        return points_below(&block.text) || has_guard(&block.text) && !is_sentence(&block.text);
+    }
     let is_row = has_wide_gap(first) || has_wide_gap(last) || !has_prose(&block.text);
     if is_page_number(last) || is_row && !has_guard(&block.text) {
         return false;
@@ -363,14 +378,14 @@ fn introduces(pages: &[&[Line]], blocks: &[Block], index: usize, has_list_below:
     if block.is_heading || points_below(&block.text) {
         return true;
     }
-    let next = blocks.get(index + 1);
+    let next = blocks[index + 1..].iter().find(|next| next.is_measured);
     let is_sibling = |next: &Block| is_next_item(first, next.first(pages));
     if is_sentence(&block.text) {
         if !block.is_item {
             let is_indented = |next: &Block| {
                 let is_same_page = next.place.page == block.place.page;
                 let indent = left(next.first(pages)) - left(first);
-                is_same_page && indent > height(first) / 2.0
+                block.is_measured && is_same_page && indent > height(first) / 2.0
             };
             return has_list_below || next.is_some_and(is_indented);
         }
@@ -403,7 +418,7 @@ fn introduces(pages: &[&[Line]], blocks: &[Block], index: usize, has_list_below:
         return true;
     }
     // A long line is the start of a wrapped sentence, and a comma is not the end of anything.
-    let is_wrapped = is_long(last, page_right(pages[block.place.page]));
+    let is_wrapped = is_long(last, page_right(&pages[block.place.page]));
     let is_header = block.is_near_edge(pages) && looks_like_name(&block.text);
     !is_last_item && !is_wrapped && !is_header && !block.text.ends_with(',')
 }
@@ -487,24 +502,27 @@ fn looks_like_name(text: &str) -> bool {
 
 /// Finds the lines that the PDF stores before a line above them. Such a line can belong to a list
 /// that starts later in the file, so nothing is known about it. A new column also goes up again.
-pub fn out_of_order(page: &[Line]) -> Vec<bool> {
-    let mut is_out_of_order = vec![false; page.len()];
-    for next in 1..page.len() {
-        let line = &page[next];
-        if bottom(line) - bottom(&page[next - 1]) < height(line) / 2.0 {
+pub fn out_of_order(page: &Page) -> Vec<bool> {
+    let mut is_out_of_order = vec![false; page.lines.len()];
+    let mut earlier: Vec<(usize, &Line)> = Vec::new();
+    for (index, line) in page.lines.iter().enumerate() {
+        if !is_measured(page, line) {
             continue;
         }
-        // Another column stands beside the new one. A heading has nothing beside it.
-        let has_column_beside = page[..next].iter().any(|other| {
-            right(other) < left(line) && (bottom(other) - bottom(line)).abs() < height(line)
-        });
-        for above in 0..next {
-            let is_lower = bottom(&page[above]) < bottom(line) - height(line) / 2.0;
-            let is_beside = has_column_beside && right(&page[above]) < left(line);
-            if is_lower && !is_beside {
-                is_out_of_order[above] = true;
+        let is_above = |other: &Line| bottom(line) - bottom(other) > height(line) / 2.0;
+        if earlier.last().is_some_and(|(_, last)| is_above(last)) {
+            // Another column stands beside the new one. A heading has nothing beside it.
+            let has_column_beside = earlier.iter().any(|(_, other)| {
+                right(other) < left(line) && (bottom(other) - bottom(line)).abs() < height(line)
+            });
+            for (other_index, other) in &earlier {
+                let is_beside = has_column_beside && right(other) < left(line);
+                if is_above(other) && !is_beside {
+                    is_out_of_order[*other_index] = true;
+                }
             }
         }
+        earlier.push((index, line));
     }
     is_out_of_order
 }
