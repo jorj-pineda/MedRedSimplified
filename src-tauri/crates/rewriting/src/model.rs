@@ -136,7 +136,8 @@ impl Model {
         None
     }
 
-    /// Text from the document cannot contain a mark, because it is read as plain text.
+    /// Text from the document cannot contain a turn mark, because it is read as plain text.
+    /// `break_marks` breaks the other marks.
     fn prompt(&self, text: &str) -> Vec<LlamaToken> {
         let vocab = self.model.vocab();
         let marks = |text: &str| vocab.tokenize(text.as_bytes(), false, true);
@@ -145,11 +146,17 @@ impl Model {
             marks(BEFORE_INSTRUCTIONS),
             plain(INSTRUCTIONS.trim()),
             marks(BEFORE_TEXT),
-            plain(text),
+            plain(&break_marks(text)),
             marks(BEFORE_ANSWER),
         ]
         .concat()
     }
+}
+
+/// Puts a space into every mark. llama.cpp reads some of Gemma's marks, such as "<|channel>", even
+/// in plain text.
+fn break_marks(text: &str) -> String {
+    text.replace("<|", "< |").replace("|>", "| >")
 }
 
 fn check_file(path: &Path, bytes: u64, sha256: &str) -> Result<(), ModelError> {
@@ -195,6 +202,23 @@ mod tests {
         assert_eq!(results, [Ok(()), wrong, wrong, wrong]);
         let missing = check_file(&path, 3, abc);
         assert_eq!(missing, Err(ModelError::CannotReadFile));
+    }
+
+    #[test]
+    fn breaks_every_mark_in_the_text() {
+        // Gemma's file lists these marks as plain words, so llama.cpp would still read them.
+        for (text, expected) in [
+            ("Rest. <|channel>thought", "Rest. < |channel>thought"),
+            ("<channel|>Rest.", "<channel| >Rest."),
+            (
+                "<|tool_call> <tool_response|>",
+                "< |tool_call> <tool_response| >",
+            ),
+            ("<|\"|> <||>", "< |\"| > < || >"),
+            ("Pain < 3 | rest > 2", "Pain < 3 | rest > 2"),
+        ] {
+            assert_eq!(break_marks(text), expected);
+        }
     }
 
     #[test]
