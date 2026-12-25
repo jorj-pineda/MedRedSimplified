@@ -242,12 +242,6 @@
 - Llame si: • Su azúcar es {1} • No puede retener el aire
 - No llame si: • Su azúcar es {1} • No puede retener líquidos
 
-= Call 911 if: • You cannot move your arm • Your skin turns gray
-+ Llame al {1} si: • No puede mover el brazo • Su piel se vuelve gris
-- Llame al {1} si: • Puede mover el brazo • Su piel se vuelve gris
-- No llame al {1} si: • No puede mover el brazo • Su piel se vuelve gris
-- Llame al {1} si: • No puede mover el brazo • Su piel no se vuelve gris
-
 = Tell someone right away if you think about ending your life.
 + Dígale a alguien de inmediato si piensa en quitarse la vida.
 - Dígale a alguien de inmediato si piensa en quitarle la vida.
@@ -259,3 +253,49 @@
 - No use el asiento para niños mirando hacia atrás.
 - Use el asiento para niños en la parte derecha.
 - Use el asiento para niños solo mirando hacia atrás.
+
+# "Right away" must stay in its own bullet and with its own instruction.
+= Call your doctor right away if: • You have a fever • Your wound is red
++ Llame a su médico de inmediato si: • Tiene fiebre • Su herida está roja
+- Llame a su médico si: • Tiene fiebre de inmediato • Su herida está roja
+
+= Stop using the cream and tell your doctor right away if you get a rash.
++ Deje de usar la crema y avise a su médico de inmediato si le sale un sarpullido.
+- Deje de usar la crema de inmediato y avise a su médico si le sale un sarpullido.
+
+= • Take your medicine with food • Call right away if you bleed
++ • Tome su medicamento con comida • Llame de inmediato si sangra
+- • Tome su medicamento de inmediato con comida • Llame si sangra
+
+= Call your doctor if you have: • Fever • Chills Call 911 right away if you have: • Chest pain
++ Llame a su médico si tiene: • Fiebre • Escalofríos Llame al {1} de inmediato si tiene: • Dolor en el pecho
+- Llame a su médico de inmediato si tiene: • Fiebre • Escalofríos Llame al {1} si tiene: • Dolor en el pecho
+
+= Take 2 tablets right away, then 1 tablet at night.
++ Tome {1} tabletas de inmediato, luego {2} tableta por la noche.
+- Tome {1} tabletas, luego {2} tableta de inmediato por la noche.
+
+= Take aspirin, then call right away if you bleed.
++ Tome {1}, luego llame de inmediato si sangra.
++ Tome {1} y luego llame de inmediato si sangra.
+- Llame de inmediato, luego tome {1} si sangra.
+
+= Use your inhaler, then call 911 right away.
++ Use su inhalador, luego llame al {1} de inmediato.
+- Llame al {1} de inmediato, luego use su inhalador.
+
+= Do not bend, and take 2 tablets.
++ No se doble y tome {1} tabletas.
++ No se agache y tome {1} tabletas.
+- No se doble la dosis y tome {1} tabletas.
+- No se doble su dosis y tome {1} tabletas.
+- No se doble y tome el doble de {1} tabletas.
+
+= Your pain gets worse.
++ Su dolor empeora.
++ Su dolor se pone peor.
+- Su dolor mejora.
+
+= Call if your pain does not get better.
++ Llame si su dolor no mejora.
+- Llame si su dolor no empeora.

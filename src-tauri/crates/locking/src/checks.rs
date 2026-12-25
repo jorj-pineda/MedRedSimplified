@@ -82,17 +82,21 @@ static URGENT: LazyLock<Idea> = LazyLock::new(|| {
     )
 });
 
-/// Where a sentence or an instruction to get help starts, so that "right away" stays with its own.
+/// Where a new part of the text starts: a sentence, a bullet, a "but" or a "then", or an "and" or an
+/// "or" before a common way to get help. Other instructions do not start a new part.
 static NEXT_HELP: LazyLock<Idea> = LazyLock::new(|| {
     Idea::exact(
-        r"[.;!?]|\b(?:and|or|but|then) (?:call|tell|go|come|get|seek)\b",
-        r"[.;!?]|\b(?:y|o|pero|luego) (?:ll[aá]m\w*|d[ií]ga\w*|vaya|acuda|venga|regrese|busque|pida)\b",
+        r"[.;!?•]|\b(?:but|then)\b|\b(?:and|or) (?:call|tell|go|come|get|seek|see|contact|notify)\b",
+        r"[.;!?•]|\b(?:pero|luego|entonces|después,)|\b(?:y|o) (?:ll[aá]m\w*|d[ií]ga\w*|vaya|acuda|venga|regrese|busque|pida|vea|consulte|av[ií]s\w*|inform\w*|comuníquese|contacte|notifique)\b",
     )
 });
 
 /// Pairs of phrases that mean the same, but have a word that looks like something else to the checks
 /// below. For example, "let it dry" is "déjela secar", and "deje" also means "stop". `set_aside`
 /// hides these words. "Before" and "after" are the parts of the phrase that the checks still see.
+///
+/// Every entry hides a word from all the later checks. A new entry needs a test with the order of two
+/// steps swapped, and a test with two instructions where only one has the word.
 static LOOKALIKES: LazyLock<Vec<Idea>> = LazyLock::new(|| {
     [
         // "Over" is also a limit.
@@ -135,18 +139,19 @@ static LOOKALIKES: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             r"stockings",
             r"medias (?:de (?:compresión|presión)|compresivas|elásticas)",
         ),
-        // "Keep" and "vuelve" are also instructions for a second medicine.
+        // "Keep" is also an instruction for a second medicine.
         (
             r"keep(?P<after> (?:[a-z]+ )?(?:fluids|liquids|food|water|anything) down)",
             r"reten\w+(?P<after> (?:los |la |el )?(?:líquidos|comida|alimentos|agua|nada))",
         ),
-        (
-            r"turns?(?P<after> (?:gray|grey|blue|pale|purple))",
-            r"se vuelv[ae](?P<after> (?:gris|azul|pálid[oa]|morad[oa]))",
-        ),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
     .into()
+});
+/// "No se doble" is "do not bend", but "no se doble la dosis" is about a double dose. `lock` leaves a
+/// source with "double" in English, so this is always wrong.
+static DOUBLE_DOSE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\bdoble (?:(?:el|la|los|las|su|sus|de) )*(?:dosis|cantidad|medic\w+|pastillas?|tabletas?|cápsulas?|gotas?|unidades|\{)").unwrap()
 });
 /// This one is apart because "leave it on, then take it off" could come back in the wrong order.
 static LEAVE_ON: LazyLock<Idea> = LazyLock::new(|| {
@@ -441,6 +446,8 @@ static INCREASE: LazyLock<Idea> = LazyLock::new(|| {
         "aument\\w*|sub[aei]\\w*|increment\\w*",
     )
 });
+static WORSE: LazyLock<Idea> = LazyLock::new(|| Idea::new("worse\\w*", "peor\\w*|empeor\\w*"));
+static BETTER: LazyLock<Idea> = LazyLock::new(|| Idea::new("better|improv\\w*", "mejor\\w*"));
 static DECREASE: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
         "decreas\\w*|reduc\\w*|lose|losing|go(?:es)? down",
@@ -613,6 +620,9 @@ pub(crate) fn check(
         return Err(Rejection::WrongLanguage);
     }
 
+    if DOUBLE_DOSE.is_match(rewrite) {
+        return Err(Rejection::NewNumber);
+    }
     if loses_urgency(source, rewrite, language) {
         return Err(Rejection::ChangedDetail);
     }
@@ -662,8 +672,8 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// "Right away" must stay. It must also stay with its own instruction, if both texts have as many
-/// instructions.
+/// "Right away" must stay. If both texts have as many parts, it must also stay in the same part. If
+/// not, only the total counts, so "right away" can still move. It can also move inside one part.
 fn loses_urgency(source: &str, rewrite: &str, language: Language) -> bool {
     let count = |text: &str, language: Language| -> Vec<usize> {
         let parts = NEXT_HELP.pattern(language).split(text);
@@ -681,8 +691,9 @@ fn loses_urgency(source: &str, rewrite: &str, language: Language) -> bool {
     }
 }
 
-/// Hides the lookalikes in both texts, so that the other checks do not misread them. A phrase stays
-/// if the other text does not have its pair after the same values and the same "but" or "then".
+/// Hides the lookalikes in both texts, so that the other checks do not misread them. Both texts must
+/// have the pair after the same number of values and the same number of words such as "but" or "then".
+/// If not, the words stay. "Right away" does not need this, because `loses_urgency` checked it.
 fn set_aside(source: &str, rewrite: &str, language: Language) -> (String, String) {
     let english = Language::English;
     let hide = |idea: &Idea, text: &str, language: Language| {
@@ -703,7 +714,7 @@ fn set_aside(source: &str, rewrite: &str, language: Language) -> (String, String
     };
 
     let (mut source, mut rewrite) = (source.to_string(), rewrite.to_string());
-    // `loses_urgency` checked this one. The "right" in it is not a side.
+    // The "right" in "right away" is not a side.
     if URGENT.is_in(&source, english) {
         source = hide(&URGENT, &source, english);
         rewrite = hide(&URGENT, &rewrite, language);
@@ -885,6 +896,8 @@ fn changes_a_comparison(source: &str, written: &str, language: Language) -> bool
     (!expected.is_empty() && expected != order(&written, language))
         || flipped(&INCREASE, &DECREASE)
         || flipped(&DECREASE, &INCREASE)
+        || flipped(&WORSE, &BETTER)
+        || flipped(&BETTER, &WORSE)
 }
 
 /// "For 5 days" must not become "in 5 days", "every 6 hours" must not become "for 6 hours", and
