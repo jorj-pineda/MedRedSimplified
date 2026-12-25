@@ -16,7 +16,7 @@ use super::patterns::{
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::patterns::{
     ENDS_WITH_DIGIT, LIMIT_ELSEWHERE, MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, STARTS_WITH_DIGIT,
-    UNITS_PER_TIME, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY,
+    UNITS_PER_TIME, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, is_part_of_number,
 };
 
 pub struct Doubt {
@@ -35,6 +35,7 @@ pub fn doubts(reading: &Reading) -> Vec<Doubt> {
     let amounts = [
         unknown_digits(reading),
         unknown_amounts(reading),
+        split_numbers(reading),
         limits_away_from_numbers(reading),
     ];
     let terms = [
@@ -69,6 +70,16 @@ fn unknown_digits(reading: &Reading) -> Vec<Range<usize>> {
 /// "A dozen", and "5 mg-2": an amount with more beside it.
 fn unknown_amounts(reading: &Reading) -> Vec<Range<usize>> {
     reading.find_masked(&UNKNOWN_AMOUNT)
+}
+
+/// "Take12" and ".5 mg", which are two values for one number. The range touches both of them.
+fn split_numbers(reading: &Reading) -> Vec<Range<usize>> {
+    let ends = reading.values.windows(2).filter_map(|pair| {
+        let (first, second) = (&pair[0].range, &pair[1].range);
+        let value = &reading.text[first.clone()];
+        is_part_of_number(value, &reading.text[first.end..]).then_some(first.start..second.end)
+    });
+    ends.collect()
 }
 
 /// "Biweekly", "every meal", "EOD", "AC", and "once every 6 hours".

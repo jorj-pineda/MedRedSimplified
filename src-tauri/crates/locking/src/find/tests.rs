@@ -838,3 +838,32 @@ fn doubts_a_frequency_below_any_column_that_needs_more() {
         assert!(found.last().unwrap().contains(&daily), "{found:?}");
     }
 }
+
+/// A PDF can place two words so close together that there is no space between them.
+#[test]
+fn never_starts_a_value_in_the_middle_of_a_number() {
+    let daily = ("once daily", "una vez al día");
+    check(&[
+        (
+            "Take125.5 mg once daily",
+            &[("Take125.5 mg", UNCLEAR), daily],
+        ),
+        ("Take12.5 mg", &[("Take12.5 mg", UNCLEAR)]),
+        ("x100.25 mg", &[("x100.25 mg", UNCLEAR)]),
+        ("Take1,000 mg", &[("Take1,000 mg", UNCLEAR)]),
+        ("Take1,250.5 mg", &[("Take1,250.5 mg", UNCLEAR)]),
+        ("Take1 1/2 tablets", &[("Take1 1/2", UNCLEAR)]),
+        ("Take1 ½ tablets", &[("Take1 ½", UNCLEAR)]),
+        ("Take 12,5 mg", &[("12,5 mg", UNCLEAR)]),
+        ("Take 12·5 mg", &[("12·5 mg", UNCLEAR)]),
+        ("Take 1.2.3 mg", &[("1.2.3 mg", UNCLEAR)]),
+        // These have the whole number.
+        ("Dose:125.5 mg", &[("125.5 mg", "")]),
+        ("Take 125.5 mg once daily", &[("125.5 mg", ""), daily]),
+        ("Take 1,250.5 mg", &[("1,250.5 mg", "")]),
+        ("Keep SpO2 >92%.", &[("SpO2", ""), (">92%", "")]),
+        ("Keep SpO2>92%.", &[("SpO2", ""), (">92%", "")]),
+        ("Take vitamin B12 1/2 tablet.", &[("B12", ""), ("1/2", "")]),
+        ("Take vitamin B12, 5 mg.", &[("B12", ""), ("5 mg", "")]),
+    ]);
+}
