@@ -90,7 +90,8 @@ Items marked "planned" do not exist yet.
 .
 ├── src-tauri/
 │   ├── src/              App entry point, document.rs, which opens files and answers the frontend, page_view.rs, which places
-│   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together,
+│   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together
+│   │                     and the line that each part depends on,
 │   │                     translation.rs, which loads the model and sends each verified translation, and closing.rs, which asks
 │   │                     before the window closes
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
@@ -113,6 +114,7 @@ Items marked "planned" do not exist yet.
 │   ├── components/       Planned: UI components
 │   └── views/            Document and page views, the translation of a page, and the question before closing. Planned: checklist view
 ├── tests/
+│   ├── check-boxes.json  Marks that the Rust and frontend tests both read
 │   └── fixtures/         Synthetic discharge summary and lab report, with expected values and fake scans
 ├── scripts/              CI checks, the PDFium and OCR downloads, and the test document generator
 ├── .github/workflows/    CI workflow
