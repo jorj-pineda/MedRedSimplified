@@ -1,6 +1,7 @@
 [env]
 # Links the ONNX Runtime library from scripts/fetch-ocr.py. Without this, the build finds none.
-ORT_LIB_PATH = { value = "ocr-files", relative = true }
+# `force` stops a variable in the shell from choosing another library.
+ORT_LIB_PATH = { value = "ocr-files", relative = true, force = true }
 # The library has no upload code. This also turns telemetry off for tests and examples, before they start.
 ORT_DISABLE_TELEMETRY = "1"
 
