@@ -1,5 +1,6 @@
 {
   "bundle": {
-    "resources": { "pdfium/lib/libpdfium.dylib": "libpdfium.dylib" }
+    "resources": { "pdfium/lib/libpdfium.dylib": "libpdfium.dylib" },
+    "macOS": { "minimumSystemVersion": "11.0" }
   }
 }
