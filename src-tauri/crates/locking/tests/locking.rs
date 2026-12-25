@@ -115,7 +115,7 @@ fn locks_doses_in_the_ways_that_people_write_them() {
         ("Give .5 mg q4-6h x3 days", "Give {1} {2} {3} days"),
         ("Take ½ tablet or 500mg/5mL", "Take {1} tablet or {2}"),
         ("Take 3,000 mg by 10:30 AM", "Take {1} by {2}"),
-        ("eGFR >60 mL/min/1.73 m2", "eGFR {1} {2}"),
+        ("eGFR >60 mL/min/1.73 m2", "eGFR {1}"),
         ("INR 2.0-3.0, SpO2 96%", "INR {1}, {2} {3}"),
         ("Potassium and iron", "Potassium and iron"),
         ("Metoprolol succinate ER 25 mg", "{1} {2}"),
@@ -1415,4 +1415,140 @@ fn accepts_right_spanish_that_was_a_false_alarm_and_refuses_wrong_spanish_near_i
         }
     }
     assert!(mistakes.is_empty(), "{mistakes:#?}");
+}
+
+const LAB_UNITS: &str = "\
+    mIU/L | µIU/mL | μIU/mL | uIU/mL | mIU/mL | mU/L | U/L | IU/L | kU/L | U/mL | IU/mL | \
+    AU/mL | nmol/L | µmol/L | umol/L | mcmol/L | pmol/L | mmol/L | mmol/mol | mEq/L | \
+    mOsm/kg | mOsm/L | K/uL | K/µL | K/mcL | M/uL | Thousand/uL | Million/uL | thou/mm3 | \
+    x10^3/uL | x 10^3/uL | X10^3/µL | 10^3/uL | 10^9/L | x10^9/L | x10(9)/L | 10*3/uL | \
+    x10*3/uL | x10E3/uL | 10E3/uL | 10³/µL | ×10³/µL | x10⁹/L | cells/uL | cells/mm^3 | \
+    cells/mm³ | /uL | /mm3 | copies/mL | log copies/mL | CFU/mL | /hpf | /lpf | mg/g | \
+    mg/mmol | gm/dL | mg/dL | ng/mL/hr | ng/mL FEU | mL/min | mL/min/1.73 m2 | \
+    mL/min/1.73m2 | mL/min/1.73 m² | L/min/m2 | mm/hr | mm Hg | sec | kg/m2 | mg/m² | \
+    mg/kg | mcg/kg/min | mcg/hr | units/hr | units/kg/hr";
+
+#[test]
+fn locks_every_lab_unit_with_its_number() {
+    for unit in LAB_UNITS.split(" | ") {
+        for value in [
+            format!("6.8 {unit}"),
+            format!("<0.01 {unit}"),
+            format!("0.4-4.5 {unit}"),
+            format!("0.4 to 4.5 {unit}"),
+            format!("0.4 {unit} to 4.5 {unit}"),
+        ] {
+            let source = format!("Result {value} (L), reference 1.5 {unit}.");
+            let segment = locked(&source);
+            assert_eq!(
+                segment.text_for_model(),
+                "Result {1} (L), reference {2}.",
+                "{source}"
+            );
+            let spanish = segment.verify("Resultado {1} (L), referencia {2}.", Spanish);
+            let has_value = spanish
+                .ok()
+                .unwrap()
+                .parts()
+                .iter()
+                .any(|part| matches!(part, Part::Value { source, .. } if *source == value));
+            assert!(has_value, "{source}");
+        }
+    }
+}
+
+#[test]
+fn locks_a_unit_with_no_space_before_it() {
+    for (source, masked) in [
+        ("TSH 6.8mIU/L (0.4-4.5)", "TSH {1} ({2})"),
+        ("Platelets 245x10^3/uL", "Platelets {1}"),
+        ("WBC 5-10/hpf", "WBC {1}"),
+        ("Creatinine <0.5mg/dL", "Creatinine {1}"),
+    ] {
+        assert_eq!(locked(source).text_for_model(), masked);
+    }
+    // This can be read as another number.
+    assert!(left_original("WBC 6.810*3/uL").is_some());
+}
+
+#[test]
+fn never_makes_a_lab_result_a_thousand_times_larger() {
+    let source = "TSH 6.8 mIU/L. Reference range 0.4 to 4.5 mIU/L.";
+    // What a model wrote when it could see the unit.
+    let wrong = "TSH {1} UI/L. Rango de referencia {2} UI/L.";
+    assert!(rejection(source, wrong).is_some());
+    assert_eq!(
+        finish(source, "TSH {1}. Rango de referencia {2}.", Spanish),
+        "TSH 6.8 mIU/L. Rango de referencia 0.4 to 4.5 mIU/L (0.4 a 4.5 mIU/L)."
+    );
+}
+
+#[test]
+fn refuses_a_changed_unit_that_is_still_in_the_text() {
+    let changed = Some(Rejection::ChangedDetail);
+    for (source, right, wrong) in [
+        (
+            "Thyroid 6.8 H mIU/L 0.4-4.5",
+            "Tiroides {1} H mIU/L {2}",
+            "Tiroides {1} H UI/L {2}",
+        ),
+        (
+            "Potassium 3.4 L mmol/L 3.5-5.1",
+            "Potasio {1} mmol/L {2}",
+            "Potasio {1} mol/L {2}",
+        ),
+        (
+            "Glucose 104 (H) mg/dL",
+            "Glucosa {1} (alto) mg/dL",
+            "Glucosa {1} (alto)",
+        ),
+        (
+            "Glucose 104 (mg/dL)",
+            "Glucosa {1} (mg/dL)",
+            "Glucosa {1} (mg/L)",
+        ),
+        (
+            "Bilirubin 1 Ehrlich/dL.",
+            "Bilirrubina {1} Ehrlich/dL.",
+            "Bilirrubina {1} Ehrlich/L.",
+        ),
+        (
+            "Dose 5 mCi today.",
+            "Dosis {1} mCi hoy.",
+            "Dosis {1} Ci hoy.",
+        ),
+    ] {
+        assert_eq!(rejection(source, right), None, "{source}");
+        assert_eq!(rejection(source, wrong), changed, "{source}");
+    }
+}
+
+#[test]
+fn does_not_lock_words_with_a_slash() {
+    for (source, masked) in [
+        ("Take 2 and/or 3 tablets.", "Take {1} and/or {2} tablets."),
+        ("Take 1 tablet/day.", "Take {1} tablet/day."),
+        ("Take 2 tabs/hr.", "Take {1} tabs/hr."),
+        ("Take 1 tablet w/food.", "Take {1} tablet w/food."),
+        ("Pulse 72 beats/min.", "Pulse {1} beats/min."),
+        ("Return 03/04/2026.", "Return {1}."),
+        ("Take 18 units daily.", "Take {1} units {2}."),
+    ] {
+        assert_eq!(locked(source).text_for_model(), masked);
+    }
+    assert_eq!(
+        rejection("Pulse 72 beats/min.", "Pulso: {1} latidos por minuto."),
+        None
+    );
+    // Half of a unit, or a frequency with no explanation, must not reach the model.
+    for source in [
+        "Give 15 mg/kg/day.",
+        "Take 2x/hr.",
+        "Take 3/hr.",
+        "Area 5 cells^2.",
+        "Antibody 12E.U./dL",
+        "About 3 U.S. patients.",
+    ] {
+        assert!(left_original(source).is_some(), "{source}");
+    }
 }

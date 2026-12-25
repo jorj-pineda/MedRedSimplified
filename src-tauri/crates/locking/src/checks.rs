@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::patterns::{PLACEHOLDER, TERM_IN_RUN};
+use crate::patterns::{PLACEHOLDER, TERM_IN_RUN, UNIT_AFTER_VALUE};
 use crate::{Language, LockedSegment, is_unsafe_character};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -663,6 +663,7 @@ pub(crate) fn check(
         || changes_a_link(source, rewrite, language)
         || changes_a_comparison(source, &written, language)
         || changes_what_a_value_means(segment, model_text, language)
+        || changes_a_unit(segment, model_text)
     {
         return Err(Rejection::ChangedDetail);
     }
@@ -929,6 +930,24 @@ fn changes_what_a_value_means(segment: &LockedSegment, rewrite: &str, language: 
                 || ((value.is_number || value.is_term) && loses(&TO))
                 || (value.is_number && !CLOCK_TIME.is_match(&value.source) && loses(&BY))
         })
+}
+
+/// `lock` hides most units. If one is still in the text after a value, the rewrite must copy it
+/// exactly after the same value, so that "mIU/L" does not become "UI/L", which is 1,000 times larger.
+fn changes_a_unit(segment: &LockedSegment, rewrite: &str) -> bool {
+    // The text before the first value has no value before it.
+    let source = PLACEHOLDER.split(segment.text_for_model()).skip(1);
+    let rewrite = PLACEHOLDER.split(rewrite).skip(1);
+    source.zip(rewrite).any(|(source, written)| {
+        let Some(found) = UNIT_AFTER_VALUE.captures(source) else {
+            return false;
+        };
+        let unit = found.name("slash").or(found.name("short"));
+        unit.is_some_and(|unit| {
+            let mut words = written.split([' ', ',', ';', ':', '(', ')']);
+            !words.any(|word| word.trim_end_matches('.') == unit.as_str())
+        })
+    })
 }
 
 /// The tied details in each stretch of text between two values.
