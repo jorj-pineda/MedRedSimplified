@@ -215,7 +215,8 @@ pub const NUMBER_WORDS: &[(&str, &str)] = &[
 pub const AND_A_HALF: &str = "y medio";
 
 /// Phrases that models misread. Code replaces them with plain English before the model sees them.
-/// `MEDICINE` stands for a medicine name or a phrase such as "this medicine".
+/// `MEDICINE` stands for a medicine name or a phrase such as "this medicine", and `LOCKABLE` for
+/// what is dangerous for a child.
 pub const REWORDINGS: &[(&str, &str)] = &[
     (
         // Only with an ending that fits a pause, because "hold" can also mean "keep in place".
@@ -236,9 +237,10 @@ pub const REWORDINGS: &[(&str, &str)] = &[
     ),
     (r"\byour PCP\b", "your primary care doctor"),
     (
-        // Only with something to lock up, because a knee can also "lock up".
-        r"\block up ((?:(?:all|any|your|the|these|those|of) )*(?:(?:guns?|firearms?|weapons?|medicines?|medications?|pills?|opioids?)\b|MEDICINE))",
-        "keep locked with a key $1",
+        // Only with a list of things to lock up, because a knee can also "lock up", and only if
+        // the whole list is known, so that it stays together.
+        r"\block up (LOCKABLE(?:(?:,? and|,? or|,) LOCKABLE)*)( ?[.;•]| ?$| (?:in|at|so|if|where|when|to|away|out)\b)",
+        "keep $1 locked up$2",
     ),
     (
         // Only with a time, which means heavy bleeding. `UNCLEAR_PHRASES` refuses other fluids.
@@ -252,6 +254,8 @@ pub const REWORDINGS: &[(&str, &str)] = &[
         "fill $1 with $2 cloth",
     ),
 ];
+
+pub const LOCKABLE: &str = r"(?:(?:all|any|your|the|these|those|of|household) )*(?:(?:guns?|firearms?|weapons?|medicines?|medications?|pills?|opioids?|cleaning (?:products?|supplies)|cleaners?|poisons?)\b|MEDICINE)";
 
 /// Uses of "hold" that do not mean "do not take".
 pub const SAFE_HOLDS: &str = r"\bhold (?:firm |steady )?(?:pressure (?:on|over|for|to|until)|your breath|(?:on to |onto )?(?:the|a) (?:hand)?rail(?:ing)?)\b";

@@ -165,11 +165,12 @@ fn rewords_locking_up_soaking_a_pad_and_packing_a_wound() {
     for (source, masked) in [
         (
             "Lock up all guns and medicines in your home.",
-            "Keep locked with a key all guns and medicines in your home.",
+            "Keep all guns and medicines locked up in your home.",
         ),
+        ("Lock up your oxycodone.", "Keep your {1} locked up."),
         (
-            "Lock up your oxycodone.",
-            "Keep locked with a key your {1}.",
+            "Lock up any firearms, medicines, and cleaning products.",
+            "Keep any firearms, medicines, and cleaning products locked up.",
         ),
         (
             "Call if you soak through a pad in less than an hour.",
@@ -196,6 +197,7 @@ fn rewords_locking_up_soaking_a_pad_and_packing_a_wound() {
 fn leaves_other_meanings_of_lock_pad_and_pack_alone() {
     for source in [
         "Your knee may lock up.",
+        "Lock up all guns and knives.",
         "Call if your knee locks up the stairs.",
         "Use an ice pack on your knee.",
         "Use a heating pad on your back.",
@@ -363,7 +365,7 @@ fn rejects_rewrites_that_change_the_meaning() {
         ("Take 1 tablet.", "Deje de tomar {1} pastilla.", Negation),
         (
             "Continue warfarin until Friday.",
-            "No tome {1} hasta el viernes.",
+            "No continúe {1} hasta el viernes.",
             Negation,
         ),
         (
@@ -985,6 +987,121 @@ fn never_explains_one_number_as_two() {
 fn sentences(file: &str) -> Vec<(&str, &str)> {
     let lines = file.lines().map(|line| line.split_once(" | ").unwrap());
     lines.collect()
+}
+
+#[test]
+fn refuses_an_answer_that_is_not_spanish() {
+    let note = "Synthetic test document. The patient and all details are invented.";
+    for (source, rewrite) in [
+        (
+            "Drink water with your meals.",
+            "Please drink water with your meals.",
+        ),
+        ("Rest your arm.", "Rest el brazo with a pillow."),
+        // No common word of either language.
+        (
+            "Eat soft foods.",
+            "Eat soft foods, drink cold fluids, rest often.",
+        ),
+        // The source, unchanged.
+        ("Follow-up", "Follow-up"),
+        ("MEDICATIONS", "Medications"),
+        ("Reason for your stay", "Reason for your stay"),
+        ("Take 5 mg daily.", "Take {1} {2}."),
+        (note, note),
+    ] {
+        let expected = Some(Rejection::WrongLanguage);
+        assert_eq!(rejection(source, rewrite), expected, "{rewrite}");
+    }
+}
+
+#[test]
+fn accepts_short_spanish_lines_and_words_that_both_languages_share() {
+    for (source, rewrite) in [
+        ("Potassium 3.4 L mmol/L 3.5-5.1", "Potasio {1} mmol/L {2}"),
+        ("Medications", "Medicamentos"),
+        ("Complete blood count", "Conteo sanguíneo completo"),
+        ("Hospital", "Hospital"),
+        ("Final", "Final"),
+        ("BUN 18 mg/dL 7-20", "BUN {1} {2}"),
+        ("CO2 25 mmol/L 22-29", "{1} {2} {3}"),
+        ("No fever.", "No fiebre."),
+        (
+            "Do not drink alcohol while taking metronidazole.",
+            "No beba alcohol mientras toma {1}.",
+        ),
+        ("Call me at home.", "Llámeme a casa."),
+        (
+            "Dr. Alex Sample, primary care",
+            "Dr. Alex Sample, atención primaria",
+        ),
+        (
+            "Mercy Valley North Heart Clinic: Discharge Summary",
+            "Mercy Valley North Heart Clinic: Resumen de alta",
+        ),
+    ] {
+        let masked = locked(source).text_for_model().to_string();
+        assert_eq!(rejection(source, rewrite), None, "{masked} {rewrite}");
+    }
+}
+
+#[test]
+fn refuses_an_answer_about_the_task() {
+    let note = "Synthetic test document. The patient and all details are invented.";
+    for rewrite in [
+        "Please provide the English text you would like me to translate.",
+        "Here is the translation: Documento de prueba.",
+        "Aquí está la traducción: Documento de prueba.",
+        "Lo siento, no hay nada.",
+        "Como modelo de lenguaje, no tengo datos.",
+        "Por favor, proporcione el texto en inglés.",
+        "Estoy listo para ayudar.",
+    ] {
+        assert_eq!(
+            rejection(note, rewrite),
+            Some(Rejection::AboutTheTask),
+            "{rewrite}"
+        );
+    }
+    let answer = "Here is your summary.";
+    let english = locked(note).verify(answer, English).err();
+    assert_eq!(english, Some(Rejection::AboutTheTask));
+    // The source says it too.
+    for (source, rewrite) in [
+        (
+            "Here is your list of medicines.",
+            "Aquí está su lista de medicinas.",
+        ),
+        ("Ask for a translator.", "Pida un traductor."),
+        (
+            "We are sorry for your loss.",
+            "Lo sentimos. Lo siento mucho.",
+        ),
+        (
+            "I understand my care plan.",
+            "Estoy de acuerdo con mi plan de cuidado.",
+        ),
+    ] {
+        assert_ne!(
+            rejection(source, rewrite),
+            Some(Rejection::AboutTheTask),
+            "{rewrite}"
+        );
+    }
+}
+
+#[test]
+fn keeps_the_word_continue() {
+    let source = "CONTINUE: Apixaban 5 mg tablet. Take 1 tablet PO BID.";
+    let lost = "{1} {2} tableta. Tome {3} tableta {4}.";
+    assert_eq!(rejection(source, lost), Some(Rejection::ChangedDetail));
+    for start in ["CONTINÚE", "Continuar", "Siga tomando"] {
+        assert_eq!(
+            rejection(source, &format!("{start}: {lost}")),
+            None,
+            "{start}"
+        );
+    }
 }
 
 #[test]

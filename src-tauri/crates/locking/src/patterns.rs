@@ -407,6 +407,9 @@ pub static REWORDINGS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
     );
     glossary::REWORDINGS
         .iter()
-        .map(|(phrase, plain)| (pattern(&phrase.replace("MEDICINE", &medicine)), *plain))
+        .map(|(phrase, plain)| {
+            let phrase = phrase.replace("LOCKABLE", glossary::LOCKABLE);
+            (pattern(&phrase.replace("MEDICINE", &medicine)), *plain)
+        })
         .collect()
 });

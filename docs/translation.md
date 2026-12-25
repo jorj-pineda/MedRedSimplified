@@ -51,11 +51,15 @@ These memory figures include the model file, which macOS maps into memory and ca
 
 ### Check of the app's own code
 
-The app's code then translated 29 of 32 lines of the synthetic discharge summary, 28 of 28 lines of the lab report, and 74 of 81 other invented sentences. The agent that made the change read the Spanish and found these problems, which no check caught:
+The app's code then translated 25 of 32 lines of the synthetic discharge summary, 27 of 28 lines of the lab report, and 71 of 81 other invented sentences. The rest stay in English. The agent that made the change read the Spanish. Two problems led to new checks:
 
-- For "Synthetic test document. The patient and all details are invented.", Gemma answered the prompt in English: "Please provide the English text you would like me to translate." The checks accepted it, because nothing checks that the answer is in Spanish.
+- For "Synthetic test document. The patient and all details are invented.", Gemma answered in English: "Please provide the English text you would like me to translate." The app now refuses an answer that is not Spanish or that talks about the task. These two checks refused none of 540 different answers that the earlier checks had accepted, after one more good answer in this run led to a longer word list.
+- It left "CONTINUE" out of three medicine lines. The app now refuses such an answer, so those lines stay in English.
+
+No check catches these problems:
+
 - It left "Example" out of the names "Example Valley Hospital" and "Example Valley Laboratory".
-- It left "Flag" out of the lab table header, and "CONTINUE" out of three medicine lines.
+- It left "Flag" out of the lab table header.
 - It wrote "gas" for "gauze" in wound packing. Code now writes "gauze cloth" there. That fixed two of three test sentences, but "Do not pack the wound with dry gauze" still became "gas estéril seco" (dry sterile gas).
 
 ### Limits of the second test
