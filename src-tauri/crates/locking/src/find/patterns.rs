@@ -33,8 +33,11 @@ pub static UNEXPLAINED: Pattern = LazyLock::new(|| {
     ))
 });
 
-/// "Time" after a date, before a time of day or at the end, as in "03/04/2026 Time: {2}".
-pub static CLOCK_TIME_LABEL: Pattern = LazyLock::new(|| pattern(r"^\} time(?: ?:| ?$| \{)"));
+/// "Time" after a date, before another value or at the end, as in "03/04/2026 Time: {2}".
+pub static TIME_LABEL: Pattern = LazyLock::new(|| pattern(r"^\} time(?: ?:)?(?: ?\{(\d+)\}| ?$)"));
+/// "9:00" and "9 AM".
+pub static CLOCK_TIME: Pattern =
+    LazyLock::new(|| pattern(r"^\d{1,2}(?::\d{2}\b| ?(?:[AP]M\b|[ap]\.m\.))"));
 
 /// Short forms that the glossary does not explain, such as "EOD" and "t.i.w."
 pub static UNKNOWN_SHORT_FORM: Pattern = LazyLock::new(|| {

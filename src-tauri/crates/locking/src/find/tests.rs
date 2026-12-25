@@ -673,6 +673,10 @@ fn does_not_say_every_day_for_some_days_of_the_week() {
         ("Take 1 tab every day 5-6 days/week", "every day"),
         ("Take 1 tab PO daily 5 days a week", "PO daily"),
         ("Nightly 5 days a week", "Nightly"),
+        ("Every morning 5 days a week", "Every morning"),
+        ("Take 1 tab QAM 5 days a week", "QAM"),
+        ("Take 1 tab QPM 5 days a week", "QPM"),
+        ("Take 1 tab every evening 5 days a week", "every evening"),
         ("Take 1 tab nightly, 5 nights a week", "nightly"),
         ("Take 1 tab every night 3 days per week", "every night"),
     ] {
@@ -718,6 +722,10 @@ fn a_time_label_leaves_the_date_before_it_clear() {
         ),
         ("Date: 03/04/2026 Time:", &[("03/04/2026", unsure)]),
         // A count, or a date that is not clear.
+        (
+            "Seen 03/14/2026 time 3 per day",
+            &[("03/14/2026 time 3", UNCLEAR), ("per day", "al día")],
+        ),
         ("Take 3 time", &[("3 time", UNCLEAR)]),
         ("Take 3 Time: 9:00", &[("3 Time", UNCLEAR), ("9:00", "")]),
         ("03/04/2026 times 3", &[("03/04/2026 times 3", UNCLEAR)]),
@@ -741,6 +749,7 @@ fn explains_q_day_as_qd() {
             ],
         ),
         ("QDAY", &[("QDAY", once)]),
+        ("Take 5 mg qDay/PRN", &[("5 mg", ""), ("qDay/PRN", UNCLEAR)]),
         ("x-qday", &[("qday", UNCLEAR)]),
         ("qDays", &[("qDays", UNCLEAR)]),
         ("q day", &[("q day", UNCLEAR)]),

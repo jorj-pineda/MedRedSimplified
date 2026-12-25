@@ -9,8 +9,8 @@ use std::ops::Range;
 use regex::{Captures, Regex};
 
 use super::patterns::{
-    ABOUT_A_LINE, CLOCK_TIME_LABEL, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, NOT_HOW_OFTEN,
-    ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, UNCLEAR_TIME, UNEXPLAINED,
+    ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, NOT_HOW_OFTEN, ONCE_AS_WHEN,
+    Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED,
     UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
@@ -103,7 +103,8 @@ fn unknown_frequencies(reading: &Reading) -> Vec<Range<usize>> {
     ranges
 }
 
-/// The "Time" in "Date: 03/04/2026 Time: 9:00", which is not a "time" as in "3 times".
+/// The "Time" in "Date: 03/04/2026 Time: 9:00", which is not a "time" as in "3 times". In
+/// "03/14/2026 time 3 per day", it can be.
 fn is_label_after_date(reading: &Reading, found: &Range<usize>) -> bool {
     let before = reading.masked.original(found.start..found.start + 1);
     let is_clear_date = |value: &FoundValue| {
@@ -111,8 +112,14 @@ fn is_label_after_date(reading: &Reading, found: &Range<usize>) -> bool {
             && value.explanation != Explanation::Unclear
             && value.range == before
     };
-    CLOCK_TIME_LABEL.is_match(&reading.masked.text[found.start..])
-        && reading.values.iter().any(is_clear_date)
+    let Some(label) = TIME_LABEL.captures(&reading.masked.text[found.start..]) else {
+        return false;
+    };
+    let is_clock_time = match reading.value_in(&label) {
+        Some(value) => CLOCK_TIME.is_match(&reading.text[value.range.clone()]),
+        None => true,
+    };
+    is_clock_time && reading.values.iter().any(is_clear_date)
 }
 
 /// "BIDx7days", "QHSprn", and "qDaily": a frequency that goes on without a space.
@@ -136,12 +143,18 @@ fn counts_before_terms(reading: &Reading) -> Vec<Range<usize>> {
     whole.collect()
 }
 
-/// The "daily" in "daily 5 days a week", which is not "todos los días", and the "nightly" in
-/// "nightly 5 days a week", which is not "cada noche".
+/// The "daily" in "daily 5 days a week", which is not "todos los días", and the same for the other
+/// words that mean every day.
 fn not_every_day(reading: &Reading) -> Vec<Range<usize>> {
+    const EVERY_DAY: [&str; 4] = [
+        "todos los días",
+        "cada mañana",
+        "cada tarde o noche",
+        "cada noche",
+    ];
     let says_every_day = |value: &&FoundValue| {
         matches!(&value.explanation, Explanation::Known { spanish, .. }
-            if spanish.contains("todos los días") || spanish.contains("cada noche"))
+            if EVERY_DAY.iter().any(|words| spanish.contains(words)))
     };
     let values = reading.values.iter().filter(says_every_day);
     let ranges = values.map(|value| value.range.clone());
