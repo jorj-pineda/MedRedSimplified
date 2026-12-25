@@ -52,12 +52,21 @@ pub fn group(mut pieces: Vec<Found>) -> Vec<Vec<Found>> {
     let mut rows: Vec<Vec<Found>> = Vec::new();
     for piece in pieces {
         // Compare with the piece just above, so that a slight curve in the paper does not split a row.
-        let same_row = rows.last().and_then(|row| row.last()).is_some_and(|above| {
+        let is_near = |above: &Found| {
             let height = above.shape().2.min(piece.shape().2);
             down(&piece) - down(above) < height * 0.4
-        });
+        };
+        // Two pieces of one printed line never stand above each other. This keeps the second line of
+        // a table cell out of the first one. Boxes are a little wider than their text, so the ends of
+        // neighbors can touch.
+        let overlaps = |other: &Found| {
+            let half_of_both = (piece.shape().0 + other.shape().0) / 2.0;
+            (along(&piece) - along(other)).abs() < half_of_both * 0.8
+        };
         match rows.last_mut() {
-            Some(row) if same_row => row.push(piece),
+            Some(row) if row.last().is_some_and(is_near) && !row.iter().any(overlaps) => {
+                row.push(piece);
+            }
             _ => rows.push(vec![piece]),
         }
     }
@@ -108,7 +117,16 @@ mod tests {
         }
     }
 
-    fn rows_at(degrees: f32) -> Vec<String> {
+    /// The text of each row, with a bar between pieces.
+    fn rows_of(pieces: Vec<Found>) -> Vec<String> {
+        let text = |row: &Vec<Found>| {
+            let texts: Vec<&str> = row.iter().map(|piece| piece.text.as_str()).collect();
+            texts.join(" | ")
+        };
+        group(pieces).iter().map(text).collect()
+    }
+
+    fn lab_rows_at(degrees: f32) -> Vec<String> {
         let mut pieces = vec![piece("Synthetic test document", 100.0, 60.0, degrees)];
         // The engine can return a table column by column.
         for (x, column) in [
@@ -121,29 +139,90 @@ mod tests {
                 pieces.push(piece(text, x, y, degrees));
             }
         }
-        group(pieces)
-            .iter()
-            .map(|row| {
-                let texts: Vec<&str> = row.iter().map(|p| p.text.as_str()).collect();
-                texts.join(" ")
-            })
-            .collect()
+        rows_of(pieces)
     }
 
     #[test]
-    fn table_rows_stay_together_on_a_tilted_page() {
+    fn lab_rows_stay_together_on_a_tilted_page() {
         for degrees in [0.0, 1.0, -1.0, 3.0, -3.0, 6.0, -6.0] {
             assert_eq!(
-                rows_at(degrees),
+                lab_rows_at(degrees),
                 [
                     "Synthetic test document",
-                    "Potassium 3.4 L 3.5-5.1",
-                    "Chloride 108 H 98-107",
-                    "Carbon dioxide 20 L 22-29",
+                    "Potassium | 3.4 | L | 3.5-5.1",
+                    "Chloride | 108 | H | 98-107",
+                    "Carbon dioxide | 20 | L | 22-29",
                 ],
                 "{degrees} degrees"
             );
         }
+    }
+
+    /// Each instruction has two lines, and the other cells stand between them in height.
+    #[test]
+    fn the_second_line_of_a_table_cell_stays_below_the_first() {
+        for degrees in [0.0, 3.0, -3.0] {
+            let mut pieces = Vec::new();
+            for (y, [medicine, dose, first, second, reason]) in [
+                (
+                    100.0,
+                    [
+                        "Prednisone",
+                        "5 mg",
+                        "Take 3 tablets daily for 5 days, then",
+                        "2 tablets",
+                        "Swelling",
+                    ],
+                ),
+                (
+                    160.0,
+                    [
+                        "Warfarin",
+                        "2.5 mg",
+                        "Do NOT take until your visit on",
+                        "03/10/2026",
+                        "Blood thinner",
+                    ],
+                ),
+            ] {
+                pieces.push(piece(second, 400.0, y + 18.0, degrees));
+                pieces.push(piece(medicine, 100.0, y + 9.0, degrees));
+                pieces.push(piece(first, 400.0, y, degrees));
+                pieces.push(piece(dose, 260.0, y + 9.0, degrees));
+                pieces.push(piece(reason, 900.0, y + 9.0, degrees));
+            }
+            assert_eq!(
+                rows_of(pieces),
+                [
+                    "Prednisone | 5 mg | Take 3 tablets daily for 5 days, then | Swelling",
+                    "2 tablets",
+                    "Warfarin | 2.5 mg | Do NOT take until your visit on | Blood thinner",
+                    "03/10/2026",
+                ],
+                "{degrees} degrees"
+            );
+        }
+    }
+
+    /// Every column stands a third of a line lower than the one before it.
+    #[test]
+    fn shifted_columns_do_not_join_all_lines() {
+        let mut pieces = Vec::new();
+        for (line, number) in ["one", "two", "three", "four"].into_iter().enumerate() {
+            for (column, name) in ["left", "middle", "right"].into_iter().enumerate() {
+                let (x, y) = (column as f32 * 300.0, (line * 3 + column) as f32 * 9.0);
+                pieces.push(piece(&format!("{name} {number}"), x, y, 0.0));
+            }
+        }
+        assert_eq!(
+            rows_of(pieces),
+            [
+                "left one | middle one | right one",
+                "left two | middle two | right two",
+                "left three | middle three | right three",
+                "left four | middle four | right four",
+            ]
+        );
     }
 
     #[test]
