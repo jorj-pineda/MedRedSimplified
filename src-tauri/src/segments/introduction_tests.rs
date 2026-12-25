@@ -1,6 +1,7 @@
 //! Layouts where a line changes the meaning of the lines below it.
 
 use super::tests::{layout, sent, sent_from};
+use super::{Place, split};
 use extraction::{Bounds, Page};
 
 /// Checks that the model sees none of these lines.
@@ -76,6 +77,13 @@ fn words_that_stop_a_medicine_keep_its_list() {
             "• Naproxen 500 mg twice a day",
         ]]);
     }
+}
+
+#[test]
+fn a_guard_word_at_the_top_of_a_page_is_not_a_header() {
+    stays(&[&["DO NOT DO THIS NOW", "Drive a car.", "Drink beer."]]);
+    let page = ["NO SPORTS OR", "Heavy work.", "Drink water.", "Rest."];
+    stays(&[&page]);
 }
 
 #[test]
@@ -209,7 +217,13 @@ fn ordinary_sections_do_not_stay_in_english() {
         "Drink juice.",
         "Example Valley Hospital",
     ];
-    let second = ["Drink water.", "Eat fruit.", "Sleep well.", "Eat fish."];
+    let second = [
+        "Drink water.",
+        "Eat fruit.",
+        "Sleep well.",
+        "Eat fish.",
+        "Example Valley Hospital",
+    ];
     let found = sent(&[&first, &second]);
     let expected = [&first[..2], &first[3..6], &first[7..9], &second[3..]].concat();
     let expected: Vec<&str> = expected
@@ -218,6 +232,37 @@ fn ordinary_sections_do_not_stay_in_english() {
         .collect();
     // The footer has no period, so the lines beside the page break stay.
     assert_eq!(found, expected);
+
+    // The name of a document can have "after", and a letter starts with "Dear".
+    let names = [
+        "## Going Home After Your Surgery",
+        "You were here for 2 days.",
+        "",
+        "Do not:",
+        "• Drive",
+        "",
+        "# Your next visits",
+        "See Dr. Sample in 2 weeks.",
+    ];
+    let expected = [
+        "Going Home After Your Surgery",
+        names[1],
+        &names[6][2..],
+        names[7],
+    ];
+    assert_eq!(sent(&[&names]), expected);
+    let letter = [
+        "Dear Jane Doe,",
+        "",
+        "# Your results",
+        "Your heart is strong.",
+    ];
+    let english = split(&layout(&[&letter]));
+    assert!(english[0][1..].iter().all(|part| part.introduction
+        != Some(Place {
+            page: 0,
+            segment: 0
+        })));
 
     // A page number that the PDF stores first is not above the text.
     let footer_first = [

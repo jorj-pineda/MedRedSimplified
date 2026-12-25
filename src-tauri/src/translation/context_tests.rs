@@ -526,6 +526,101 @@ fn keeps_the_lines_that_need_a_missing_introduction() {
             "%Driving a car.",
             "%Drinking beer.",
         ],
+        // The parts of a list have headings like those of a section.
+        &[
+            "!# Things to avoid",
+            "Your wound is still open.",
+            "",
+            "# Activity",
+            "%• Drive a car",
+            "",
+            "# Food",
+            "%• Drink beer",
+        ],
+        &[
+            "!# Things that you must not do",
+            "# Activity",
+            "%• Drive a car",
+            "",
+            "# Food",
+            "%• Drink beer",
+        ],
+        &[
+            "!# Do not use",
+            "%• A heating pad",
+            "# Reason",
+            "It can burn your skin.",
+            "# Hospital medicines",
+            "%• Salt",
+        ],
+        &[
+            "!Do not do these things:",
+            "%• Drive a car",
+            "PAGE",
+            "# Your Hospital Stay",
+            "Jane Doe.",
+            "%• Drink beer",
+        ],
+        // The first line of a page is not always a header.
+        &[
+            "PAGE",
+            "!IN THE HOSPITAL",
+            "%Stay in bed.",
+            "%Eat soft food.",
+            "%Call for help to stand up.",
+        ],
+        &[
+            "PAGE",
+            "Jane Doe",
+            "Page 2 of 3",
+            "!CHEST PAIN",
+            "%Sit down.",
+            "%Call for help.",
+        ],
+        // The header of the next page is large.
+        &[
+            "!Do not go back to normal life yet.",
+            "PAGE",
+            "# Example Valley Hospital",
+            "%• Drive a car",
+            "%• Lift your baby",
+        ],
+        &[
+            "Your doctor will talk with you about work.",
+            "!Do not go back to normal life yet.",
+            "%Drive a car.",
+            "%Lift your baby.",
+        ],
+        &[
+            "!Avoid foods with a lot of vitamin K.",
+            "%Spinach.",
+            "%Kale.",
+        ],
+        &["!• Call us if you have", "%• Fever", "%• Chills"],
+        &["!• Avoid", "%• Alcohol", "%• Driving a car"],
+        &[
+            "!Your normal life has to rest for now.",
+            "PAGE",
+            "# Example Valley Hospital",
+            "%• Drive a car",
+            "%• Lift your baby",
+        ],
+        &[
+            "!• Your normal life has to rest for now.",
+            "  %◦ Drive a car",
+            "  %◦ Lift your baby",
+        ],
+        &[
+            "• Drink water",
+            "!• For later",
+            "# Swimming",
+            "%Go to the pool every day.",
+        ],
+        &[
+            "!For the next two weeks, at home,",
+            "%Drive a car.",
+            "%Drink beer.",
+        ],
     ];
     for rows in cases {
         let unmarked: Vec<String> = rows.iter().map(|row| row.replace(['!', '%'], "")).collect();
