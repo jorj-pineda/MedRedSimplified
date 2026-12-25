@@ -1,0 +1,261 @@
+# Right Spanish that the checks once refused, with wrong Spanish close to it.
+# A line that starts with "=" is the English. Then "+" must pass, and "-" must be refused.
+
+= Call your doctor right away if you have: • A fever of 101°F or higher • Red streaks on your skin
++ Llame a su médico de inmediato si tiene: • Una fiebre de {1} • Líneas rojas en la piel
++ Llame inmediatamente a su médico si tiene: • Fiebre de {1} • Líneas rojas en la piel
++ Llame enseguida a su médico si tiene: • Fiebre de {1} • Líneas rojas en la piel
++ Llame a su médico ahora mismo si tiene: • Fiebre de {1} • Líneas rojas en la piel
++ Llame a su médico cuanto antes si tiene: • Fiebre de {1} • Líneas rojas en la piel
+- Llame a su médico cuando pueda si tiene: • Una fiebre de {1} • Líneas rojas en la piel
+- Llame a su médico si tiene: • Una fiebre de {1} • Líneas rojas en la piel
+- No llame a su médico de inmediato si tiene: • Una fiebre de {1} • Líneas rojas en la piel
+- Llame a su médico de inmediato si no tiene: • Una fiebre de {1} • Líneas rojas en la piel
+- Llame a su médico de inmediato si tiene: • Una fiebre de menos de {1} • Líneas rojas en la piel
+- Llame a su médico de inmediato si tiene: • Una fiebre de {1} • Líneas rojas en la piel derecha
+- Llame a su médico derecho si tiene: • Una fiebre de {1} • Líneas rojas en la piel
+- Llene a su médico de inmediato si tiene: • Una fiebre de {1} • Líneas rojas en la piel
+- Llamé a su médico de inmediato si tiene: • Una fiebre de {1} • Líneas rojas en la piel
+
+= Call right away if your right arm is weak.
++ Llame de inmediato si su brazo derecho está débil.
+- Llame de inmediato si su brazo está débil.
+- Llame de inmediato si su brazo izquierdo está débil.
+- Llame si su brazo derecho está débil.
+- Llame cuando pueda si su brazo derecho está débil.
+
+= Call right away if your left arm or your right leg is weak.
++ Llame de inmediato si su brazo izquierdo o su pierna derecha están débiles.
+- Llame de inmediato si su brazo derecho o su pierna izquierda están débiles.
+- Llame de inmediato si su brazo izquierdo o su pierna están débiles.
+
+= Stop taking ibuprofen right away and call us.
++ Deje de tomar {1} de inmediato y llámenos.
+- Tome {1} de inmediato y llámenos.
+- Deje de tomar {1} cuando pueda y llámenos.
+- No deje de tomar {1} de inmediato y llámenos.
+
+= Go to the hospital immediately if you have chest pain.
++ Vaya al hospital inmediatamente si tiene dolor en el pecho.
++ Vaya al hospital de inmediato si tiene dolor en el pecho.
+- Vaya al hospital si tiene dolor en el pecho.
+- Vaya al hospital pronto si tiene dolor en el pecho.
+- No vaya al hospital de inmediato si tiene dolor en el pecho.
+
+= Go to the hospital right away if you faint. Call the clinic if you have a rash.
++ Vaya al hospital de inmediato si se desmaya. Llame a la clínica si tiene sarpullido.
+- Vaya al hospital si se desmaya. Llame a la clínica de inmediato si tiene sarpullido.
+- Vaya al hospital si se desmaya. Llame a la clínica si tiene sarpullido.
+- Vaya al hospital si se desmaya y llame a la clínica si tiene sarpullido.
+
+= Call 911 right away if you have chest pain, and call the clinic if you have a rash.
++ Llame al {1} de inmediato si tiene dolor en el pecho, y llame a la clínica si tiene sarpullido.
++ Llame al {1} de inmediato si tiene dolor en el pecho y llame a la clínica si tiene sarpullido.
+- Llame al {1} si tiene dolor en el pecho, y llame a la clínica de inmediato si tiene sarpullido.
+- Llame al {1} si tiene dolor en el pecho y llame a la clínica de inmediato si tiene sarpullido.
+- Llame al {1} si tiene dolor en el pecho y llame a la clínica si tiene sarpullido.
+
+= Take 1 tablet right away.
++ Tome {1} tableta cuanto antes.
+- Tome {1} tableta cuanto antes de comer.
+- Tome {1} tableta antes de comer.
+- Tome {1} tableta.
+
+= Let the water run over the wound without scrubbing it.
++ Deje que el agua corra sobre la herida sin frotarla.
+- No deje que el agua corra sobre la herida sin frotarla.
+- Deje que el agua corra debajo de la herida sin frotarla.
+- Deje que el agua corra sobre la herida y frótela.
+- Deje de correr el agua sobre la herida sin frotarla.
+
+= Put a cloth over your left eye for 10 minutes.
++ Ponga un paño sobre su ojo izquierdo por {1} minutos.
+- Ponga un paño sobre su ojo derecho por {1} minutos.
+- Ponga un paño debajo de su ojo izquierdo por {1} minutos.
+- Ponga un paño sobre su ojo izquierdo por más de {1} minutos.
+- No ponga un paño sobre su ojo izquierdo por {1} minutos.
+
+= Get help right away if you have hives all over your body.
++ Busque ayuda de inmediato si tiene ronchas por todo el cuerpo.
+- Busque ayuda si tiene ronchas por todo el cuerpo.
+- Busque ayuda de inmediato si tiene ronchas en parte del cuerpo.
+- Busque ayuda de inmediato si tiene ronchas en más de una parte del cuerpo.
+- Busque ayuda de inmediato si no tiene ronchas por todo el cuerpo.
+- Busque ayuda de inmediato si tiene ronchas.
+
+# "Over" that is a limit.
+= Call if the pain lasts over a week.
++ Llame si el dolor dura más de una semana.
+- Llame si el dolor dura sobre una semana.
+- Llame si el dolor dura una semana.
+- Llame si el dolor dura menos de una semana.
+
+= Call if the swelling over the wound lasts over a week.
++ Llame si la hinchazón sobre la herida dura más de una semana.
+- Llame si la hinchazón sobre la herida dura una semana.
+- Llame si la hinchazón sobre la herida dura menos de una semana.
+- Llame si la hinchazón debajo de la herida dura más de una semana.
+
+= Wash the wound with soap and water, then let it air dry.
++ Lave la herida con jabón y agua, luego déjela secar al aire.
++ Lave la herida con jabón y agua, luego deje que se seque al aire.
+- Lave la herida con jabón y agua, luego no la deje secar al aire.
+- Deje de lavar la herida con jabón y agua, luego séquela al aire.
+- No lave la herida con jabón y agua, luego déjela secar al aire.
+
+= Stop using soap and let the wound dry.
++ Deje de usar jabón y deje que la herida se seque.
+- Use jabón y deje que la herida se seque.
+- Deje que el jabón se seque y use la herida.
+- No deje de usar jabón y deje que la herida se seque.
+
+= Do not let the tube get kinked.
++ No deje que el tubo se doble.
+- Deje que el tubo se doble.
+- Deje el tubo doble.
+- No deje el doble del tubo.
+
+= Leave the patch on for 12 hours.
++ Deje el parche puesto por {1} horas.
++ Deje el parche en su lugar por {1} horas.
+- Deje el parche por {1} horas.
+- Deje de usar el parche por {1} horas.
+- No deje el parche puesto por {1} horas.
+- Deje el parche puesto por más de {1} horas.
+- Deje el parche puesto en {1} horas.
+
+= Leave the bandage on overnight, then take it off in the morning.
+- Quítese la venda toda la noche y déjela puesta por la mañana.
+- Deje la venda toda la noche y quítesela por la mañana.
+- No deje la venda puesta toda la noche, luego quítesela por la mañana.
+
+= Stop the cream and leave the bandage on.
++ Suspenda la crema y deje la venda puesta.
+- Use la crema y deje la venda puesta.
+- Deje la crema puesta y quite la venda.
+- No suspenda la crema y deje la venda puesta.
+
+= Rest between chores and stop if you feel worn out.
++ Descanse entre tareas y deténgase si se siente agotado.
+- Descanse entre tareas y siga si se siente agotado.
+- Descanse entre tareas y no se detenga si se siente agotado.
+- Descanse entre tareas y deténgase si no se siente agotado.
+
+= You may walk after 2 days.
+- Deténgase después de {1} días.
+
+= Urinalysis shows many bacteria, and no ketones.
++ El análisis de orina muestra muchas bacterias y sin cetonas.
+- El análisis de orina muestra muchas bacterias y cetonas.
+- El análisis de orina muestra sin bacterias y muchas cetonas.
+- El análisis de orina no muestra bacterias, y muchas cetonas.
+- El análisis de orina muestra muchas bacterias y no sin cetonas.
+
+= Blood culture: no growth after 72 hours.
++ Cultivo de sangre: sin crecimiento después de {1} horas.
+- Cultivo de sangre: crecimiento después de {1} horas.
+- Cultivo de sangre: sin crecimiento antes de {1} horas.
+- Cultivo de sangre: no sin crecimiento después de {1} horas.
+- Cultivo de sangre: sin crecimiento después de menos de {1} horas.
+
+= Call us if your catheter has a cracked or loose cap.
++ Llámenos si su catéter tiene una tapa agrietada o suelta.
+- Llámenos si su catéter tiene una cápsula agrietada y una tapa suelta.
+- Llámenos si su catéter no tiene una tapa agrietada o suelta.
+- Llámenos si su catéter tiene una parte agrietada o suelta.
+
+= Take 2 caps with water.
++ Tome {1} cápsulas con agua.
+- Tome {1} tapas con agua.
+- Tome {1} tapones con agua.
+- Tome {1} tabletas con agua.
+
+= Keep juice nearby in case your sugar drops during the night.
++ Mantenga jugo cerca en caso de que su azúcar baje durante la noche.
++ Mantenga jugo cerca en caso de que le baje el azúcar durante la noche.
+- Mantenga jugo cerca en caso de que su azúcar suba durante la noche.
+- Mantenga jugo cerca en caso de que su azúcar no baje durante la noche.
+- Mantenga jugo cerca en caso de que su azúcar baje durante la mañana.
+
+= If your sugar drops, do not take more insulin.
++ Si su azúcar baja, no tome más {1}.
+- Si su azúcar sube, no baje más {1}.
+- Si su azúcar baja, tome más {1}.
+- Si su azúcar baja, no tome menos {1}.
+
+= Use 2 drops in the left eye.
++ Ponga {1} gotas en el ojo izquierdo.
+- Ponga {1} en el ojo izquierdo si baja.
+- Ponga {1} gotas en el ojo derecho.
+- Ponga {1} pastillas en el ojo izquierdo.
+
+= Change the bandage every day, or sooner if it gets wet.
++ Cambie la venda {1}, o antes si se moja.
+- Cambie la venda {1}, o antes de que se moje.
+- Cambie la venda {1}, o antes si no se moja.
+- Cambie la venda {1}, o después si se moja.
+- Cambie la venda {1}, antes si se moja.
+- No cambie la venda {1}, o antes si se moja.
+
+= Change the bandage every day before bed, or sooner if it gets wet.
++ Cambie la venda {1} antes de acostarse, o antes si se moja.
+- Cambie la venda {1} después de acostarse, o antes si se moja.
+- Cambie la venda {1}, o antes si se moja.
+
+= Call if: • You gain more than 5 pounds • Your ankles are more swollen than usual
++ Llame si: • Sube {1} libras • Sus tobillos están más hinchados de lo habitual
++ Llame si: • Sube {1} libras • Sus tobillos están más hinchados que de costumbre
+- Llame si: • Sube {1} libras • Sus tobillos están menos hinchados de lo habitual
+- Llame si: • Sube {1} libras • Sus tobillos no están más hinchados de lo habitual
+- Llame si: • Sube {1} libras • Sus tobillos están hinchados
+- Llame si: • Sube menos de {1} libras • Sus tobillos están más hinchados de lo habitual
+
+= Do not bend at the waist or twist your back.
++ No se doble por la cintura ni gire la espalda.
+- Se doble por la cintura y no gire la espalda.
+- Doble la cintura y gire la espalda.
+- No se doble hacia atrás ni gire la espalda.
+- No tome el doble ni gire la espalda.
+
+= Bend your knees and take 1 tablet.
++ Doble las rodillas y tome {1} tableta.
+- Doble las rodillas y tome doble {1} tableta.
+- Doble la dosis y tome {1} tableta.
+- No doble las rodillas y tome {1} tableta.
+
+= Wear compression stockings during the day and take them off at night.
++ Use medias de compresión durante el día y quíteselas por la noche.
+- Use medias de compresión durante la noche y quíteselas por el día.
+- No use medias de compresión durante el día y quíteselas por la noche.
+- Use medias pastillas durante el día y quíteselas por la noche.
+
+= Take half a tablet in the morning.
++ Tome {1} una tableta por la mañana.
+- Tome una tableta por la mañana.
+- Tome medias tabletas por la mañana.
+- Tome {1} una tableta por la noche.
+
+= Call if: • Your sugar is 300 or higher • You cannot keep fluids down
++ Llame si: • Su azúcar es {1} • No puede retener líquidos
+- Llame si: • Su azúcar es {1} • Puede retener líquidos
+- Llame si: • Su azúcar es menos de {1} • No puede retener líquidos
+- Llame si: • Su azúcar es {1} • No puede retener el aire
+- No llame si: • Su azúcar es {1} • No puede retener líquidos
+
+= Call 911 if: • You cannot move your arm • Your skin turns gray
++ Llame al {1} si: • No puede mover el brazo • Su piel se vuelve gris
+- Llame al {1} si: • Puede mover el brazo • Su piel se vuelve gris
+- No llame al {1} si: • No puede mover el brazo • Su piel se vuelve gris
+- Llame al {1} si: • No puede mover el brazo • Su piel no se vuelve gris
+
+= Tell someone right away if you think about ending your life.
++ Dígale a alguien de inmediato si piensa en quitarse la vida.
+- Dígale a alguien de inmediato si piensa en quitarle la vida.
+- Dígale a alguien si piensa en quitarse la vida.
+- No le diga a alguien de inmediato si piensa en quitarse la vida.
+
+= Use the car seat facing the back of the car.
++ Use el asiento para niños mirando hacia atrás.
+- No use el asiento para niños mirando hacia atrás.
+- Use el asiento para niños en la parte derecha.
+- Use el asiento para niños solo mirando hacia atrás.

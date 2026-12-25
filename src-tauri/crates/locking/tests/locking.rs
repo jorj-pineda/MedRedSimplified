@@ -1396,3 +1396,23 @@ fn keeps_by_and_to_before_an_amount() {
         assert_eq!(rejection(source, right), None, "{source}");
     }
 }
+
+/// The file explains its format in its first lines.
+#[test]
+fn accepts_right_spanish_that_was_a_false_alarm_and_refuses_wrong_spanish_near_it() {
+    let mut source = "";
+    let mut mistakes = Vec::new();
+    for line in include_str!("false-alarms.txt").lines() {
+        let Some((mark, text)) = line.split_once(' ') else {
+            continue;
+        };
+        let refusal = |rewrite| rejection(source, rewrite);
+        match mark {
+            "=" => source = text,
+            "+" if refusal(text).is_some() => mistakes.push((source, line, refusal(text))),
+            "-" if refusal(text).is_none() => mistakes.push((source, line, None)),
+            _ => {}
+        }
+    }
+    assert!(mistakes.is_empty(), "{mistakes:#?}");
+}
