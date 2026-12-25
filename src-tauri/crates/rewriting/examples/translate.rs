@@ -17,7 +17,7 @@ fn main() {
     let dates = DateOrder::of_document(&text);
 
     let start = Instant::now();
-    let model = Model::load(Path::new(&model)).expect("cannot load the model");
+    let model = Model::load(Path::new(&model), || true).expect("cannot load the model");
     println!("Loaded in {:.1} s\n", start.elapsed().as_secs_f32());
 
     let start = Instant::now();
@@ -25,7 +25,7 @@ fn main() {
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         total += 1;
         println!("{line}");
-        match model.translate(line, dates) {
+        match model.translate(line, dates, || true) {
             Translation::Verified(rewrite) => {
                 translated += 1;
                 println!("  {}", rewrite.text());

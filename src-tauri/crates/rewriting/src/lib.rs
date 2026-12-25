@@ -25,7 +25,7 @@ pub enum Reason {
     NotSent(LeaveOriginal),
     /// The last translation did not pass the checks.
     Rejected(Rejection),
-    /// The model did not finish. The text may be too long.
+    /// The model did not finish. The text may be too long, or nobody wants it any more.
     NoAnswer,
 }
 
@@ -37,10 +37,12 @@ enum Try {
     Second,
 }
 
-/// `write` gives locked text to the model and returns what it wrote.
+/// `write` gives locked text to the model and returns what it wrote. Nothing starts after
+/// `is_wanted` returns false.
 fn translate(
     source: &str,
     dates: Option<DateOrder>,
+    is_wanted: impl Fn() -> bool,
     mut write: impl FnMut(&str, Try) -> Option<String>,
 ) -> Translation {
     let segment = match lock(source, dates) {
@@ -49,6 +51,9 @@ fn translate(
     };
     let mut reason = Reason::NoAnswer;
     for attempt in [Try::First, Try::Second] {
+        if !is_wanted() {
+            return Translation::Original(Reason::NoAnswer);
+        }
         reason = match write(segment.text_for_model(), attempt) {
             None => Reason::NoAnswer,
             Some(answer) => match segment.verify(&answer, Language::Spanish) {
@@ -69,11 +74,16 @@ mod tests {
     /// Translates with fixed answers instead of a model. Also returns the text the model saw.
     fn run(source: &str, answers: [Option<&str>; 2]) -> (Result<String, Reason>, Vec<String>) {
         let mut seen = Vec::new();
-        let translation = translate(source, None, |text, attempt| {
-            assert_eq!(attempt == Try::Second, seen.len() == 1);
-            seen.push(text.to_string());
-            answers[seen.len() - 1].map(str::to_string)
-        });
+        let translation = translate(
+            source,
+            None,
+            || true,
+            |text, attempt| {
+                assert_eq!(attempt == Try::Second, seen.len() == 1);
+                seen.push(text.to_string());
+                answers[seen.len() - 1].map(str::to_string)
+            },
+        );
         let result = match translation {
             Translation::Verified(rewrite) => Ok(rewrite.text()),
             Translation::Original(reason) => Err(reason),
@@ -101,6 +111,17 @@ mod tests {
 
         let (result, _) = run(SOURCE, [wrong, None]);
         assert_eq!(result, Err(Reason::NoAnswer));
+    }
+
+    #[test]
+    fn does_not_try_again_after_a_stop() {
+        let tries = std::cell::Cell::new(0);
+        let write = |_: &str, _| {
+            tries.set(tries.get() + 1);
+            Some("Tome {1} {2}.".to_string())
+        };
+        translate(SOURCE, None, || tries.get() == 0, write);
+        assert_eq!(tries.get(), 1);
     }
 
     #[test]
