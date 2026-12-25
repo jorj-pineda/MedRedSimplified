@@ -239,7 +239,7 @@ fn without_transparency(image: &PageImage) -> Result<RgbImage, OcrError> {
         return Err(OcrError::BadImage);
     }
     let mut rgb = Vec::with_capacity(image.rgba.len() / 4 * 3);
-    for pixel in image.rgba.chunks_exact(4) {
+    for pixel in image.rgba.as_chunks::<4>().0 {
         let alpha = u32::from(pixel[3]);
         for color in &pixel[..3] {
             rgb.push(((u32::from(*color) * alpha + 255 * (255 - alpha)) / 255) as u8);
