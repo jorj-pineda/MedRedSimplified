@@ -16,7 +16,8 @@ jobs:
   app:
     name: App (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Without a cache, Windows needs about 30 minutes, and saving the cache is part of that.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
