@@ -1,0 +1,6 @@
+(version 1)
+(deny default)
+; PDFium looks here the first time that a PDF uses a font it does not contain. Without these two
+; rules it reports no error, but it moves the text and can leave characters out of the image.
+(allow file-read-data file-read-metadata (subpath "/System/Library/Fonts"))
+(allow file-read-metadata (literal "/System/Library"))

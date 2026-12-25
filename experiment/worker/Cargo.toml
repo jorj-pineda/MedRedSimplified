@@ -1,0 +1,15 @@
+[package]
+name = "worker-prototype"
+version = "0.0.0"
+description = "Feasibility prototype: reads PDFs in a sandboxed macOS process"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+# Its own workspace, so that the app's lock file and deny.toml do not change.
+[workspace]
+
+[dependencies]
+extraction = { path = "../../src-tauri/crates/extraction" }
+libc = "0.2"
