@@ -117,6 +117,7 @@ Items marked "planned" do not exist yet.
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
 ├── docs/                 Design notes and experiment results
+├── experiment/worker/    Prototype: reads PDFs in a sandboxed macOS process. The app does not use it, and CI does not test it.
 ├── AGENTS.md             This file
 ├── roadmap.md            Release scope and milestones
 └── README.md             Project overview
