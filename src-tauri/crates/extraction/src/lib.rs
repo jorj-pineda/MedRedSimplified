@@ -2,9 +2,12 @@
 //!
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
+mod layout;
+
 use std::fmt;
 use std::path::Path;
 
+use layout::{Field, FieldValue, Glyph, Item};
 use pdfium_render::prelude::*;
 
 /// Stands in for a character that the PDF draws but does not identify.
@@ -24,6 +27,9 @@ pub struct Page {
     pub width: f32,
     pub height: f32,
     /// Lines in the order that the PDF draws them, which can differ from reading order.
+    /// The rows of a table that the PDF draws one column at a time are not put back together. The
+    /// text cannot show which cells belong together: one test with results in two units looks the
+    /// same as two tests.
     pub lines: Vec<Line>,
 }
 
@@ -39,7 +45,11 @@ impl Line {
     }
 }
 
-/// A run of characters without spaces, copied exactly from the PDF.
+/// A run of characters without spaces, copied from the PDF, with these additions:
+/// - A raised fraction is written as `1/2`. Other small raised digits become `³`.
+/// - Digits stacked above each other become one `UNKNOWN_CHARACTER`.
+/// - A form field gives its value. A check box gives `☑` or `☐`, and a round button `◉` or `○`.
+///   Their bounds are the box of the whole field.
 pub struct Token {
     pub text: String,
     pub bounds: Bounds,
@@ -55,6 +65,28 @@ pub struct Bounds {
     pub bottom: f32,
     pub right: f32,
     pub top: f32,
+}
+
+impl Bounds {
+    fn union(self, other: Bounds) -> Bounds {
+        Bounds {
+            left: self.left.min(other.left),
+            bottom: self.bottom.min(other.bottom),
+            right: self.right.max(other.right),
+            top: self.top.max(other.top),
+        }
+    }
+}
+
+impl From<PdfRect> for Bounds {
+    fn from(area: PdfRect) -> Self {
+        Bounds {
+            left: area.left().value,
+            bottom: area.bottom().value,
+            right: area.right().value,
+            top: area.top().value,
+        }
+    }
 }
 
 pub struct PageImage {
@@ -157,7 +189,46 @@ fn open_error(error: PdfiumError) -> PdfError {
 }
 
 fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
+    let mut items = read_items(page)?;
+    // Positions are from before the page is turned, so rows of a turned page are not rows here.
+    let is_upright = page.rotation()? == PdfPageRenderRotation::None;
+    if is_upright {
+        items = layout::keep_raised_digits(&items);
+    }
     let mut lines = LineBuilder::default();
+    let mut last = None;
+    for item in items {
+        match item {
+            Item::Glyph(glyph) => {
+                // PDFium can join a digit to one above or below it, or to one far to its left.
+                let elsewhere = last.is_some_and(|(area, baseline): (Bounds, f32)| {
+                    let shared = area.right.min(glyph.area.right) - area.left.max(glyph.area.left);
+                    let is_stacked = shared > 0.2 * (area.right - area.left)
+                        && (baseline - glyph.baseline).abs() > 0.3 * glyph.size;
+                    let is_back = area.left - glyph.area.left > glyph.size;
+                    glyph.size > 0.0 && (is_stacked || is_back)
+                });
+                if is_upright && elsewhere {
+                    lines.end_line();
+                }
+                last = Some((glyph.area, glyph.baseline));
+                lines.push(glyph);
+            }
+            Item::Space => lines.end_token(),
+            Item::LineEnd => lines.end_line(),
+        }
+    }
+    lines.end_line();
+    let lines = layout::add_fields(lines.finished, read_fields(page)?, is_upright);
+    Ok(Page {
+        width: page.width().value,
+        height: page.height().value,
+        lines,
+    })
+}
+
+fn read_items(page: &PdfPage) -> Result<Vec<Item>, PdfiumError> {
+    let mut items = Vec::new();
     let text = page.text()?;
     // PDFium reports a failure as a negative count, which would otherwise look like an empty page.
     if text.len() < 0 {
@@ -172,8 +243,9 @@ fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
         let second_half = characters.next_if(|next| join_halves(&character, next).is_some());
         if let Some(second_half) = second_half {
             let value = join_halves(&character, &second_half).unwrap_or(UNKNOWN_CHARACTER);
-            lines.push(value, &character)?;
-            lines.widen(bounds_of(&second_half)?);
+            let mut glyph = read_glyph(value, &character)?;
+            glyph.area = glyph.area.union(bounds_of(&second_half)?);
+            items.push(Item::Glyph(glyph));
             continue;
         }
 
@@ -184,22 +256,69 @@ fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
             _ => UNKNOWN_CHARACTER,
         };
         match value {
-            '\r' | '\n' => lines.end_line(),
-            _ if value.is_whitespace() => lines.end_token(),
+            '\r' | '\n' => items.push(Item::LineEnd),
+            _ if value.is_whitespace() => items.push(Item::Space),
             LINE_END_HYPHEN if character.is_hyphen()? => {
-                lines.push('-', &character)?;
-                lines.end_line();
+                items.push(Item::Glyph(read_glyph('-', &character)?));
+                items.push(Item::LineEnd);
             }
-            _ if value.is_control() => lines.push(UNKNOWN_CHARACTER, &character)?,
-            _ => lines.push(value, &character)?,
+            _ => {
+                let shown = if value.is_control() {
+                    UNKNOWN_CHARACTER
+                } else {
+                    value
+                };
+                items.push(Item::Glyph(read_glyph(shown, &character)?));
+            }
         }
     }
-    lines.end_line();
-    Ok(Page {
-        width: page.width().value,
-        height: page.height().value,
-        lines: lines.finished,
+    Ok(items)
+}
+
+fn read_glyph(value: char, source: &PdfPageTextChar) -> Result<Glyph, PdfiumError> {
+    Ok(Glyph {
+        value,
+        area: bounds_of(source)?,
+        baseline: source.origin_y()?.value,
+        size: source.scaled_font_size().value,
+        hidden: is_hidden(source)?,
     })
+}
+
+/// The page image shows form fields and typed notes, but PDFium leaves them out of the text.
+fn read_fields(page: &PdfPage) -> Result<Vec<Field>, PdfiumError> {
+    let mut fields = Vec::new();
+    for annotation in page.annotations().iter() {
+        if annotation.is_hidden() || annotation.is_printable_but_not_viewable() {
+            continue;
+        }
+        let mark = |checked: Result<bool, PdfiumError>, on, off| match checked {
+            Ok(checked) => FieldValue::Mark(if checked { on } else { off }),
+            Err(_) => FieldValue::Unknown,
+        };
+        let text = |value: Option<String>| FieldValue::Text(value.unwrap_or_default());
+        let value = match annotation.as_form_field() {
+            Some(PdfFormField::Text(field)) if field.is_password() => FieldValue::Unknown,
+            Some(PdfFormField::Text(field)) => text(field.value()),
+            Some(PdfFormField::ComboBox(field)) => text(field.value()),
+            Some(PdfFormField::ListBox(field)) => text(field.value()),
+            Some(PdfFormField::Checkbox(field)) => mark(field.is_checked(), '☑', '☐'),
+            Some(PdfFormField::RadioButton(field)) => mark(field.is_checked(), '◉', '○'),
+            Some(PdfFormField::PushButton(_)) => continue,
+            Some(PdfFormField::Signature(_) | PdfFormField::Unknown(_)) => FieldValue::Unknown,
+            None => match annotation.annotation_type() {
+                PdfPageAnnotationType::FreeText | PdfPageAnnotationType::Stamp => {
+                    FieldValue::Unknown
+                }
+                _ => continue,
+            },
+        };
+        fields.push(Field {
+            value,
+            area: annotation.bounds()?.into(),
+        });
+    }
+    Ok(fields)
 }
 
 fn join_halves(first: &PdfPageTextChar, second: &PdfPageTextChar) -> Option<char> {
@@ -213,13 +332,7 @@ fn join_halves(first: &PdfPageTextChar, second: &PdfPageTextChar) -> Option<char
 }
 
 fn bounds_of(character: &PdfPageTextChar) -> Result<Bounds, PdfiumError> {
-    let area = character.loose_bounds()?;
-    Ok(Bounds {
-        left: area.left().value,
-        bottom: area.bottom().value,
-        right: area.right().value,
-        top: area.top().value,
-    })
+    Ok(character.loose_bounds()?.into())
 }
 
 fn is_hidden(character: &PdfPageTextChar) -> Result<bool, PdfiumError> {
@@ -244,32 +357,22 @@ struct LineBuilder {
 }
 
 impl LineBuilder {
-    fn push(&mut self, value: char, source: &PdfPageTextChar) -> Result<(), PdfiumError> {
-        let area = bounds_of(source)?;
-        let hidden = is_hidden(source)?;
-
+    fn push(&mut self, glyph: Glyph) {
         // Hidden and visible text never share a token.
-        if self.token.as_ref().is_some_and(|t| t.hidden != hidden) {
+        if self
+            .token
+            .as_ref()
+            .is_some_and(|t| t.hidden != glyph.hidden)
+        {
             self.end_token();
         }
         let token = self.token.get_or_insert_with(|| Token {
             text: String::new(),
-            bounds: area,
-            hidden,
+            bounds: glyph.area,
+            hidden: glyph.hidden,
         });
-        token.text.push(value);
-        self.widen(area);
-        Ok(())
-    }
-
-    /// Extends the current token to cover `area`.
-    fn widen(&mut self, area: Bounds) {
-        if let Some(Token { bounds, .. }) = &mut self.token {
-            bounds.left = bounds.left.min(area.left);
-            bounds.bottom = bounds.bottom.min(area.bottom);
-            bounds.right = bounds.right.max(area.right);
-            bounds.top = bounds.top.max(area.top);
-        }
+        token.text.push(glyph.value);
+        token.bounds = token.bounds.union(glyph.area);
     }
 
     fn end_token(&mut self) {
