@@ -13,8 +13,9 @@ src-tauri/gen/
 .env.*
 !.env.example
 
-# Model weights. *.onnx is not ignored because OCR data files may be bundled.
+# Model weights
 *.gguf
+*.onnx
 *.safetensors
 
 # Local agent notes
@@ -30,3 +31,6 @@ desktop.ini
 
 # PDFium library from scripts/fetch-pdfium.js
 src-tauri/pdfium/
+
+# OCR models and ONNX Runtime library from scripts/fetch-ocr.py
+src-tauri/ocr-files/
