@@ -9,11 +9,15 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { FileDrag, OpenError } from "../backend";
+import type { Box, FileDrag, OpenError, Part, Value } from "../backend";
 import { strings } from "../strings";
 import { DocumentView } from "./DocumentView";
 
-const page = (...lines: string[]) => ({ lines, hasHiddenText: false });
+const plain = (text: string): Part => ({ text, value: null });
+const page = (...lines: string[]) => ({
+  lines: lines.map((line) => [plain(line)]),
+  hasHiddenText: false,
+});
 const report = {
   id: 1,
   name: "report.pdf",
@@ -63,15 +67,146 @@ test.each(["en", "es"] as const)(
   },
 );
 
-test("says that the text is still in English only when the app is in Spanish", async () => {
-  const note = /todavía no puede traducirlo/;
-  const view = render(<DocumentView text={strings.es} />);
-  click(strings.es.openFile);
-  expect(await screen.findByText(note)).toBeDefined();
-  view.rerender(<DocumentView text={strings.en} />);
-  expect(screen.getByText("Take 5 mg BID")).toBeDefined();
-  expect(screen.queryByText(note)).toBeNull();
+const box: Box = { left: 0.1, top: 0.2, width: 0.3, height: 0.05 };
+const value = (text: string, change: Partial<Value> = {}): Part => ({
+  text,
+  value: {
+    kind: "amount",
+    explanation: { en: "", es: "" },
+    boxes: [box],
+    ...change,
+  },
 });
+const bid = value("BID", {
+  kind: "term",
+  explanation: { en: "twice a day", es: "dos veces al día" },
+});
+const medicines = {
+  id: 1,
+  name: "medicines.pdf",
+  pages: [
+    {
+      hasHiddenText: false,
+      lines: [
+        [plain("Take "), value("5 mg"), plain(" "), bid, plain(".")],
+        [
+          plain("Then "),
+          value("once", { kind: "term", explanation: null, boxes: [] }),
+        ],
+      ],
+    },
+    page("Return"),
+  ],
+};
+const pressed = () =>
+  screen.queryAllByRole("button", { pressed: true }).map((b) => b.textContent);
+
+async function openMedicines(language: "en" | "es") {
+  answers.choose_document = medicines;
+  const view = render(<DocumentView text={strings[language]} />);
+  click(strings[language].openFile);
+  fireEvent.load(await screen.findByAltText(strings[language].originalPage));
+  return view;
+}
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+test.each([
+  ["en", "Take 5 mg BID (twice a day).", "Then once (not clear)"],
+  ["es", "Take 5 mg BID (dos veces al día).", "Then once (no está claro)"],
+] as const)("explains values beside the exact text in %s", async (...row) => {
+  const [language, first, second] = row;
+  const text = strings[language];
+  const { container } = await openMedicines(language);
+  const lines = [...container.querySelectorAll(".lines p")];
+  expect(lines.map((line) => line.textContent)).toEqual([first, second]);
+
+  const button = screen.getByRole("button", { name: "BID" });
+  expect(button.closest("[lang]")?.getAttribute("lang")).toBe("en");
+  const explanation = button.nextElementSibling;
+  expect(explanation?.getAttribute("lang")).toBe(language);
+  expect(screen.getByText(text.staysInEnglish)).toBeDefined();
+  expect(screen.getByText(text.unclearNote)).toBeDefined();
+  expect(screen.getByText(text.selectValue)).toBeDefined();
+});
+
+test("marks the place of the selected value until the reader clears it", async () => {
+  const { container } = await openMedicines("en");
+  const marks = () => [...container.querySelectorAll<HTMLElement>(".mark")];
+  expect(marks()).toEqual([]);
+
+  click("BID");
+  expect(pressed()).toEqual(["BID"]);
+  expect(marks()).toHaveLength(1);
+  expect(marks()[0].style.left).toBe("10%");
+  expect(marks()[0].style.top).toBe("20%");
+  expect(marks()[0].style.width).toBe("30%");
+  expect(marks()[0].style.height).toBe("5%");
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+
+  click("5 mg");
+  expect(pressed()).toEqual(["5 mg"]);
+  click("5 mg");
+  expect(pressed()).toEqual([]);
+  expect(marks()).toEqual([]);
+
+  click("BID");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(pressed()).toEqual([]);
+  expect(marks()).toEqual([]);
+  // The reader goes back to the value in the text.
+  const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+  expect(scrolled.at(-1)).toBe(screen.getByRole("button", { name: "BID" }));
+});
+
+test("says so when it cannot show the place of a value", async () => {
+  const { container } = await openMedicines("es");
+  expect(screen.queryByText(strings.es.noPlace)).toBeNull();
+  click("once");
+  const note = screen.getByText(strings.es.noPlace);
+  expect(note.getAttribute("lang")).toBe("es");
+  expect(container.querySelector(".mark")).toBeNull();
+  click("BID");
+  expect(screen.queryByText(strings.es.noPlace)).toBeNull();
+});
+
+test("keeps the page and the selection when the language changes", async () => {
+  const view = await openMedicines("en");
+  click("BID");
+  view.rerender(<DocumentView text={strings.es} />);
+  expect(pressed()).toEqual(["BID"]);
+  expect(view.container.querySelectorAll(".mark")).toHaveLength(1);
+  expect(screen.getByText("(dos veces al día)")).toBeDefined();
+  expect(screen.queryByText("(twice a day)")).toBeNull();
+
+  click(strings.es.nextPage);
+  view.rerender(<DocumentView text={strings.en} />);
+  expect(screen.getByText("Page 2 of 2")).toBeDefined();
+  click(strings.en.previousPage);
+  expect(pressed()).toEqual([]);
+});
+
+test.each(["en", "es"] as const)(
+  "warns about check boxes only on a page that has them in %s",
+  async (language) => {
+    const text = strings[language];
+    answers.choose_document = {
+      ...report,
+      pages: [page("☑", "Rest"), page("Rest"), page("○"), page("◉"), page("☐")],
+    };
+    render(<DocumentView text={text} />);
+    click(text.openFile);
+    expect(await screen.findByText(text.checkBoxes)).toBeDefined();
+    click(text.nextPage);
+    expect(screen.queryByText(text.checkBoxes)).toBeNull();
+    for (let count = 0; count < 3; count++) {
+      click(text.nextPage);
+      expect(screen.getByText(text.checkBoxes)).toBeDefined();
+    }
+  },
+);
 
 test("never shows the image of another page", async () => {
   const finish: ((image: ArrayBuffer) => void)[] = [];
@@ -176,7 +311,7 @@ test("warns about hidden text, unknown characters, and pages without text", asyn
     ...report,
     pages: [
       page("Take \uFFFD mg"),
-      { lines: ["Take 5 mg"], hasHiddenText: true },
+      { ...page("Take 5 mg"), hasHiddenText: true },
       page(),
     ],
   };

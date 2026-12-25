@@ -3,6 +3,7 @@ import type { OpenError } from "./backend";
 export type Language = "en" | "es";
 
 export type Strings = {
+  language: Language;
   languageLabel: string;
   disclaimer: string;
   openPrompt: string;
@@ -16,8 +17,13 @@ export type Strings = {
   originalPage: string;
   pageImageFailed: string;
   extractedText: string;
-  /** Documents are in English, so only the other languages need this note. */
-  notTranslated?: string;
+  staysInEnglish: string;
+  selectValue: string;
+  /** Stands beside a value that the app cannot explain. */
+  unclear: string;
+  unclearNote: string;
+  noPlace: string;
+  checkBoxes: string;
   compareWithPage: string;
   noText: string;
   hiddenText: string;
@@ -28,6 +34,7 @@ export type Strings = {
 // Jorge must review every change to the Spanish text. See AGENTS.md.
 export const strings: Record<Language, Strings> = {
   en: {
+    language: "en",
     languageLabel: "Language",
     disclaimer:
       "This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions.",
@@ -42,6 +49,17 @@ export const strings: Record<Language, Strings> = {
     originalPage: "Original page",
     pageImageFailed: "The app could not show this page.",
     extractedText: "Text the app read",
+    staysInEnglish:
+      "The sentences stay in English, exactly as in the document. The app only adds short explanations in parentheses.",
+    selectValue:
+      "Select a marked value to see where it is on the original page. The app may not mark every value.",
+    unclear: "not clear",
+    unclearNote:
+      "“Not clear” means that the app cannot explain that part. Check it on the original page, or ask your care team.",
+    noPlace:
+      "The app cannot show where this is. Look for it on the original page.",
+    checkBoxes:
+      "This page has check boxes. Some items may not apply to you. See which boxes are marked on the original page.",
     compareWithPage:
       "Some text may be missing or out of order. Compare it with the original page.",
     noText:
@@ -65,6 +83,7 @@ export const strings: Record<Language, Strings> = {
     },
   },
   es: {
+    language: "es",
     languageLabel: "Idioma",
     disclaimer:
       "Esto no es un consejo médico. Siga siempre las instrucciones de su médico y comuníquese con su proveedor de atención médica si tiene preguntas.",
@@ -79,8 +98,17 @@ export const strings: Record<Language, Strings> = {
     originalPage: "Página original",
     pageImageFailed: "La aplicación no pudo mostrar esta página.",
     extractedText: "Texto que leyó la aplicación",
-    notTranslated:
-      "Este texto está en inglés, igual que el documento original. La aplicación todavía no puede traducirlo.",
+    staysInEnglish:
+      "Las oraciones siguen en inglés, tal como están en el documento. La aplicación solo agrega explicaciones cortas entre paréntesis.",
+    selectValue:
+      "Elija un valor marcado para ver dónde está en la página original. Es posible que la aplicación no marque todos los valores.",
+    unclear: "no está claro",
+    unclearNote:
+      "“No está claro” significa que la aplicación no puede explicar esa parte. Revísela en la página original o pregunte a su equipo de atención médica.",
+    noPlace:
+      "La aplicación no puede mostrar dónde está esto. Búsquelo en la página original.",
+    checkBoxes:
+      "Esta página tiene casillas. Es posible que algunas indicaciones no sean para usted. Vea qué casillas están marcadas en la página original.",
     compareWithPage:
       "Es posible que falte texto o que esté en otro orden. Compárelo con la página original.",
     noText:

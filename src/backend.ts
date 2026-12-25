@@ -1,5 +1,6 @@
 // The only file that talks to the Rust backend. See src-tauri/src/document.rs.
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { Language } from "./strings";
 
 export type OpenError =
   | "moreThanOneFile"
@@ -11,8 +12,23 @@ export type OpenError =
   | "unreadable"
   | "readerUnavailable";
 
+// Fractions of the page image, from its top-left corner.
+export type Box = { left: number; top: number; width: number; height: number };
+
+export type Value = {
+  kind: "amount" | "date" | "term" | "medicine";
+  // Empty text means that the value needs no explanation in that language.
+  // Null means that the app cannot explain the value, and the reader must know.
+  explanation: Record<Language, string> | null;
+  // Empty when the app is not certain where the value is.
+  boxes: Box[];
+};
+
+// A value, or the plain text between two values.
+export type Part = { text: string; value: Value | null };
+
 export type Page = {
-  lines: string[];
+  lines: Part[][];
   hasHiddenText: boolean;
 };
 
