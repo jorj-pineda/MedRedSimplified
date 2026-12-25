@@ -40,12 +40,14 @@ This plan covers the work from an empty repository to a desktop release, followe
   - The app does not detect text that is covered, off the page, or the same color as the page
 - [ ] Read filled form fields, which the page image shows but the extracted text leaves out
 - [x] Compare PP-OCRv5 and Tesseract on synthetic scans and phone photos, and [record the results](docs/ocr.md)
-  - PP-OCRv5 was chosen. Windows, real scans, real photos, and Apple Vision are not tested yet.
+  - PP-OCRv5 was chosen. Windows outside CI, real scans, real photos, and Apple Vision are not tested yet.
 - [x] Read one page image with PP-OCRv5 in the `ocr` crate, on macOS and Windows
   - It uses an ONNX Runtime build without telemetry, and CI checks that the library cannot upload data
   - It marks low confidence, letters in place of digits, unusual numbers, and `H` or `L` flags
 - [ ] Connect the `ocr` crate to the app
   - Put the models and their license files in the app
+  - Add the app to the upload check in CI
+  - Handle text in two columns first, because the crate joins lines across them
   - Turn off ONNX Runtime telemetry at the start of `main`, before other threads start
   - Show the image of the whole lab row, because the engine can miss an `H` or `L` flag
   - Convert positions on PDF pages that the file rotates
