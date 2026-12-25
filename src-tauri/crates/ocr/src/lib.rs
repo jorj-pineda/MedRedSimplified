@@ -153,8 +153,7 @@ impl Reader {
     /// Reads one page. The lines are in order from top to bottom, and a page without text has none.
     ///
     /// `page_width` and `page_height` are the size of the page in points, as in `extraction::Page`.
-    /// The positions use the same points, from the bottom-left corner of the image. If the PDF
-    /// rotates the page, they differ from the positions in `extraction`, which come before rotation.
+    /// The positions use the same points as `extraction`, from the bottom-left corner of the image.
     ///
     /// The page must be upright. A tilt of a few degrees is fine. In a photo taken at a strong angle,
     /// this can put pieces of different table rows into one line.

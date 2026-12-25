@@ -35,6 +35,9 @@ pub struct Page {
 
 pub struct Line {
     pub tokens: Vec<Token>,
+    /// How many quarter turns to the left the text has on the drawn page, from 0 to 3. It is 0 for
+    /// text that a person reads without turning the page.
+    pub quarter_turns: usize,
 }
 
 impl Line {
@@ -58,7 +61,8 @@ pub struct Token {
     pub hidden: bool,
 }
 
-/// A box in PDF page coordinates: points from the bottom-left corner, before page rotation.
+/// A box in points from the bottom-left corner of the page as `draw` shows it, after rotation and
+/// cropping. Text outside the visible area has a box outside the page.
 #[derive(Clone, Copy)]
 pub struct Bounds {
     pub left: f32,
@@ -68,6 +72,11 @@ pub struct Bounds {
 }
 
 impl Bounds {
+    /// The box in a copy of the page where text with these turns runs from left to right.
+    pub fn turned_upright(self, quarter_turns: usize) -> Bounds {
+        Placement::turned(quarter_turns).area(self)
+    }
+
     fn union(self, other: Bounds) -> Bounds {
         Bounds {
             left: self.left.min(other.left),
@@ -145,7 +154,7 @@ impl PdfReader {
             return Err(PdfError::TooManyPages);
         }
         (0..pages.len())
-            .map(|index| read_page(&pages.get(index)?))
+            .map(|index| read_page(&mut pages.get(index)?))
             .collect::<Result<_, PdfiumError>>()
             .map_err(|_| PdfError::Unreadable)
     }
@@ -188,30 +197,69 @@ fn open_error(error: PdfiumError) -> PdfError {
     }
 }
 
-fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
-    let mut items = read_items(page)?;
-    // Positions are from before the page is turned, so rows of a turned page are not rows here.
-    let is_upright = page.rotation()? == PdfPageRenderRotation::None;
-    if is_upright {
-        items = layout::keep_raised_digits(&items);
+fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
+    let (width, height) = (page.width().value, page.height().value);
+    let drawn = Placement::on_drawn_page(page)?;
+    let page_turns = match page.rotation()? {
+        PdfPageRenderRotation::None => 0,
+        PdfPageRenderRotation::Degrees90 => 1,
+        PdfPageRenderRotation::Degrees180 => 2,
+        PdfPageRenderRotation::Degrees270 => 3,
+    };
+    let mut lines = Vec::new();
+    // The fields go with the first text only.
+    let mut fields = Some(read_fields(page, page_turns != 0)?);
+    for turns in directions(page, page_turns)? {
+        // PDFium puts text in order by how the page is turned, so this turns the copy in memory
+        // until the text is upright.
+        page.set_rotation(match turns {
+            0 => PdfPageRenderRotation::None,
+            1 => PdfPageRenderRotation::Degrees90,
+            2 => PdfPageRenderRotation::Degrees180,
+            _ => PdfPageRenderRotation::Degrees270,
+        });
+        let mut found = read_lines(read_items(page, turns)?);
+        if let Some(mut fields) = fields.take() {
+            for field in &mut fields {
+                field.area = field.area.turned_upright(turns);
+            }
+            found = layout::add_fields(found, fields);
+        }
+        let stored = Placement::turned(4 - turns);
+        for line in &mut found {
+            line.quarter_turns = (turns + 4 - page_turns) % 4;
+            for token in &mut line.tokens {
+                token.bounds = drawn.area(stored.area(token.bounds));
+            }
+        }
+        lines.extend(found);
     }
+    Ok(Page {
+        width,
+        height,
+        lines,
+    })
+}
+
+fn read_lines(items: Vec<Item>) -> Vec<Line> {
     let mut lines = LineBuilder::default();
-    let mut last = None;
-    for item in items {
+    let mut last: Option<Glyph> = None;
+    for item in layout::keep_raised_digits(&items) {
         match item {
             Item::Glyph(glyph) => {
                 // PDFium can join a digit to one above or below it, or to one far to its left.
-                let elsewhere = last.is_some_and(|(area, baseline): (Bounds, f32)| {
+                let elsewhere = last.is_some_and(|last| {
+                    let area = last.area;
                     let shared = area.right.min(glyph.area.right) - area.left.max(glyph.area.left);
                     let is_stacked = shared > 0.2 * (area.right - area.left)
-                        && (baseline - glyph.baseline).abs() > 0.3 * glyph.size;
+                        && glyph.height_above(&last).abs() > 0.3 * glyph.size;
                     let is_back = area.left - glyph.area.left > glyph.size;
                     glyph.size > 0.0 && (is_stacked || is_back)
                 });
-                if is_upright && elsewhere {
+                if elsewhere {
                     lines.end_line();
                 }
-                last = Some((glyph.area, glyph.baseline));
+                last = Some(glyph);
                 lines.push(glyph);
             }
             Item::Space => lines.end_token(),
@@ -219,15 +267,125 @@ fn read_page(page: &PdfPage) -> Result<Page, PdfiumError> {
         }
     }
     lines.end_line();
-    let lines = layout::add_fields(lines.finished, read_fields(page)?, is_upright);
-    Ok(Page {
-        width: page.width().value,
-        height: page.height().value,
-        lines,
-    })
+    lines.finished
 }
 
-fn read_items(page: &PdfPage) -> Result<Vec<Item>, PdfiumError> {
+/// The directions of the text on the page, as quarter turns to the left before page rotation.
+/// Text that a person sees upright comes first, and then the most common direction.
+fn directions(page: &PdfPage, page_turns: usize) -> Result<Vec<usize>, PdfiumError> {
+    let mut counts = [0; 4];
+    for character in page.text()?.chars().iter() {
+        if !character.unicode_char().is_some_and(char::is_whitespace) {
+            counts[quarter_turns_of(&character)] += 1;
+        }
+    }
+    // A page without text can have form fields.
+    let mut found: Vec<usize> = (0..4)
+        .filter(|turns| counts[*turns] > 0 || counts == [0; 4] && *turns == page_turns)
+        .collect();
+    found.sort_by_key(|turns| (*turns != page_turns, std::cmp::Reverse(counts[*turns])));
+    Ok(found)
+}
+
+fn quarter_turns_of(character: &PdfPageTextChar) -> usize {
+    let (x, y) = direction_of(character);
+    match x.abs() >= y.abs() {
+        true if x >= 0.0 => 0,
+        true => 2,
+        false if y > 0.0 => 1,
+        false => 3,
+    }
+}
+
+/// Where the text goes next. A negative font size turns the text around, and some PDFs use it
+/// together with a turned matrix to draw upright text.
+fn direction_of(character: &PdfPageTextChar) -> (f32, f32) {
+    let sign = character.unscaled_font_size().value.signum();
+    match character.matrix() {
+        Ok(matrix) => (matrix.a() * sign, matrix.b() * sign),
+        Err(_) => (1.0, 0.0),
+    }
+}
+
+/// Moves positions from one way to place the page to another.
+struct Placement {
+    /// The place that becomes zero.
+    zero: (f32, f32),
+    /// How far one point to the right, and one point up, move.
+    right: (f32, f32),
+    up: (f32, f32),
+}
+
+impl Placement {
+    /// Makes text with this many quarter turns to the left run from left to right.
+    fn turned(quarter_turns: usize) -> Self {
+        let (right, up) = match quarter_turns % 4 {
+            0 => ((1.0, 0.0), (0.0, 1.0)),
+            1 => ((0.0, -1.0), (1.0, 0.0)),
+            2 => ((-1.0, 0.0), (0.0, -1.0)),
+            _ => ((0.0, 1.0), (-1.0, 0.0)),
+        };
+        let zero = (0.0, 0.0);
+        Self { zero, right, up }
+    }
+
+    /// From the positions in the PDF to the page as it is drawn. A PDF can rotate its pages, and
+    /// the visible area can start anywhere.
+    fn on_drawn_page(page: &PdfPage) -> Result<Self, PdfiumError> {
+        /// Further away, a position is not exact enough to tell two digits apart.
+        const FARTHEST: f32 = 1_000_000.0;
+        const PIXELS: i32 = 1000;
+        let image = PdfRenderConfig::new().set_fixed_size(PIXELS, PIXELS);
+        let stored = |x: i32, y: i32| {
+            let (x, y) = page.pixels_to_points(x, y, &image)?;
+            Ok::<_, PdfiumError>((x.value, y.value))
+        };
+        let zero = stored(0, PIXELS)?;
+        let (right, top) = (stored(PIXELS, PIXELS)?, stored(0, 0)?);
+        // Each edge of the drawn page, divided so that its own end is at the full width or height.
+        let edge = |end: (f32, f32), length: f32| {
+            let (x, y) = (end.0 - zero.0, end.1 - zero.1);
+            let scale = length / (x * x + y * y);
+            (x * scale, y * scale)
+        };
+        let across = edge(right, page.width().value);
+        let along = edge(top, page.height().value);
+        let corners = [zero, right, top];
+        let is_exact = corners.iter().all(|(x, y)| x.abs().max(y.abs()) < FARTHEST);
+        let numbers = [across.0, across.1, along.0, along.1];
+        if !is_exact || !numbers.iter().all(|number| number.is_finite()) {
+            return Err(PdfiumError::PdfiumLibraryInternalError(
+                PdfiumInternalError::PageError,
+            ));
+        }
+        Ok(Self {
+            zero,
+            right: (across.0, along.0),
+            up: (across.1, along.1),
+        })
+    }
+
+    fn point(&self, x: f32, y: f32) -> (f32, f32) {
+        let (x, y) = (x - self.zero.0, y - self.zero.1);
+        let new_x = x * self.right.0 + y * self.up.0;
+        (new_x, x * self.right.1 + y * self.up.1)
+    }
+
+    fn area(&self, area: Bounds) -> Bounds {
+        let a = self.point(area.left, area.bottom);
+        let b = self.point(area.right, area.top);
+        Bounds {
+            left: a.0.min(b.0),
+            bottom: a.1.min(b.1),
+            right: a.0.max(b.0),
+            top: a.1.max(b.1),
+        }
+    }
+}
+
+/// Reads the text of one direction. Other text ends the line.
+fn read_items(page: &PdfPage, quarter_turns: usize) -> Result<Vec<Item>, PdfiumError> {
+    let upright = &Placement::turned(quarter_turns);
     let mut items = Vec::new();
     let text = page.text()?;
     // PDFium reports a failure as a negative count, which would otherwise look like an empty page.
@@ -238,13 +396,18 @@ fn read_items(page: &PdfPage) -> Result<Vec<Item>, PdfiumError> {
     }
     let characters = text.chars();
     let mut characters = characters.iter().peekable();
+    let has_direction = |character: &PdfPageTextChar| quarter_turns_of(character) == quarter_turns;
     while let Some(character) = characters.next() {
         // PDFium splits a character above U+FFFF into two entries.
         let second_half = characters.next_if(|next| join_halves(&character, next).is_some());
         if let Some(second_half) = second_half {
+            if !has_direction(&character) {
+                items.push(Item::LineEnd);
+                continue;
+            }
             let value = join_halves(&character, &second_half).unwrap_or(UNKNOWN_CHARACTER);
-            let mut glyph = read_glyph(value, &character)?;
-            glyph.area = glyph.area.union(bounds_of(&second_half)?);
+            let mut glyph = read_glyph(value, &character, upright)?;
+            glyph.area = glyph.area.union(upright.area(bounds_of(&second_half)?));
             items.push(Item::Glyph(glyph));
             continue;
         }
@@ -258,8 +421,9 @@ fn read_items(page: &PdfPage) -> Result<Vec<Item>, PdfiumError> {
         match value {
             '\r' | '\n' => items.push(Item::LineEnd),
             _ if value.is_whitespace() => items.push(Item::Space),
+            _ if !has_direction(&character) => items.push(Item::LineEnd),
             LINE_END_HYPHEN if character.is_hyphen()? => {
-                items.push(Item::Glyph(read_glyph('-', &character)?));
+                items.push(Item::Glyph(read_glyph('-', &character, upright)?));
                 items.push(Item::LineEnd);
             }
             _ => {
@@ -268,25 +432,49 @@ fn read_items(page: &PdfPage) -> Result<Vec<Item>, PdfiumError> {
                 } else {
                     value
                 };
-                items.push(Item::Glyph(read_glyph(shown, &character)?));
+                items.push(Item::Glyph(read_glyph(shown, &character, upright)?));
             }
         }
     }
     Ok(items)
 }
 
-fn read_glyph(value: char, source: &PdfPageTextChar) -> Result<Glyph, PdfiumError> {
+fn read_glyph(
+    value: char,
+    source: &PdfPageTextChar,
+    upright: &Placement,
+) -> Result<Glyph, PdfiumError> {
+    let (x, y) = source.origin()?;
+    let origin = upright.point(x.value, y.value);
+    let matrix = source.matrix()?;
+    let (right, rise) = direction_of(source);
+    let (right, rise) = upright.point(right, rise);
+    // The height at a right angle to the line. Leaning letters are longer, but not higher, and
+    // `scaled_font_size` is zero for sideways text.
+    let area = matrix.a() * matrix.d() - matrix.b() * matrix.c();
+    let height = area.abs() / matrix.a().hypot(matrix.b());
+    let or_zero = |number: f32| if number.is_finite() { number } else { 0.0 };
     Ok(Glyph {
         value,
-        area: bounds_of(source)?,
-        baseline: source.origin_y()?.value,
-        size: source.scaled_font_size().value,
+        area: upright.area(bounds_of(source)?),
+        origin_x: origin.0,
+        baseline: origin.1,
+        slope: or_zero(rise / right),
+        size: source.unscaled_font_size().value.abs() * or_zero(height),
         hidden: is_hidden(source)?,
     })
 }
 
+/// For something with an unknown place. No page reaches this far.
+const OFF_THE_PAGE: Bounds = Bounds {
+    left: -10_000_001.0,
+    bottom: -10_000_001.0,
+    right: -10_000_000.0,
+    top: -10_000_000.0,
+};
+
 /// The page image shows form fields and typed notes, but PDFium leaves them out of the text.
-fn read_fields(page: &PdfPage) -> Result<Vec<Field>, PdfiumError> {
+fn read_fields(page: &PdfPage, is_turned: bool) -> Result<Vec<Field>, PdfiumError> {
     let mut fields = Vec::new();
     for annotation in page.annotations().iter() {
         if annotation.is_hidden() || annotation.is_printable_but_not_viewable() {
@@ -313,10 +501,13 @@ fn read_fields(page: &PdfPage) -> Result<Vec<Field>, PdfiumError> {
                 _ => continue,
             },
         };
-        fields.push(Field {
-            value,
-            area: annotation.bounds()?.into(),
-        });
+        // A field can stay upright when its page turns, and then it is drawn somewhere else.
+        let area = if is_turned && !annotation.is_rotatable() {
+            OFF_THE_PAGE
+        } else {
+            annotation.bounds()?.into()
+        };
+        fields.push(Field { value, area });
     }
     Ok(fields)
 }
@@ -383,7 +574,10 @@ impl LineBuilder {
         self.end_token();
         if !self.tokens.is_empty() {
             let tokens = std::mem::take(&mut self.tokens);
-            self.finished.push(Line { tokens });
+            self.finished.push(Line {
+                tokens,
+                quarter_turns: 0,
+            });
         }
     }
 }

@@ -10,10 +10,27 @@ use crate::{Bounds, Line, Token};
 pub struct Glyph {
     pub value: char,
     pub area: Bounds,
-    /// The height of the line that the character stands on.
+    /// Where the character starts on the line that it stands on.
+    pub origin_x: f32,
     pub baseline: f32,
+    /// How much the line rises for each point to the right.
+    pub slope: f32,
     pub size: f32,
     pub hidden: bool,
+}
+
+impl Glyph {
+    /// How far this character stands above the line of another one, or below it if negative.
+    ///
+    /// Lines can slope, because a scanned page is often a little crooked. But if two characters
+    /// slope differently, they do not share a line, and the slope of one says nothing about the
+    /// other. Then this compares their heights on the page.
+    pub fn height_above(&self, other: &Glyph) -> f32 {
+        let is_parallel = (self.slope - other.slope).abs() < 0.001;
+        let slope = if is_parallel { other.slope } else { 0.0 };
+        let line = other.baseline + (self.origin_x - other.origin_x) * slope;
+        (self.baseline - line) / 1.0_f32.hypot(slope)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -43,8 +60,7 @@ struct Digits {
     start: usize,
     end: usize,
     area: Bounds,
-    baseline: f32,
-    size: f32,
+    first: Glyph,
 }
 
 fn digits_at(items: &[Item], start: usize) -> Option<Digits> {
@@ -55,12 +71,11 @@ fn digits_at(items: &[Item], start: usize) -> Option<Digits> {
         start,
         end: start,
         area: first.area,
-        baseline: first.baseline,
-        size: first.size,
+        first: *first,
     };
     while let Some(Item::Glyph(glyph)) = items.get(found.end) {
-        let same = (glyph.baseline - found.baseline).abs() < 0.1 * found.size
-            && (glyph.size - found.size).abs() < 0.1 * found.size;
+        let same = glyph.height_above(first).abs() < 0.1 * first.size
+            && (glyph.size - first.size).abs() < 0.1 * first.size;
         if !glyph.value.is_ascii_digit() || glyph.hidden || !same {
             break;
         }
@@ -90,9 +105,12 @@ fn last_glyph(items: &[Item]) -> Option<&Glyph> {
 struct Joined {
     glyphs: Vec<Glyph>,
     area: Bounds,
-    /// The lowest and highest baselines, and the place of the next item.
+    /// The character that `low` and `high` start from.
+    line: Glyph,
+    /// The heights of the lowest and highest digits.
     low: f32,
     high: f32,
+    /// The place of the next item.
     end: usize,
 }
 
@@ -105,12 +123,14 @@ fn fraction_at(items: &[Item], start: usize) -> Option<Joined> {
     }
     let (at, _) = next_glyph(items, at + 1)?;
     let bottom = digits_at(items, at)?;
-    let touches = |a: Bounds, b: Bounds| (-0.8..0.5).contains(&((b.left - a.right) / top.size));
+    let (size, line) = (top.first.size, bottom.first);
+    let height = top.first.height_above(&line);
+    let touches = |a: Bounds, b: Bounds| (-0.8..0.5).contains(&((b.left - a.right) / size));
     // The next line of text is at least one text size lower.
-    let raised = (0.2..1.0).contains(&((top.baseline - bottom.baseline) / top.size));
-    let on_the_line = slash.baseline > bottom.baseline - 0.2 * top.size
-        && slash.baseline < top.baseline + 0.2 * top.size;
-    let same_size = (top.size - bottom.size).abs() < 0.2 * top.size;
+    let raised = (0.2..1.0).contains(&(height / size));
+    let on_the_line =
+        slash.height_above(&line) > -0.2 * size && slash.height_above(&top.first) < 0.2 * size;
+    let same_size = (size - line.size).abs() < 0.2 * size;
     let close = touches(top.area, slash.area) && touches(slash.area, bottom.area);
     if !(raised && on_the_line && same_size && close) {
         return None;
@@ -125,13 +145,15 @@ fn fraction_at(items: &[Item], start: usize) -> Option<Joined> {
     glyphs.extend(digits(&bottom));
     // The joined fraction stands on one line.
     for glyph in &mut glyphs {
-        glyph.baseline = bottom.baseline;
+        glyph.baseline = line.baseline + (glyph.origin_x - line.origin_x) * line.slope;
+        glyph.slope = line.slope;
     }
     Some(Joined {
         glyphs,
         area: top.area.union(bottom.area),
-        low: bottom.baseline,
-        high: top.baseline,
+        line,
+        low: 0.0,
+        high: height,
         end: bottom.end,
     })
 }
@@ -153,9 +175,9 @@ fn stacked_digits_at(items: &[Item], start: usize) -> Option<Stacked> {
     let second = digits_at(items, at)?;
     let (a, b) = (first.area, second.area);
     let shared = a.right.min(b.right) - a.left.max(b.left);
-    let low = first.baseline.min(second.baseline);
-    let high = first.baseline.max(second.baseline);
-    let size = first.size.max(second.size);
+    let height = second.first.height_above(&first.first);
+    let (low, high) = (height.min(0.0), height.max(0.0));
+    let size = first.first.size.max(second.first.size);
     let distance = (high - low) / size;
     if shared < 0.2 * (a.right - a.left).min(b.right - b.left) || distance < 0.3 {
         return None;
@@ -163,7 +185,7 @@ fn stacked_digits_at(items: &[Item], start: usize) -> Option<Stacked> {
     // The 3 of 10³ belongs to the 10, not to a number on the next line.
     if let Some(Item::Glyph(before)) = start.checked_sub(1).and_then(|at| items.get(at))
         && is_raised_after(&first, *before)
-        && second.baseline < before.baseline - 0.5 * before.size
+        && second.first.height_above(before) < -0.5 * before.size
     {
         return None;
     }
@@ -173,7 +195,9 @@ fn stacked_digits_at(items: &[Item], start: usize) -> Option<Stacked> {
         let gap = (glyph.area.left - area.right).max(area.left - glyph.area.right);
         let is_near = distance < 2.0 && gap < 2.0 * size;
         let is_larger = distance < 1.1 && size < 0.75 * glyph.size;
-        !glyph.hidden && between.contains(&glyph.baseline) && (is_near || is_larger)
+        !glyph.hidden
+            && between.contains(&glyph.height_above(&first.first))
+            && (is_near || is_larger)
     };
     // Withholding the 5 of 12.5 would leave 12.
     let is_whole = !is_part_of_a_value(items, &first) && !is_part_of_a_value(items, &second);
@@ -182,11 +206,11 @@ fn stacked_digits_at(items: &[Item], start: usize) -> Option<Stacked> {
         glyphs: vec![Glyph {
             value: crate::UNKNOWN_CHARACTER,
             area,
-            baseline: low,
-            size: first.size,
-            hidden: false,
+            baseline: first.first.baseline + low,
+            ..first.first
         }],
         area,
+        line: first.first,
         low,
         high,
         end: second.end,
@@ -202,7 +226,8 @@ fn is_part_of_a_value(items: &[Item], digits: &Digits) -> bool {
             return false;
         };
         let gap = (glyph.area.left - digits.area.right).max(digits.area.left - glyph.area.right);
-        (glyph.baseline - digits.baseline).abs() < 0.1 * digits.size && gap < 0.2 * digits.size
+        glyph.height_above(&digits.first).abs() < 0.1 * digits.first.size
+            && gap < 0.2 * digits.first.size
     })
 }
 
@@ -216,7 +241,7 @@ fn glyphs_in(items: &[Item]) -> Vec<Glyph> {
 
 /// Whether the digits touch the character before them and stand higher, such as the 3 in 10³.
 fn is_raised_after(digits: &Digits, before: Glyph) -> bool {
-    digits.baseline - before.baseline > 0.2 * before.size
+    digits.first.height_above(&before) > 0.2 * before.size
         && (digits.area.left - before.area.right).abs() < 0.3 * before.size
 }
 
@@ -224,8 +249,21 @@ fn is_raised_after(digits: &Digits, before: Glyph) -> bool {
 /// is higher than the last one, but all have the same size.
 fn raised_digits_at(items: &[Item], start: usize, before: Glyph) -> Option<Digits> {
     let digits = digits_at(items, start)?;
-    let is_small = digits.size < 0.95 * before.size;
+    let is_small = digits.first.size < 0.95 * before.size;
     (is_small && is_raised_after(&digits, before) && !before.hidden).then_some(digits)
+}
+
+/// Whether the digits go on as in 12.5 or 1,000. Footnotes such as 1,2 and the end of a sentence
+/// do not.
+fn is_start_of_decimal(items: &[Item], digits: &Digits) -> bool {
+    let Some(Item::Glyph(mark)) = items.get(digits.end) else {
+        return false;
+    };
+    let is_on_line =
+        |glyph: &Glyph| glyph.height_above(&digits.first).abs() < 0.1 * digits.first.size;
+    let next = digits_at(items, digits.end + 1).filter(|next| is_on_line(&next.first));
+    let count = next.map_or(0, |next| next.end - next.start);
+    is_on_line(mark) && (mark.value == '.' && count > 0 || mark.value == ',' && count == 3)
 }
 
 fn superscript(digit: char) -> char {
@@ -268,7 +306,14 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
         if let Some(Item::Glyph(before)) = kept.last().copied()
             && let Some(digits) = raised_digits_at(items, at, before)
         {
-            at = keep_superscript(&mut kept, items, &digits, before);
+            if is_start_of_decimal(items, &digits) {
+                // A raised 12.5 is a number of its own, apart from the text that it touches.
+                kept.push(Item::Space);
+                kept.extend(&items[at..digits.end]);
+                at = digits.end;
+            } else {
+                at = keep_superscript(&mut kept, items, &digits, before);
+            }
             continue;
         }
         // Digits cannot start in the middle of a number.
@@ -287,7 +332,9 @@ fn keep_joined(kept: &mut Vec<Item>, items: &[Item], joined: Joined) -> usize {
         |glyph: &Glyph| (glyph.area.left - area.right).max(area.left - glyph.area.right) / size;
     let on_same_row = |glyph: &Glyph| {
         let rows = joined.low - 0.1 * size..joined.high;
-        !glyph.hidden && rows.contains(&glyph.baseline) && (-0.5..2.0).contains(&gap(glyph))
+        !glyph.hidden
+            && rows.contains(&glyph.height_above(&joined.line))
+            && (-0.5..2.0).contains(&gap(glyph))
     };
 
     // Text on both sides belongs to the same line, even if PDFium ended the line.
@@ -327,7 +374,7 @@ fn keep_superscript(kept: &mut Vec<Item>, items: &[Item], digits: &Digits, befor
         return digits.end;
     };
     let gap = (glyph.area.left - digits.area.right) / before.size;
-    let same_row = (glyph.baseline - before.baseline).abs() < 0.1 * before.size;
+    let same_row = glyph.height_above(&before).abs() < 0.1 * before.size;
     if !same_row || !(-0.3..2.0).contains(&gap) {
         return digits.end;
     }
@@ -354,8 +401,8 @@ fn share_a_row(a: Bounds, b: Bounds) -> bool {
 ///
 /// Nearness does not show which label a field belongs to: it can be on either side, above, or in
 /// another column. So this never joins a value or a box with other text. Their positions stay
-/// available. On a turned page, the positions here do not show rows, so the fields come last.
-pub fn add_fields(lines: Vec<Line>, mut fields: Vec<Field>, is_upright: bool) -> Vec<Line> {
+/// available.
+pub fn add_fields(lines: Vec<Line>, mut fields: Vec<Field>) -> Vec<Line> {
     fields.sort_by(|a, b| a.area.left.total_cmp(&b.area.left));
     let middle = |b: Bounds| (b.bottom + b.top) / 2.0;
     let areas: Vec<Bounds> = lines.iter().map(line_bounds).collect();
@@ -365,7 +412,7 @@ pub fn add_fields(lines: Vec<Line>, mut fields: Vec<Field>, is_upright: bool) ->
         let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
         let below = areas.iter().position(|line| middle(*line) < middle(area));
         let place = in_row.map(|line| line + 1).or(below);
-        let place = place.filter(|_| is_upright).unwrap_or(areas.len());
+        let place = place.unwrap_or(areas.len());
         new_lines[place].extend(field_lines(value, area));
     }
     let last = new_lines.pop().unwrap_or_default();
@@ -389,6 +436,7 @@ fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {
     text.split(['\r', '\n'])
         .map(|line| Line {
             tokens: line.split_whitespace().map(to_token).collect(),
+            quarter_turns: 0,
         })
         .filter(|line| !line.tokens.is_empty())
         .collect()

@@ -564,17 +564,339 @@ fn keeps_words_whole_when_the_text_is_upside_down() {
 }
 
 #[test]
-fn does_not_look_for_labels_on_a_turned_page() {
-    let text = "BT /F1 10 Tf 0 1 -1 0 100 54 Tm (Penicillin allergy:) Tj ET
-        BT /F1 10 Tf 0 1 -1 0 116 54 Tm (Notes:) Tj ET";
-    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[110 100 124 160]/V(Take 500 mg)";
-    let page = String::from_utf8(pdf_with_annotations(text, &[field])).unwrap();
-    let expected = ["Penicillin allergy:", "Notes:", "Take 500 mg"];
-    for rotation in ["", "/Rotate 90"] {
+fn reads_a_turned_page_like_an_upright_one() {
+    // A raised fraction, a stacked one, and a form field in the row of "Notes:".
+    let text = "BT /F1 10 Tf 54 300 Td (Take 1) Tj /F1 6 Tf 30 3.5 Td (1) Tj /F1 10 Tf 3.4 -3.5 Td (/) Tj
+            /F1 6 Tf 2.8 0 Td (2) Tj /F1 10 Tf 6 0 Td (tablets) Tj ET
+        BT /F1 10 Tf 54 270 Td (Take ) Tj /F1 6 Tf 24 4.5 Td (1) Tj 0 -6.5 Td (2) Tj /F1 10 Tf 5 2 Td (tablet) Tj ET
+        BT /F1 10 Tf 54 210 Td (Notes:) Tj ET
+        BT /F1 10 Tf 54 180 Td (Call the clinic.) Tj ET";
+    let expected = [
+        "Take 1 1/2 tablets",
+        "Take \u{FFFD} tablet",
+        "Notes:",
+        "Take 500 mg",
+        "Call the clinic.",
+    ];
+    // Each one turns the text and the field to the left once more.
+    let directions = [
+        ("1 0 0 1 0 0", "110 208 170 222"),
+        ("0 1 -1 0 400 0", "178 110 192 170"),
+        ("-1 0 0 -1 400 400", "230 178 290 192"),
+        ("0 -1 1 0 0 400", "208 230 222 290"),
+    ];
+    for (matrix, area) in directions {
+        let commands = format!("q {matrix} cm {text} Q");
+        let field = format!("/Subtype/Widget/FT/Tx/T(a)/Rect[{area}]/V(Take 500 mg)");
+        let page = String::from_utf8(pdf_with_annotations(&commands, &[&field])).unwrap();
+        for rotation in ["", "/Rotate 90", "/Rotate 180", "/Rotate 270"] {
+            let page = page.replace("/MediaBox", &format!("{rotation}/MediaBox"));
+            let found = text_of(&read(page.as_bytes()));
+            assert_eq!(found, expected, "{matrix} {rotation}");
+        }
+    }
+}
+
+#[test]
+fn reads_each_direction_of_a_page_on_its_own() {
+    // The text at the edge is longer, and it stands between the parts of a stacked fraction.
+    let commands = "BT /F1 12 Tf 100 300 Td (Take 125.5 mg once daily) Tj ET
+        BT /F1 10 Tf 100 270 Td (Take ) Tj /F1 6 Tf 24 4.5 Td (1) Tj 0 -6.5 Td (2) Tj ET
+        BT /F1 12 Tf 0 1 -1 0 32 100 Tm (Discharge information for this visit only) Tj ET
+        BT /F1 10 Tf 129 270 Td (tablet) Tj ET";
+    let expected = [
+        "Take 125.5 mg once daily",
+        "Take \u{FFFD} tablet",
+        "Discharge information for this visit only",
+    ];
+    for rotation in ["", "/Rotate 90", "/Rotate 180", "/Rotate 270"] {
+        let page = String::from_utf8(small_pdf(commands)).unwrap();
         let page = page.replace("/MediaBox", &format!("{rotation}/MediaBox"));
         let mut found = text_of(&read(page.as_bytes()));
-        found.sort_by_key(|line| expected.iter().position(|text| text == line));
+        // The text at the edge comes first if it is upright, or if no text is.
+        if !rotation.is_empty() {
+            found.rotate_left(1);
+        }
         assert_eq!(found, expected, "{rotation}");
+    }
+}
+
+#[test]
+fn shows_a_form_field_once_on_a_page_with_any_text() {
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[110 208 170 222]/V(500 mg)";
+    let sideways = "BT /F1 12 Tf 0 1 -1 0 32 100 Tm (Side) Tj ET";
+    let both = format!("BT /F1 10 Tf 54 210 Td (Dose:) Tj ET {sideways}");
+    let pages = [
+        ("", vec!["500 mg"]),
+        (sideways, vec!["Side", "500 mg"]),
+        (&both, vec!["Dose:", "500 mg", "Side"]),
+    ];
+    for (commands, expected) in pages {
+        let found = text_of(&read(&pdf_with_annotations(commands, &[field])));
+        assert_eq!(found, expected);
+    }
+}
+
+#[test]
+fn does_not_join_digits_around_sideways_text() {
+    let pages = read(&small_pdf(
+        "BT /F1 12 Tf 100 300 Td (Take 1) Tj ET BT /F1 12 Tf 0 1 -1 0 144 300 Tm (x) Tj ET
+        BT /F1 12 Tf 145 300 Td (0 mg) Tj ET",
+    ));
+    let text = text_of(&pages);
+    assert!(!text.iter().any(|line| line.contains("10")), "{text:?}");
+}
+
+#[test]
+fn does_not_raise_part_of_a_dose() {
+    let pages = read(&small_pdf(
+        "BT /F1 12 Tf 100 300 Td (Take ) Tj /F1 9 Tf 30 4 Td (12.5 mg) Tj ET",
+    ));
+    assert_eq!(text_of(&pages).join(" "), "Take 12.5 mg");
+    // Without a space, the dose touches the text before it.
+    for (before, width) in [("Take", 27.0), ("2", 6.7)] {
+        let commands =
+            format!("BT /F1 12 Tf 100 300 Td ({before}) Tj /F1 9 Tf {width} 4 Td (12.5 mg) Tj ET");
+        let text = text_of(&read(&small_pdf(&commands))).join(" ");
+        assert_eq!(text, format!("{before} 12.5 mg"));
+    }
+    // The first digit leans to the right.
+    let pages = read(&small_pdf(
+        "BT /F1 12 Tf 1 0 0.35 1 100 300 Tm (1) Tj 1 0 0 1 107 303 Tm (2.5 mg) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["12.5 mg"]);
+}
+
+#[test]
+fn reads_a_crooked_page_like_a_level_one() {
+    let texts = [
+        (
+            "BT /F1 12 Tf (Dose:) Tj /F1 9 Tf 32.17 2 Td (25.5 mg) Tj ET",
+            "Dose:25.5 mg",
+        ),
+        (
+            "BT /F1 12 Tf (Take 1) Tj 36.7 3 Td (25.5 mg) Tj ET",
+            "Take 125.5 mg",
+        ),
+        (
+            "BT /F1 10 Tf (Take 1) Tj /F1 6 Tf 30 3.5 Td (1) Tj /F1 10 Tf 3.4 -3.5 Td (/) Tj
+            /F1 6 Tf 2.8 0 Td (2) Tj /F1 10 Tf 6 0 Td (tablets) Tj ET",
+            "Take 1 1/2 tablets",
+        ),
+        (
+            "BT /F1 10 Tf (Take ) Tj /F1 6 Tf 24 4.5 Td (1) Tj 0 -6.5 Td (2) Tj
+            /F1 10 Tf 5 2 Td (tablet) Tj ET",
+            "Take \u{FFFD} tablet",
+        ),
+        (
+            "BT /F1 10 Tf (Count: 10) Tj /F1 6 Tf 45 4 Td (3) Tj ET",
+            "Count: 10³",
+        ),
+    ];
+    for degrees in [-3.0, -1.0, 0.0, 1.0, 3.0] {
+        let (sin, cos) = f32::to_radians(degrees).sin_cos();
+        for (commands, expected) in texts {
+            let commands = format!("q {cos} {sin} {} {cos} 100 300 cm {commands} Q", -sin);
+            let found = text_of(&read(&small_pdf(&commands)));
+            assert_eq!(found, [expected], "{degrees}");
+        }
+    }
+}
+
+#[test]
+fn withholds_a_stacked_fraction_on_a_steep_line() {
+    for degrees in [-40.0, -30.0, -15.0, 15.0, 30.0, 40.0] {
+        let (sin, cos) = f32::to_radians(degrees).sin_cos();
+        let commands = format!(
+            "q {cos} {sin} {} {cos} 300 300 cm BT /F1 10 Tf (Take ) Tj /F1 6 Tf 24 4.5 Td (1) Tj
+            0 -6.5 Td (2) Tj /F1 10 Tf 5 2 Td (tablet) Tj ET Q",
+            -sin
+        );
+        let text = text_of(&read(&small_pdf(&commands))).join(" ");
+        assert!(text.contains('\u{FFFD}'), "{degrees} {text}");
+        assert!(!text.contains(['1', '2']), "{degrees} {text}");
+    }
+}
+
+#[test]
+fn does_not_let_a_slanted_stamp_change_a_value() {
+    let texts = [
+        (
+            "BT /F1 12 Tf 100 300 Td (Dose:) Tj /F1 10 Tf 33 2 Td (125.5 mg) Tj ET",
+            "Dose:125.5 mg",
+        ),
+        (
+            "BT /F1 12 Tf 100 300 Td (10) Tj /F1 8 Tf 14 3 Td (3) Tj /F1 12 Tf 5 -3 Td (/uL) Tj ET",
+            "10³/uL",
+        ),
+    ];
+    for degrees in [-20.0, -5.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 5.0, 20.0] {
+        let (sin, cos) = f32::to_radians(degrees).sin_cos();
+        let stamp = format!(
+            "BT /F1 14 Tf {cos} {sin} {} {cos} 100 500 Tm (CONFIDENTIAL - PATIENT COPY ONLY) Tj ET",
+            -sin
+        );
+        for (commands, expected) in texts {
+            for commands in [format!("{commands} {stamp}"), format!("{stamp} {commands}")] {
+                let mut found = text_of(&read(&small_pdf(&commands)));
+                found.sort_by_key(|line| line.starts_with("CONF"));
+                assert_eq!(
+                    found,
+                    [expected, "CONFIDENTIAL - PATIENT COPY ONLY"],
+                    "{degrees}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reads_text_with_a_negative_size_like_other_text() {
+    // Each piece has a size, a place, and a text.
+    for (pieces, expected) in [
+        (
+            vec![
+                (10, 54.0, 300.0, "Take 1"),
+                (6, 84.0, 303.5, "1"),
+                (10, 87.4, 300.0, "/"),
+                (6, 90.2, 300.0, "2"),
+                (10, 96.2, 300.0, "tablets"),
+            ],
+            vec!["Take 1 1/2 tablets"],
+        ),
+        (
+            vec![
+                (10, 54.0, 300.0, "Take "),
+                (6, 78.0, 304.5, "1"),
+                (6, 78.0, 298.0, "2"),
+                (10, 83.0, 300.0, "tablet"),
+            ],
+            vec!["Take \u{FFFD} tablet"],
+        ),
+        (
+            vec![
+                (10, 54.0, 300.0, "WBC 10"),
+                (6, 91.2, 304.0, "3"),
+                (10, 95.2, 300.0, "/uL"),
+            ],
+            vec!["WBC 10³/uL"],
+        ),
+        (
+            vec![(10, 54.0, 300.0, "1"), (10, 54.0, 289.0, "2")],
+            vec!["1", "2"],
+        ),
+    ] {
+        for sign in [1, -1] {
+            let to_command = |(size, x, y, text): &(i32, f32, f32, &str)| {
+                format!(
+                    "/F1 {} Tf {sign} 0 0 {sign} {x} {y} Tm ({text}) Tj ",
+                    size * sign
+                )
+            };
+            let commands: String = pieces.iter().map(to_command).collect();
+            let pages = read(&small_pdf(&format!("BT {commands} ET")));
+            assert_eq!(text_of(&pages), expected, "{sign}");
+            assert!(pages[0].lines.iter().all(|line| line.quarter_turns == 0));
+        }
+    }
+}
+
+#[test]
+fn keeps_raised_footnotes_raised() {
+    for (before, raised, expected) in [
+        ("WBC 11.8 10", "3.", "WBC 11.8 10³."),
+        ("Take 10 mg", "1.", "Take 10 mg¹."),
+        ("Metformin 500 mg", "1,2", "Metformin 500 mg¹,2"),
+        ("Take 1 tablet", "1, 2", "Take 1 tablet¹, 2"),
+        ("Take", "12.5 mg", "Take 12.5 mg"),
+        ("Take", "1,000 mg", "Take 1,000 mg"),
+    ] {
+        let commands =
+            format!("BT /F1 10 Tf 54 700 Td ({before}) Tj /F1 6 Tf 4 Ts ({raised}) Tj ET");
+        assert_eq!(text_of(&read(&small_pdf(&commands))), [expected]);
+    }
+}
+
+#[test]
+fn does_not_measure_along_the_slope_of_other_text() {
+    for (commands, expected) in [
+        (
+            "BT /F1 12 Tf 100 300 Td (Take ) Tj 1 -0.03 0 1 130 300 Tm (1) Tj
+            /F1 11 Tf 1 0 0 1 137 302.25 Tm (25.5 mg) Tj ET",
+            vec!["Take 125.5 mg"],
+        ),
+        (
+            "BT /F1 12 Tf 1 0.01 0 1 100 300 Tm (10) Tj /F1 8 Tf 1 0 0 1 114 302.5 Tm (3) Tj
+            /F1 12 Tf 1 0 0 1 119 300 Tm (/uL) Tj ET",
+            vec!["10³/uL"],
+        ),
+        (
+            "BT /F1 16 Tf 50 290 Td (Results) Tj ET BT /F1 10 Tf 1 0.01 0 1 400 300 Tm (5) Tj
+            1 0 0 1 400 290 Tm (9) Tj ET",
+            vec!["Results 5", "9"],
+        ),
+    ] {
+        assert_eq!(text_of(&read(&small_pdf(commands))), expected);
+    }
+}
+
+#[test]
+fn keeps_words_that_slope_differently_in_order() {
+    // The text of a scan can give each word a slope of its own.
+    for slope in [-0.09, -0.06, -0.02, 0.02, 0.051, 0.06, 0.09] {
+        for (first, second, x2, third, x3, expected) in [
+            ("Do", "not", 119, "take 5 mg", 139, "Do not take 5 mg"),
+            (
+                "Take 1",
+                "25.5",
+                136,
+                "mg once daily",
+                163,
+                "Take 125.5 mg once daily",
+            ),
+            (
+                "Take 125.5 mg",
+                "once",
+                183,
+                "daily",
+                212,
+                "Take 125.5 mg once daily",
+            ),
+        ] {
+            let commands = format!(
+                "BT /F1 12 Tf 1 0 0 1 100 300 Tm ({first}) Tj 1 {slope} 0 1 {x2} 300 Tm ({second}) Tj
+                1 0 0 1 {x3} 300 Tm ({third}) Tj ET"
+            );
+            assert_eq!(text_of(&read(&small_pdf(&commands))), [expected], "{slope}");
+        }
+    }
+}
+
+#[test]
+fn keeps_a_dose_whole_on_a_sloping_line() {
+    for degrees in (0..360).step_by(5) {
+        let (sin, cos) = (degrees as f32).to_radians().sin_cos();
+        let turn = |x: f32, y: f32| (300.0 + x * cos - y * sin, 300.0 + x * sin + y * cos);
+        let piece = |size: f32, x: f32, y: f32, text: &str| {
+            let (x, y) = turn(x, y);
+            format!(
+                "BT /F1 {size} Tf {cos} {sin} {} {cos} {x} {y} Tm ({text}) Tj ET ",
+                -sin
+            )
+        };
+        let dose = piece(12.0, 0.0, 0.0, "Take 125.5 mg once daily");
+        let stacked = piece(6.0, 0.0, -30.0, "1") + &piece(6.0, 0.0, -36.5, "2");
+        for rotation in ["", "/Rotate 90", "/Rotate 180", "/Rotate 270"] {
+            let page = String::from_utf8(small_pdf(&(dose.clone() + &stacked))).unwrap();
+            let page = page.replace("/MediaBox", &format!("{rotation}/MediaBox"));
+            let text = text_of(&read(page.as_bytes()));
+            let case = format!("{degrees} {rotation} {text:?}");
+            assert!(
+                text.iter().any(|t| t == "Take 125.5 mg once daily"),
+                "{case}"
+            );
+            assert!(!text.iter().any(|t| t == "12" || t == "21"), "{case}");
+        }
     }
 }
 

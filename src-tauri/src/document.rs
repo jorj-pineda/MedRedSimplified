@@ -123,7 +123,7 @@ impl Documents {
     fn open(&self, path: &Path) -> Result<DocumentView, OpenError> {
         let reader = self.reader.as_ref().ok_or(OpenError::ReaderUnavailable)?;
         let pdf = read_file(path)?;
-        let pages = page_views(&pdf, reader.read(&pdf)?);
+        let pages = page_views(reader.read(&pdf)?);
 
         let mut last_id = self.last_id.lock().unwrap();
         *last_id += 1;
@@ -405,43 +405,207 @@ trailer <</Root 1 0 R>>
     }
 
     #[test]
-    fn has_no_box_on_a_page_that_is_rotated_or_cropped() {
+    fn puts_the_box_on_the_ink_of_a_rotated_or_cropped_page() {
         let documents = DOCUMENTS.lock().unwrap();
         let reader = documents.reader.as_ref().unwrap();
-        for (settings, has_box) in [
-            ("/MediaBox[0 0 612 792]", true),
-            ("/MediaBox[0 0 612 792]/Rotate 0", true),
-            ("/MediaBox[0 0 612 792]/CropBox[0 0 500 700]", true),
-            ("/MediaBox[0 0 612 792]/Rotate 90", false),
-            ("/MediaBox[0 0 612 792]/Rotate 180", false),
-            ("/MediaBox[0 0 612 792]/Rotate 270", false),
-            ("/MediaBox[0 0 612 792]/CropBox[50 50 562 742]", false),
-            ("/MediaBox[50 50 662 842]", false),
-            ("/MediaBox[-50 -50 562 742]", false),
+        for settings in [
+            "/MediaBox[0 0 612 792]",
+            "/MediaBox[0 0 612 792]/Rotate 90",
+            "/MediaBox[0 0 612 792]/Rotate 180",
+            "/MediaBox[0 0 612 792]/Rotate -90",
+            "/MediaBox[0 0 612 792]/CropBox[0 0 500 700]",
+            "/MediaBox[0 0 612 792]/CropBox[50 60 562 742]",
+            "/MediaBox[0 0 612 792]/CropBox[50 60 562 742]/Rotate 90",
+            "/MediaBox[0 0 612 792]/CropBox[50 60 562 742]/Rotate 270",
+            "/MediaBox[-50 -60 562 742]",
+            "/MediaBox[50 842 662 60]/Rotate 180",
+            "/MediaBox[0 0 612 792]/UserUnit 2",
         ] {
             let pdf = small_pdf(settings, "BT /F1 20 Tf 100 600 Td (BID) Tj ET");
-            let pages = reader.read(&pdf).unwrap();
-            let bounds = pages[0].lines[0].tokens[0].bounds;
-            let (width, height) = (pages[0].width, pages[0].height);
-            let plain_math = ImageBox {
-                left: bounds.left / width,
-                top: 1.0 - bounds.top / height,
-                width: (bounds.right - bounds.left) / width,
-                height: (bounds.top - bounds.bottom) / height,
-            };
             let image = reader.draw(&pdf, 0).unwrap();
-            // This is why the app needs to know: `Bounds` ignores these settings.
-            assert_eq!(holds_the_ink(&image, &plain_math), has_box, "{settings}");
-
-            let views = page_views(&pdf, pages);
+            let views = page_views(reader.read(&pdf).unwrap());
             let value = views[0].lines[0][0].value.as_ref().unwrap();
-            let expected = if has_box {
-                vec![plain_math]
-            } else {
-                Vec::new()
-            };
-            assert_eq!(value.boxes, expected, "{settings}");
+            assert_eq!(value.boxes.len(), 1, "{settings}");
+            assert!(holds_the_ink(&image, &value.boxes[0]), "{settings}");
         }
+        // The visible area leaves the text out.
+        let settings = "/MediaBox[0 0 612 792]/CropBox[0 0 612 500]";
+        let pdf = small_pdf(settings, "BT /F1 20 Tf 100 600 Td (BID) Tj ET");
+        let views = page_views(reader.read(&pdf).unwrap());
+        assert!(
+            views[0].lines[0][0]
+                .value
+                .as_ref()
+                .unwrap()
+                .boxes
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn finds_the_same_values_on_a_turned_page() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        // The text of each part with its Spanish explanation.
+        let parts = |pdf: &[u8]| -> Vec<(String, Option<String>)> {
+            let views = page_views(reader.read(pdf).unwrap());
+            let parts = views.into_iter().flat_map(|view| view.lines).flatten();
+            let spanish = |value: Value| value.explanation.map_or("unclear".into(), |e| e.es);
+            parts
+                .map(|part| (part.text, part.value.map(spanish)))
+                .collect()
+        };
+        for name in [
+            "discharge-summary.pdf",
+            "form-fields.pdf",
+            "lab-columns.pdf",
+            "lab-report.pdf",
+            "raised-fractions.pdf",
+        ] {
+            let pdf = std::fs::read(fixture(name)).unwrap();
+            let upright = parts(&pdf);
+            let places: Vec<usize> = (0..pdf.len())
+                .filter(|start| pdf[*start..].starts_with(b"/Rotate 0"))
+                .collect();
+            assert!(!places.is_empty(), "{name}");
+            for rotation in [b"/Rotate 90 ", b"/Rotate 180", b"/Rotate 270"] {
+                // PDFium repairs the places of the objects, which move by two bytes.
+                let mut turned = pdf.clone();
+                for start in places.iter().rev() {
+                    turned.splice(start..&(start + 9), *rotation);
+                }
+                assert!(parts(&turned) == upright, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn puts_the_box_on_the_ink_of_a_page_far_from_the_zero_point() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        let settings = "/MediaBox[750000 0 750612 792]";
+        let read = |digits: &str| {
+            let pdf = small_pdf(settings, &format!("BT /F1 12 Tf {digits} ET"));
+            let views = page_views(reader.read(&pdf).unwrap());
+            (reader.draw(&pdf, 0).unwrap(), views)
+        };
+        let (_, views) = read("750100 300 Td (5) Tj 47 0 Td (9) Tj");
+        let (only_the_first, _) = read("750100 300 Td (5) Tj");
+        let first = views[0].lines[0][0].value.as_ref().unwrap();
+        assert!(holds_the_ink(&only_the_first, &first.boxes[0]));
+
+        for rotation in [0, 90, 180, 270] {
+            let settings = format!("/MediaBox[-1000001 0 -999389 792]/Rotate {rotation}");
+            assert!(
+                reader.read(&small_pdf(&settings, "")).is_err(),
+                "{rotation}"
+            );
+        }
+    }
+
+    #[test]
+    fn puts_one_box_around_all_words_of_a_value_on_a_turned_page() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        for rotation in [0, 90, 180, 270] {
+            let settings = format!("/MediaBox[0 0 612 792]/Rotate {rotation}");
+            let text = |text: &str| {
+                small_pdf(
+                    &settings,
+                    &format!("BT /F1 20 Tf 100 600 Td ({text}) Tj ET"),
+                )
+            };
+            let views = page_views(reader.read(&text("every 6 hours")).unwrap());
+            let boxes = &views[0].lines[0][0].value.as_ref().unwrap().boxes;
+            assert_eq!(boxes.len(), 1, "{rotation}");
+            // Where the ink is, as parts of the image.
+            let image = reader.draw(&text("every 6 hours"), 0).unwrap();
+            let pixels = image.rgba.chunks(4).enumerate();
+            let dark = pixels.filter(|(_, pixel)| pixel[0] < 128).map(|(at, _)| {
+                let (x, y) = (at as u32 % image.width, at as u32 / image.width);
+                (
+                    x as f32 / image.width as f32,
+                    y as f32 / image.height as f32,
+                )
+            });
+            let place = &boxes[0];
+            let (mut left, mut top, mut right, mut bottom) = (1.0_f32, 1.0_f32, 0.0_f32, 0.0_f32);
+            for (x, y) in dark {
+                (left, right) = (left.min(x), right.max(x));
+                (top, bottom) = (top.min(y), bottom.max(y));
+            }
+            // The box is around the ink, and at most the height of the text larger.
+            let sides = [
+                left - place.left,
+                top - place.top,
+                place.left + place.width - right,
+                place.top + place.height - bottom,
+            ];
+            assert!(
+                sides.iter().all(|side| (-0.002..0.02).contains(side)),
+                "{rotation} {sides:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn has_no_box_for_a_form_field_that_does_not_turn_with_its_page() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        for (rotation, flags, count) in [
+            (0, 20, 1),
+            (90, 4, 1),
+            (90, 20, 0),
+            (180, 20, 0),
+            (270, 20, 0),
+        ] {
+            let field = format!(
+                "<</Type/Annot/Subtype/Widget/FT/Tx/T(a)/F {flags}/Rect[150 400 280 424]/V(every 6 hours)>>"
+            );
+            let settings = format!("/MediaBox[0 0 612 792]/Rotate {rotation}/Annots[20 0 R]");
+            let pdf = String::from_utf8(small_pdf(&settings, "")).unwrap();
+            let pdf = pdf
+                .replace("/Type/Catalog", "/Type/Catalog/AcroForm<</Fields[20 0 R]>>")
+                .replace("trailer", &format!("20 0 obj {field} endobj\ntrailer"));
+            let views = page_views(reader.read(pdf.as_bytes()).unwrap());
+            let value = views[0].lines[0][0].value.as_ref().unwrap();
+            assert_eq!(value.explanation.as_ref().unwrap().es, "cada 6 horas");
+            assert_eq!(value.boxes.len(), count, "{rotation} {flags}");
+        }
+    }
+
+    #[test]
+    fn puts_the_box_on_the_ink_of_a_crooked_page() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        // Three degrees. The value is far from the zero point, where a wrong turn moves it most.
+        let commands = "BT /F1 12 Tf 0.99863 0.05234 -0.05234 0.99863 400 700 Tm (BID) Tj ET";
+        let pdf = small_pdf("/MediaBox[0 0 612 792]", commands);
+        let image = reader.draw(&pdf, 0).unwrap();
+        let views = page_views(reader.read(&pdf).unwrap());
+        let value = views[0].lines[0][0].value.as_ref().unwrap();
+        assert_eq!(value.boxes.len(), 1);
+        assert!(holds_the_ink(&image, &value.boxes[0]));
+        // The text is about 24 points wide, and the page is 612.
+        assert!(value.boxes[0].width * 612.0 < 30.0);
+    }
+
+    #[test]
+    fn explains_a_value_on_a_page_that_is_stored_sideways() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        // The text runs up the stored page, and /Rotate turns it upright.
+        let settings = "/MediaBox[0 0 612 792]/Rotate 90";
+        let commands = "BT /F1 12 Tf 0 1 -1 0 300 200 Tm (Take it every 6 hours) Tj ET";
+        let pdf = small_pdf(settings, commands);
+        let image = reader.draw(&pdf, 0).unwrap();
+        let views = page_views(reader.read(&pdf).unwrap());
+        let part = views[0].lines[0].last().unwrap();
+        assert_eq!(part.text, "every 6 hours");
+        let value = part.value.as_ref().unwrap();
+        assert_eq!(value.explanation.as_ref().unwrap().es, "cada 6 horas");
+        assert_eq!(value.boxes.len(), 1);
+        assert!(holds_the_ink(&image, &value.boxes[0]));
     }
 
     #[test]
@@ -451,7 +615,7 @@ trailer <</Root 1 0 R>>
         // The Spanish of each value on a page with "every 6 hours".
         let explained = |commands: String| -> Vec<Option<String>> {
             let pdf = small_pdf("/MediaBox[0 0 612 792]", &commands);
-            let views = page_views(&pdf, reader.read(&pdf).unwrap());
+            let views = page_views(reader.read(&pdf).unwrap());
             let values = views[0].lines[0]
                 .iter()
                 .filter_map(|part| part.value.as_ref());
