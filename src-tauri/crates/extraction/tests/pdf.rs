@@ -35,16 +35,20 @@ fn lines(pages: &[Page]) -> Vec<(u64, &Line)> {
         .collect()
 }
 
+/// The lines that a person reads on the page.
+/// Wide gaps in the source become one space, because tokens hold no spaces.
+fn expected_lines(name: &str) -> Vec<String> {
+    let text = String::from_utf8(fixture(&format!("{name}.txt"))).unwrap();
+    text.lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
 fn check_fixture(name: &str) {
     let pages = read(&fixture(&format!("{name}.pdf")));
     let found = lines(&pages);
 
-    // Wide gaps in the source become one space, because tokens hold no spaces.
-    let text = String::from_utf8(fixture(&format!("{name}.txt"))).unwrap();
-    let expected: Vec<String> = text
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect();
+    let expected = expected_lines(name);
     let actual: Vec<String> = found.iter().map(|(_, line)| line.text()).collect();
     assert_eq!(actual, expected);
 
@@ -107,6 +111,115 @@ fn reports_where_each_lab_value_is() {
         assert!((found_width - width).abs() < 0.1, "{found_width}: {result}");
         assert!(token.bounds.bottom > 0.0 && token.bounds.top < pages[0].height);
     }
+}
+
+#[test]
+fn keeps_the_cells_of_a_table_apart_when_it_is_drawn_by_column() {
+    let found = text_of(&read(&fixture("lab-columns.pdf")));
+    let columns = [
+        "Test",
+        "Total cholesterol",
+        "HDL cholesterol",
+        "LDL cholesterol",
+        "Triglycerides",
+        "TSH",
+        "Free T4",
+        "Result",
+        "212",
+        "48",
+        "131",
+        "145",
+        "0.21",
+        "1.4",
+        "Flag",
+        "H",
+        "H",
+        "L",
+        "Units",
+        "mg/dL",
+        "mg/dL",
+        "mg/dL",
+        "mg/dL",
+        "uIU/mL",
+        "ng/dL",
+        "Reference range",
+        "<200",
+        ">39",
+        "<100",
+        "<150",
+        "0.40-4.50",
+        "0.8-1.8",
+    ];
+    let start = found.iter().position(|line| line == "Test").unwrap();
+    assert_eq!(found[start..start + columns.len()], columns);
+}
+
+#[test]
+fn does_not_split_one_test_with_two_units_into_two_tests() {
+    // One row: Hemoglobin A1c is 6.5 % or 48 mmol/mol. "Hemoglobin 6.5 %" would be another test.
+    check_stays_apart(&[
+        (54.0, 715.0, "Test"),
+        (54.0, 700.0, "Hemoglobin"),
+        (54.0, 688.0, "A1c"),
+        (125.0, 715.0, "Result"),
+        (125.0, 700.0, "6.5"),
+        (125.0, 688.0, "48"),
+        (190.0, 715.0, "Units"),
+        (190.0, 700.0, "%"),
+        (190.0, 688.0, "mmol/mol"),
+    ]);
+}
+
+#[test]
+fn keeps_raised_fractions_whole_and_withholds_a_stacked_one() {
+    let mut expected = expected_lines("raised-fractions");
+    let stacked = expected.iter_mut().find(|l| l.starts_with("Furosemide"));
+    let stacked = stacked.expect("the fixture has a stacked fraction");
+    *stacked = stacked.replace("1/2", "\u{FFFD}");
+    assert_eq!(text_of(&read(&fixture("raised-fractions.pdf"))), expected);
+}
+
+#[test]
+fn reads_form_fields_on_lines_of_their_own() {
+    // A person sees "How much: 10 mg". The reader never decides which label a value belongs to.
+    let expected: Vec<String> = expected_lines("form-fields")
+        .iter()
+        .flat_map(|line| match line.split_once(' ') {
+            Some((mark @ ("☑" | "☐"), text)) => vec![text.to_string(), mark.to_string()],
+            _ => match line.split_once(": ") {
+                Some((label, value)) if !line.contains("Clinic") => {
+                    vec![format!("{label}:"), value.to_string()]
+                }
+                _ => vec![line.clone()],
+            },
+        })
+        .collect();
+    let pages = read(&fixture("form-fields.pdf"));
+    assert_eq!(text_of(&pages), expected);
+}
+
+#[test]
+fn draws_form_fields_the_way_they_are_filled() {
+    let image = READER.draw(&fixture("form-fields.pdf"), 0).unwrap();
+    let scale = image.width as f32 / 612.0;
+    let has_ink = |left: f32, bottom: f32, right: f32, top: f32| {
+        let pixel = |points: f32| (points * scale) as usize;
+        (pixel(792.0 - top)..pixel(792.0 - bottom)).any(|y| {
+            (pixel(left)..pixel(right)).any(|x| {
+                let at = (y * image.width as usize + x) * 4;
+                image.rgba[at..at + 3].iter().all(|&color| color < 80)
+            })
+        })
+    };
+    // Positions from scripts/make-fixtures.py. Each area stays inside the border of its field.
+    for bottom in [683.0, 668.0, 653.0, 638.0] {
+        assert!(has_ink(132.0, bottom + 2.0, 278.0, bottom + 9.0));
+    }
+    assert!(
+        has_ink(57.0, 605.0, 62.0, 610.0),
+        "the first box is checked"
+    );
+    assert!(!has_ink(57.0, 590.0, 62.0, 595.0), "the second is not");
 }
 
 /// In font F3, "X" means a bold digit five above U+FFFF, "Y" a control character,
@@ -286,4 +399,342 @@ fn limits_the_number_of_pages() {
 fn explains_files_it_cannot_open() {
     assert_eq!(READER.read(b"not a pdf").err(), Some(PdfError::NotAPdf));
     assert_eq!(READER.read(b"").err(), Some(PdfError::NotAPdf));
+}
+
+/// Draws each piece of text at its own position, in the given order.
+fn placed(pieces: &[(f32, f32, &str)]) -> Vec<String> {
+    let commands: Vec<String> = pieces
+        .iter()
+        .map(|(x, y, text)| format!("BT /F1 10 Tf {x} {y} Td ({text}) Tj ET"))
+        .collect();
+    text_of(&read(&small_pdf(&commands.join("\n"))))
+}
+
+#[test]
+fn keeps_other_raised_digits_raised() {
+    // "5 Ts" raises text by five points. Without this, 10³ would become 103.
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (WBC 11.8 10) Tj /F1 6 Tf 5 Ts (3) Tj /F1 10 Tf 0 Ts (/uL high) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["WBC 11.8 10³/uL high"]);
+}
+
+#[test]
+fn does_not_make_a_fraction_from_an_underlined_number() {
+    // The line below the 1 is an underline, and the 2 is on the next line of text.
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (1) Tj 0 -11 Td (2) Tj ET 54 698 5.5 0.5 re f",
+    ));
+    assert_eq!(text_of(&pages), ["1", "2"]);
+}
+
+#[test]
+fn withholds_a_stacked_fraction_in_a_sentence() {
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (Take ) Tj /F1 6 Tf 24 4.5 Td (1) Tj 0 -6.5 Td (2) Tj /F1 10 Tf 5 2 Td (tablet) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["Take \u{FFFD} tablet"]);
+}
+
+#[test]
+fn does_not_join_two_columns_of_sentences() {
+    let columns = [
+        (54.0, 700.0, "Take 1 tablet of aspirin"),
+        (54.0, 685.0, "2 times a day with food"),
+        (54.0, 670.0, "until your next visit"),
+        (320.0, 700.0, "Do not drive or drink"),
+        (320.0, 685.0, "2 days after surgery"),
+        (320.0, 670.0, "3 beers are too many"),
+    ];
+    assert_eq!(placed(&columns), columns.map(|(_, _, text)| text));
+}
+
+#[test]
+fn does_not_join_a_short_list_beside_a_medicine() {
+    let columns = [
+        (54.0, 700.0, "Aspirin 81 mg"),
+        (54.0, 685.0, "Metformin 500 mg"),
+        (320.0, 700.0, "Chest pain"),
+        (320.0, 685.0, "Trouble breathing"),
+    ];
+    assert_eq!(placed(&columns), columns.map(|(_, _, text)| text));
+}
+
+/// Adds annotations to a small PDF. Each one is a dictionary without its brackets.
+fn pdf_with_annotations(commands: &str, annotations: &[&str]) -> Vec<u8> {
+    let page = String::from_utf8(small_pdf(commands)).unwrap();
+    let numbers = 20..20 + annotations.len();
+    let references: String = numbers.clone().map(|n| format!("{n} 0 R ")).collect();
+    let objects: String = numbers
+        .zip(annotations)
+        .map(|(n, body)| format!("{n} 0 obj <</Type/Annot{body}>> endobj\n"))
+        .collect();
+    page.replace(
+        "/Pages 2 0 R",
+        &format!("/Pages 2 0 R/AcroForm<</Fields[{references}]>>"),
+    )
+    .replace(
+        "/Contents 4 0 R",
+        &format!("/Annots[{references}]/Contents 4 0 R"),
+    )
+    .replace("trailer", &format!("{objects}trailer"))
+    .into_bytes()
+}
+
+const ONE_LABEL: &str = "BT /F1 10 Tf 54 700 Td (Notes:) Tj ET";
+
+#[test]
+fn keeps_each_line_of_a_tall_form_field_apart() {
+    let field = "/Subtype/Widget/FT/Tx/Ff 4096/T(a)/Rect[100 670 300 712]/V(Do not drive\\nWalk 10 minutes)";
+    let pages = read(&pdf_with_annotations(ONE_LABEL, &[field]));
+    assert_eq!(
+        text_of(&pages),
+        ["Notes:", "Do not drive", "Walk 10 minutes"]
+    );
+}
+
+#[test]
+fn leaves_out_fields_that_the_page_does_not_show() {
+    let empty = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 200 712]";
+    let hidden = "/Subtype/Widget/FT/Tx/T(b)/F 2/Rect[100 696 200 712]/V(10 mg)";
+    let pages = read(&pdf_with_annotations(ONE_LABEL, &[empty, hidden]));
+    assert_eq!(text_of(&pages), ["Notes:"]);
+}
+
+#[test]
+fn marks_a_typed_note_that_it_cannot_read() {
+    let note = "/Subtype/FreeText/DA(/Helv 10 Tf)/Rect[54 600 200 620]/Contents(Stop aspirin)";
+    let pages = read(&pdf_with_annotations(ONE_LABEL, &[note]));
+    assert_eq!(text_of(&pages), ["Notes:", "\u{FFFD}"]);
+}
+
+/// These pieces must stay apart, because joining any of them would say something false.
+fn check_stays_apart(pieces: &[(f32, f32, &str)]) {
+    let expected: Vec<&str> = pieces.iter().map(|(_, _, text)| *text).collect();
+    assert_eq!(placed(pieces), expected);
+}
+
+#[test]
+fn does_not_give_a_stopped_medicine_the_dose_of_another() {
+    check_stays_apart(&[
+        (54.0, 715.0, "STOP taking:"),
+        (54.0, 700.0, "Warfarin"),
+        (54.0, 685.0, "Aspirin"),
+        (320.0, 715.0, "START taking:"),
+        (320.0, 700.0, "5 mg daily"),
+        (320.0, 685.0, "10 mg nightly"),
+    ]);
+}
+
+#[test]
+fn withholds_a_stacked_fraction_that_is_alone_in_a_cell() {
+    // "Warfarin 1 tablet" would double the dose.
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (Warfarin) Tj 176 0 Td (tablet) Tj ET
+        BT /F1 6 Tf 180 704.5 Td (1) Tj 0 -6.5 Td (2) Tj ET 179 703 5 .5 re f",
+    ));
+    let text = text_of(&pages).join(" ");
+    assert!(text.contains('\u{FFFD}'), "{text}");
+    assert!(!text.contains(['1', '2']), "{text}");
+}
+
+#[test]
+fn does_not_make_a_fraction_across_two_lines() {
+    check_stays_apart(&[(54.0, 700.0, "Take 1"), (84.0, 685.0, "/2 times daily")]);
+    check_stays_apart(&[(500.0, 750.0, "Page 1"), (531.0, 50.0, "/2")]);
+}
+
+#[test]
+fn does_not_withhold_digits_because_of_hidden_text() {
+    let pages = read(&small_pdf(
+        "BT /F1 6 Tf 54 700 Td (1) Tj 0 -8 Td (2) Tj ET 54 698 3.5 0.5 re f
+        BT /F1 10 Tf 3 Tr 62 696 Td (x) Tj ET",
+    ));
+    let found = text_of(&pages);
+    assert!(found.contains(&"1".to_string()), "{found:?}");
+    assert!(found.contains(&"2".to_string()), "{found:?}");
+}
+
+#[test]
+fn keeps_words_whole_when_the_text_is_upside_down() {
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf -1 0 0 -1 300 400 Tm (Take 5 mg) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["Take 5 mg"]);
+}
+
+#[test]
+fn does_not_look_for_labels_on_a_turned_page() {
+    let text = "BT /F1 10 Tf 0 1 -1 0 100 54 Tm (Penicillin allergy:) Tj ET
+        BT /F1 10 Tf 0 1 -1 0 116 54 Tm (Notes:) Tj ET";
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[110 100 124 160]/V(Take 500 mg)";
+    let page = String::from_utf8(pdf_with_annotations(text, &[field])).unwrap();
+    let expected = ["Penicillin allergy:", "Notes:", "Take 500 mg"];
+    for rotation in ["", "/Rotate 90"] {
+        let page = page.replace("/MediaBox", &format!("{rotation}/MediaBox"));
+        let mut found = text_of(&read(page.as_bytes()));
+        found.sort_by_key(|line| expected.iter().position(|text| text == line));
+        assert_eq!(found, expected, "{rotation}");
+    }
+}
+
+#[test]
+fn does_not_withhold_digits_because_of_far_text() {
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (1) Tj 0 -11 Td (2) Tj ET 54 698 5.5 0.5 re f
+        BT /F1 12 Tf 450 694 Td (Note) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["1", "2", "Note"]);
+}
+
+#[test]
+fn does_not_take_text_from_another_column_for_a_label() {
+    // The label is above the field.
+    let text = "BT /F1 10 Tf 175 720 Td (Medication:) Tj ET
+        BT /F1 10 Tf 54 700 Td (Allergies: None) Tj ET";
+    for left in [128, 165, 175] {
+        let field = format!("/Subtype/Widget/FT/Tx/T(a)/Rect[{left} 696 260 712]/V(Warfarin)");
+        let pages = read(&pdf_with_annotations(text, &[&field]));
+        let expected = ["Medication:", "Allergies: None", "Warfarin"];
+        assert_eq!(text_of(&pages), expected, "{left}");
+    }
+    let pages = text.replace("Allergies: None", "Allergies:");
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[160 696 260 712]/V(Warfarin)";
+    let pages = read(&pdf_with_annotations(&pages, &[field]));
+    assert_eq!(text_of(&pages), ["Medication:", "Allergies:", "Warfarin"]);
+}
+
+#[test]
+fn does_not_attach_a_yes_or_no_box_to_an_instruction() {
+    let check_box = |left: u32, state: &str| {
+        let right = left + 12;
+        format!(
+            "/Subtype/Widget/FT/Btn/T(b{left})/Rect[{left} 696 {right} 708]/V/{state}/AS/{state}"
+        )
+    };
+    // The checked box is below "No", so the patient must not stop aspirin.
+    let text = "BT /F1 10 Tf 110 720 Td (No) Tj 22 0 Td (Yes) Tj ET
+        BT /F1 10 Tf 54 700 Td (Stop aspirin) Tj ET";
+    let boxes = [check_box(114, "Yes"), check_box(134, "Off")];
+    let pages = read(&pdf_with_annotations(text, &[&boxes[0], &boxes[1]]));
+    assert_eq!(text_of(&pages), ["No Yes", "Stop aspirin", "☑", "☐"]);
+
+    // The same with the boxes before the text.
+    let text = "BT /F1 10 Tf 54 720 Td (No) Tj 20 0 Td (Yes) Tj ET
+        BT /F1 10 Tf 92 700 Td (Stop aspirin) Tj ET";
+    let boxes = [check_box(54, "Yes"), check_box(74, "Off")];
+    let pages = read(&pdf_with_annotations(text, &[&boxes[0], &boxes[1]]));
+    assert_eq!(text_of(&pages), ["No Yes", "Stop aspirin", "☑", "☐"]);
+}
+
+#[test]
+fn keeps_a_raised_digit_with_its_number_above_another_number() {
+    for y in [694, 690, 688, 686] {
+        // An exponent as large as its number is not recognized, but it must not disappear.
+        for (size, number) in [(6, "10³"), (8, "10³"), (9, "10³"), (10, "103")] {
+            let pages = read(&small_pdf(&format!(
+                "BT /F1 10 Tf 54 700 Td (WBC 10) Tj /F1 {size} Tf 4 Ts (3) Tj 0 Ts ET
+                BT /F1 10 Tf 85 {y} Td (114) Tj ET"
+            )));
+            let found = text_of(&pages);
+            assert_eq!(found, [&format!("WBC {number}"), "114"], "{size} {y}");
+        }
+    }
+    // A stacked fraction right after a whole number is not a raised digit.
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (take 1) Tj ET BT /F1 6 Tf 82 704.5 Td (1) Tj 0 -6.5 Td (2) Tj ET
+        BT /F1 10 Tf 86 700 Td (tablet) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["take 1 \u{FFFD} tablet"]);
+}
+
+#[test]
+fn does_not_join_a_digit_with_a_sign_below_it() {
+    // PDFium joins these into 1.2, 1<2, and 1-2.
+    for below in [".2", "<2", "-2"] {
+        let pages = read(&small_pdf(&format!(
+            "BT /F1 10 Tf 150 700 Td (1) Tj /F1 6 Tf 0 -3 Td ({below}) Tj ET"
+        )));
+        assert_eq!(text_of(&pages), ["1", below]);
+    }
+}
+
+#[test]
+fn keeps_close_lines_of_numbers() {
+    check_stays_apart(&[(54.0, 700.0, "12.5"), (54.0, 690.0, "100")]);
+    check_stays_apart(&[(54.0, 700.0, "Take 12.5"), (86.0, 690.0, "100 mg")]);
+    check_stays_apart(&[(54.0, 700.0, "104"), (54.0, 690.0, "139")]);
+    check_stays_apart(&[(54.0, 700.0, "104"), (54.0, 690.0, "5.2")]);
+    // Withholding only the 5 would leave 12, even with text at a height in between.
+    // PDFium joins "mg" with the nearest line.
+    let found = placed(&[
+        (54.0, 700.0, "12.5"),
+        (54.0, 690.0, "100"),
+        (85.0, 695.0, "mg"),
+    ]);
+    assert_eq!(found, ["12.5", "100 mg"]);
+}
+
+#[test]
+fn withholds_widely_spaced_stacked_digits_beside_text() {
+    // The digits are as far apart as two lines, but the text beside them stands in between.
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (take) Tj ET
+        BT /F1 6 Tf 78 706 Td (1) Tj 0 -9 Td (2) Tj ET
+        BT /F1 10 Tf 86 700 Td (tablet) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["take \u{FFFD} tablet"]);
+}
+
+#[test]
+fn withholds_digits_that_stand_above_each_other() {
+    // PDFium joins these into numbers such as 12, 21, and 1281.
+    let digits = [
+        "150 704 Td (1) Tj 0 -5.5 Td (2)",
+        "150 704 Td (1) Tj 0 -6 Td (2)",
+        "150 704 Td (1) Tj 1.7 -6 Td (2)",
+        "150 698 Td (2) Tj 0 6 Td (1)",
+        "155 698 Td (128) Tj 3.33 6 Td (1)",
+    ];
+    for digits in digits {
+        let pages = read(&small_pdf(&format!(
+            "BT /F1 10 Tf 54 715 Td (Test) Tj 0 -15 Td (Ratio) Tj 96 15 Td (Result) Tj ET
+            BT /F1 6 Tf {digits} Tj ET
+            149 703 5 .5 re f
+            BT /F1 10 Tf 220 715 Td (Units) Tj 0 -15 Td (mg) Tj ET",
+        )));
+        let found = text_of(&pages);
+        let text = found.join(" ");
+        assert!(text.contains('\u{FFFD}'), "{digits}: {found:?}");
+        assert!(
+            !text.contains(|c: char| c.is_ascii_digit()),
+            "{digits}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn withholds_stacked_numbers_as_large_as_the_text() {
+    let pages = read(&small_pdf(
+        "BT /F1 10 Tf 54 700 Td (1) Tj -2.78 -11 Td ( 2) Tj ET 54 698 5.5 0.5 re f
+        BT /F1 10 Tf 72 694 Td (mg) Tj ET",
+    ));
+    assert_eq!(text_of(&pages), ["\u{FFFD} mg"]);
+}
+
+#[test]
+fn does_not_make_a_fraction_from_an_underlined_number_in_small_print() {
+    let pages = read(&small_pdf(
+        "BT /F1 8 Tf 54 700 Td (1) Tj -2.224 -14 Td ( 2) Tj ET 54 698 5.5 0.5 re f
+        BT /F1 10 Tf 72 693 Td (mg) Tj ET",
+    ));
+    assert!(!text_of(&pages).join(" ").contains("1/2"));
+}
+
+#[test]
+fn puts_a_field_after_its_row_in_any_drawing_order() {
+    let text = "BT /F1 10 Tf 54 670 Td (Footer) Tj 0 30 Td (Dose:) Tj ET";
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 180 712]/V(5 mg)";
+    let pages = read(&pdf_with_annotations(text, &[field]));
+    assert_eq!(text_of(&pages), ["Footer", "Dose:", "5 mg"]);
 }

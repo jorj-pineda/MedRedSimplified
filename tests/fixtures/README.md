@@ -17,6 +17,8 @@ In the JSON files:
 - `start` counts characters from 0 within that line.
 - `text` is the exact source text. An extracted value must match it character for character.
 - `date_order` is `month_first` when the document settles the order of its dates. It is `ambiguous` when nothing in the document does.
+  It is `none` when the document has no dates.
+- `☑` and `☐` at the start of a line stand for a checked box and an empty one.
 - A checklist item lists every line that it covers.
 
 ## Hard cases
@@ -36,3 +38,38 @@ In the JSON files:
 | Comparison signs | `<0.01`, `>60` |
 | Trailing zero | `0.90` |
 | Printed flags | `H`, `L` |
+| Table drawn one column at a time | `lab-columns.pdf`, with three results that have no flag. The later columns stand 1.5 points lower. |
+| Raised fraction | `1/2` in `raised-fractions.pdf`, drawn around a slash and as a stack with a bar |
+| Raised fraction right after a whole number | `1 1/2 tablets`, which must not become `11/2` |
+| Fraction as one character | `1½ tablets` |
+| Filled form fields | The medicine, dose, frequency, and date in `form-fields.pdf` |
+| Check boxes | One checked instruction and one that is not checked |
+
+## What the reader got wrong before
+
+Recorded on December 24, 2026, before the reader used positions. The page image was right in every case. The app showed only the note it puts on every page, that text may be missing or out of order.
+
+| Document | What the page shows | What the reader extracted then |
+|---|---|---|
+| `lab-columns` | `TSH 0.21 L uIU/mL 0.40-4.50` in one row | Each cell on its own line, one column after another. The three flags followed each other, so nothing showed which test each one belongs to. |
+| `raised-fractions` | `take 1 1/2 tablets` | `take 11`, then `/2 tablets` on the next line |
+| `raised-fractions` | `take 1/2 tablet`, around a slash | `take 1`, then `/2 tablet` on the next line |
+| `raised-fractions` | `take 1/2 tablet`, as a stack | `take 1`, then `2`, then `tablet` |
+| `form-fields` | `How much: 10 mg` | `How much:` |
+| `form-fields` | An empty box beside `Stay in bed for 3 days.` | The instruction, with no sign that it does not apply |
+
+The tests in [pdf.rs](../../src-tauri/crates/extraction/tests/pdf.rs) now check the text of all three documents. The table in `lab-columns` still comes out in the same way.
+
+In `raised-fractions`, the stacked `1/2` is now `�`, because its position does not prove that it is a fraction. In `form-fields`, each value and each box is now on its own line after the text of its row, because its position does not prove which label it belongs to. The `.txt` file shows what a person reads.
+
+## Layouts that can still go wrong
+
+- The rows of a table that is drawn one column at a time are not put back together. Most cells are on lines of their own, but PDFium can join some neighbors. The text cannot show which cells belong together. One test with results in two units looks the same as two tests, and `Not detected` on two lines looks like two results. Joining the rows needs other evidence, such as the lines around them.
+- A raised digit as large as the number before it is not recognized, so 10³ becomes `103`.
+- A digit that stands higher than its number can be read as part of a fraction, so the date `11/2/2026` can become `1 1/2/2026`. This needs one raised digit inside the month or the day.
+- In steeply slanted text, a slightly smaller digit can become a raised one, so `10` can become `1⁰`.
+- If the PDF draws two columns row by row, PDFium joins them into one line, and the reader cannot tell.
+- Digits stacked above each other become `�` when other text stands at a height between them, as it does beside a fraction with a bar. Without such text, or if a character touches the digits, as in `12.5`, they stay two separate numbers, because compact lines can be just as close. Much larger text in another column, such as a heading, can also turn two compact numbers into `�`.
+- A form field gives its stored value, and a list gives the label of the chosen entry. A damaged or misleading PDF can draw something else.
+- Typed notes, stamps, and signature fields become `�`.
+- On pages that the PDF turns sideways, fractions are not repaired, and form fields come last.
