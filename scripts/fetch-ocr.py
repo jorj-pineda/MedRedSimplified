@@ -5,7 +5,10 @@
 
 Run from any folder: uv run scripts/fetch-ocr.py
 
-Every file is checked before use. docs/ocr.md records the license of each one.
+Every download is checked before it is installed, and every installed file is checked again on each
+run. docs/ocr.md records the license of each file.
+
+This script is in Python because the ONNX Runtime archive is raw LZMA2 data, which Node cannot unpack.
 
 Do not replace the library with Microsoft's official build, because that one sends usage data.
 scripts/check-no-upload.js looks for the code that does it. To update the library, take the address
@@ -32,10 +35,15 @@ FILES = {
 
 # ONNX Runtime 1.31.0, built by the `ort` project without telemetry.
 RUNTIME = "https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/"
+# The first checksum is for the archive, and the second one for the library inside it.
 LIBRARIES = {
-    ("Darwin", "arm64"): ("libonnxruntime.a", RUNTIME + "aarch64-apple-darwin+coreml.tar.lzma2", "4033efca0e6c1606bd2ec3870d4cb19d0dba0ad0160dbfb616e66cae969ed68c"),
-    ("Windows", "AMD64"): ("onnxruntime.lib", RUNTIME + "x86_64-pc-windows-msvc+directml.tar.lzma2", "f99aaef23f12986abb05924c944d8433521263ad756b462df762a5a982c98405"),
+    ("Darwin", "arm64"): ("libonnxruntime.a", RUNTIME + "aarch64-apple-darwin+coreml.tar.lzma2", "4033efca0e6c1606bd2ec3870d4cb19d0dba0ad0160dbfb616e66cae969ed68c", "8a9d7b9ce57feaa0456df9b5c158c4c0ff948925edb58f523126a3bf27136641"),
+    ("Windows", "AMD64"): ("onnxruntime.lib", RUNTIME + "x86_64-pc-windows-msvc+directml.tar.lzma2", "f99aaef23f12986abb05924c944d8433521263ad756b462df762a5a982c98405", "62264c006c6071c95d0a2a08e50082015f8da1dfa2de08a8909086c6f76d0a47"),
 }
+
+
+def checksum(data):
+    return hashlib.sha256(data).hexdigest()
 
 
 def download(url, sha256):
@@ -43,9 +51,8 @@ def download(url, sha256):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=60) as response:
         data = response.read()
-    found = hashlib.sha256(data).hexdigest()
-    if found != sha256:
-        sys.exit(f"{url} has checksum {found}, expected {sha256}")
+    if checksum(data) != sha256:
+        sys.exit(f"{url} has checksum {checksum(data)}, expected {sha256}")
     return data
 
 
@@ -56,14 +63,14 @@ def unpack(archive, name):
     return tarfile.open(fileobj=io.BytesIO(tar)).extractfile(name).read()
 
 
-def install(name, url, sha256, prepare=lambda data: data):
-    stamp = FOLDER / f"{name}.sha256"
-    if (FOLDER / name).exists() and stamp.exists() and stamp.read_text() == sha256:
-        print(f"{name} is already in place")
-        return
-    stamp.unlink(missing_ok=True)
-    (FOLDER / name).write_bytes(prepare(download(url, sha256)))
-    stamp.write_text(sha256)
+def is_installed(name, sha256):
+    """Whether the file is in place and nothing has changed it."""
+    file = FOLDER / name
+    return file.exists() and checksum(file.read_bytes()) == sha256
+
+
+def install(name, data):
+    (FOLDER / name).write_bytes(data)
     print(f"Installed {name}")
 
 
@@ -72,6 +79,13 @@ if system not in LIBRARIES:
     sys.exit(f"No ONNX Runtime build for {system}")
 FOLDER.mkdir(parents=True, exist_ok=True)
 for name, (url, sha256) in FILES.items():
-    install(name, url, sha256)
-library, url, sha256 = LIBRARIES[system]
-install(library, url, sha256, lambda archive: unpack(archive, library))
+    if not is_installed(name, sha256):
+        install(name, download(url, sha256))
+
+library, url, archive_sha256, library_sha256 = LIBRARIES[system]
+if not is_installed(library, library_sha256):
+    data = unpack(download(url, archive_sha256), library)
+    if checksum(data) != library_sha256:
+        sys.exit(f"{library} has checksum {checksum(data)}, expected {library_sha256}")
+    install(library, data)
+print("The OCR files are in place")
