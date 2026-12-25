@@ -14,6 +14,7 @@ Every name, date, and result is invented. Never add text from a real document.
 
 import json
 import re
+from itertools import groupby
 from pathlib import Path
 
 import numpy as np
@@ -126,6 +127,49 @@ LAB_REPORT = [
     body("H = above the reference range. L = below the reference range."),
 ]
 
+# The next three documents hold layouts that a reader can get wrong. The expected text is what a person reads on the page.
+LAB_COLUMNS = [
+    body("Synthetic test document. The patient and all details are invented."),
+    title("Example Valley Laboratory: Lipid and Thyroid Report"),
+    body("Patient: Jane Doe    Collected: {date|03/04/2026}"),
+    heading("Results"),
+    {"style": "body", "cells": ["Test", "Result", "Flag", "Units", "Reference range"]},
+    result("Total cholesterol", "212", "H", "mg/dL", "<200"),
+    result("HDL cholesterol", "48", None, "mg/dL", ">39"),
+    result("LDL cholesterol", "131", "H", "mg/dL", "<100"),
+    result("Triglycerides", "145", None, "mg/dL", "<150"),
+    result("TSH", "0.21", "L", "uIU/mL", "0.40-4.50"),
+    result("Free T4", "1.4", None, "ng/dL", "0.8-1.8"),
+    heading("Key"),
+    body("H = above the reference range. L = below the reference range."),
+]
+
+RAISED_FRACTIONS = [
+    body("Synthetic test document. The patient and all details are invented."),
+    title("Example Valley Hospital: Medicine Changes"),
+    # Small raised and lowered digits around a slash.
+    {**body("{drug|Metoprolol tartrate} {dose|25 mg}: take {dose|1/2 tablet} {frequency|twice a day}."), "fraction": "raised"},
+    # The same, right after a whole number. The page shows one and a half, not eleven halves.
+    {**body("{drug|Warfarin} {dose|5 mg}: take {dose|1 1/2 tablets} {frequency|every evening}."), "fraction": "raised"},
+    # One digit above a drawn bar and one below it. The PDF holds no slash.
+    {**body("{drug|Furosemide} {dose|40 mg}: take {dose|1/2 tablet} {frequency|every morning}."), "fraction": "stacked"},
+    # One character that holds the whole fraction.
+    body("{drug|Levothyroxine} {dose|50 mcg}: take {dose|1\u00bd tablets} {frequency|every morning}."),
+    body("Call the clinic if you have questions."),
+]
+
+FORM_FIELDS = [
+    body("Synthetic test document. The patient and all details are invented."),
+    title("Example Valley Clinic: Going Home Form"),
+    {**body("Medicine: {drug|Lisinopril}"), "field": "text"},
+    {**body("How much: {dose|10 mg}"), "field": "text"},
+    {**body("How often: {frequency|once daily}"), "field": "text"},
+    {**body("Next visit: {date|04/15/2026}"), "field": "text"},
+    heading("Your doctor checked the boxes that apply to you"),
+    {**body("☑ {negation|Do not} drive for {duration|48 hours}."), "field": "checked"},
+    {**body("☐ Stay in bed for {duration|3 days}."), "field": "unchecked"},
+]
+
 
 def plain(text):
     return MARK.sub(lambda match: match[2], text)
@@ -138,20 +182,96 @@ def check_marks(cell):
         raise SystemExit(f"Unmarked number or negation: {cell}")
 
 
-def write_document(name, date_order, source):
+def draw_row(canvas, row):
+    canvas.setFont(row["font"], row["size"])
+    for x, cell in row["cells"]:
+        canvas.drawString(x, row["y"], plain(cell))
+
+
+def draw_rows(canvas, rows):
+    for row in rows:
+        draw_row(canvas, row)
+
+
+def draw_tables_by_column(canvas, rows):
+    """Draw every cell of one table column before the next column.
+
+    The later columns stand a little lower, as they do when each cell is laid out by itself.
+    """
+    for is_table, group in groupby(rows, key=lambda row: len(row["cells"]) > 1):
+        group = list(group)
+        if is_table:
+            cells = sorted(((x, row, cell) for row in group for x, cell in row["cells"]), key=lambda placed: placed[0])
+            group = [{**row, "y": row["y"] - (1.5 if x > LEFT else 0), "cells": [(x, cell)]} for x, row, cell in cells]
+        draw_rows(canvas, group)
+
+
+def draw_fractions(canvas, rows):
+    for row in rows:
+        style = row["source"].get("fraction")
+        if not style:
+            draw_row(canvas, row)
+            continue
+        [(x, cell)] = row["cells"]
+        y, size = row["y"], row["size"]
+        small = size * 0.6
+
+        def draw(text, x, y, size):
+            canvas.setFont(row["font"], size)
+            canvas.drawString(x, y, text)
+            return x + canvas.stringWidth(text, row["font"], size)
+
+        # The space before a fraction is not drawn, because the raised digit already sets it apart.
+        for part in re.split(r"(?:(?<=\d) )?(\d/\d)", plain(cell)):
+            if not re.fullmatch(r"\d/\d", part):
+                x = draw(part, x, y, size)
+            elif style == "raised":
+                x = draw(part[0], x, y + size * 0.35, small)
+                x = draw("/", x, y, size)
+                x = draw(part[2], x, y, small)
+            else:
+                draw(part[0], x, y + size * 0.45, small)
+                end = draw(part[2], x, y - size * 0.2, small)
+                canvas.setLineWidth(0.5)
+                canvas.line(x, y + size * 0.33, end, y + size * 0.33)
+                x = end
+
+
+def draw_form(canvas, rows):
+    """Put the value in a form field, or draw a check box before the text."""
+    form = canvas.acroForm
+    for number, row in enumerate(rows):
+        kind = row["source"].get("field")
+        if not kind:
+            draw_row(canvas, row)
+            continue
+        [(x, cell)] = row["cells"]
+        name, y = f"field{number}", row["y"]
+        if kind == "text":
+            label, value = cell[: cell.index("{")], plain(cell[cell.index("{") :])
+            draw_row(canvas, {**row, "cells": [(x, label)]})
+            form.textfield(name=name, value=value, x=130, y=y - 3, width=150, height=14, fontName="Helvetica", fontSize=10, borderWidth=0.5)
+        else:
+            form.checkbox(name=name, checked=kind == "checked", x=x, y=y - 2, size=11, buttonStyle="cross", borderWidth=0.5)
+            draw_row(canvas, {**row, "cells": [(x + 18, cell[2:])]})
+
+
+def write_document(name, date_order, source, draw=draw_rows):
     canvas = Canvas(str(OUTPUT / f"{name}.pdf"), pagesize=letter, invariant=1)
     canvas.setTitle(f"Synthetic test document: {name}")
     lines, values, checklist, results = [], [], [], []
     page, y = 1, TOP
+    rows = []
 
     for row in source:
         if row == PAGE_BREAK:
+            draw(canvas, rows)
+            rows = []
             canvas.showPage()
             page, y = page + 1, TOP
             continue
 
         font, size, height = STYLES[row["style"]]
-        canvas.setFont(font, size)
         y -= height
         if y < BOTTOM:
             raise SystemExit(f"{name}: page {page} is too long")
@@ -159,13 +279,14 @@ def write_document(name, date_order, source):
         cells = row["cells"]
         columns = TABLE_COLUMNS if len(cells) > 1 else (LEFT,)
         number, text = len(lines) + 1, ""
+        rows.append({"font": font, "size": size, "y": y, "cells": [], "source": row})
         for x, cell in zip(columns, cells, strict=True):
             if not cell:
                 continue
             check_marks(cell)
             if x + canvas.stringWidth(plain(cell), font, size) > letter[0] - LEFT:
                 raise SystemExit(f"{name}: line is too wide: {cell}")
-            canvas.drawString(x, y, plain(cell))
+            rows[-1]["cells"].append((x, cell))
             text += " " if text else ""
             for match in MARK.finditer(cell):
                 start = len(text) + len(plain(cell[: match.start()]))
@@ -180,6 +301,7 @@ def write_document(name, date_order, source):
         if "result" in row:
             results.append({**row["result"], "line": number})
 
+    draw(canvas, rows)
     canvas.save()
     expected = {"date_order": date_order, "values": values, "checklist": checklist, "lab_results": results}
     (OUTPUT / f"{name}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
@@ -212,3 +334,7 @@ write_document("lab-report", "ambiguous", LAB_REPORT)
 write_scans("discharge-summary")
 write_scans("lab-report")
 save_scan("blank", np.full((1650, 1275), 255))
+write_document("lab-columns", "ambiguous", LAB_COLUMNS, draw_tables_by_column)
+write_document("raised-fractions", "none", RAISED_FRACTIONS, draw_fractions)
+# 04/15/2026 can only be month first.
+write_document("form-fields", "month_first", FORM_FIELDS, draw_form)

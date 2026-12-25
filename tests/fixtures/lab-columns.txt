@@ -1,0 +1,13 @@
+Synthetic test document. The patient and all details are invented.
+Example Valley Laboratory: Lipid and Thyroid Report
+Patient: Jane Doe    Collected: 03/04/2026
+Results
+Test Result Flag Units Reference range
+Total cholesterol 212 H mg/dL <200
+HDL cholesterol 48 mg/dL >39
+LDL cholesterol 131 H mg/dL <100
+Triglycerides 145 mg/dL <150
+TSH 0.21 L uIU/mL 0.40-4.50
+Free T4 1.4 ng/dL 0.8-1.8
+Key
+H = above the reference range. L = below the reference range.

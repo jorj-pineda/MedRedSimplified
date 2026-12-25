@@ -1,0 +1,252 @@
+{
+  "date_order": "ambiguous",
+  "values": [
+    {
+      "kind": "date",
+      "text": "03/04/2026",
+      "page": 1,
+      "line": 3,
+      "start": 32
+    },
+    {
+      "kind": "test_name",
+      "text": "Total cholesterol",
+      "page": 1,
+      "line": 6,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "212",
+      "page": 1,
+      "line": 6,
+      "start": 18
+    },
+    {
+      "kind": "flag",
+      "text": "H",
+      "page": 1,
+      "line": 6,
+      "start": 22
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 6,
+      "start": 24
+    },
+    {
+      "kind": "reference_range",
+      "text": "<200",
+      "page": 1,
+      "line": 6,
+      "start": 30
+    },
+    {
+      "kind": "test_name",
+      "text": "HDL cholesterol",
+      "page": 1,
+      "line": 7,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "48",
+      "page": 1,
+      "line": 7,
+      "start": 16
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 7,
+      "start": 19
+    },
+    {
+      "kind": "reference_range",
+      "text": ">39",
+      "page": 1,
+      "line": 7,
+      "start": 25
+    },
+    {
+      "kind": "test_name",
+      "text": "LDL cholesterol",
+      "page": 1,
+      "line": 8,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "131",
+      "page": 1,
+      "line": 8,
+      "start": 16
+    },
+    {
+      "kind": "flag",
+      "text": "H",
+      "page": 1,
+      "line": 8,
+      "start": 20
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 8,
+      "start": 22
+    },
+    {
+      "kind": "reference_range",
+      "text": "<100",
+      "page": 1,
+      "line": 8,
+      "start": 28
+    },
+    {
+      "kind": "test_name",
+      "text": "Triglycerides",
+      "page": 1,
+      "line": 9,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "145",
+      "page": 1,
+      "line": 9,
+      "start": 14
+    },
+    {
+      "kind": "unit",
+      "text": "mg/dL",
+      "page": 1,
+      "line": 9,
+      "start": 18
+    },
+    {
+      "kind": "reference_range",
+      "text": "<150",
+      "page": 1,
+      "line": 9,
+      "start": 24
+    },
+    {
+      "kind": "test_name",
+      "text": "TSH",
+      "page": 1,
+      "line": 10,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "0.21",
+      "page": 1,
+      "line": 10,
+      "start": 4
+    },
+    {
+      "kind": "flag",
+      "text": "L",
+      "page": 1,
+      "line": 10,
+      "start": 9
+    },
+    {
+      "kind": "unit",
+      "text": "uIU/mL",
+      "page": 1,
+      "line": 10,
+      "start": 11
+    },
+    {
+      "kind": "reference_range",
+      "text": "0.40-4.50",
+      "page": 1,
+      "line": 10,
+      "start": 18
+    },
+    {
+      "kind": "test_name",
+      "text": "Free T4",
+      "page": 1,
+      "line": 11,
+      "start": 0
+    },
+    {
+      "kind": "lab_value",
+      "text": "1.4",
+      "page": 1,
+      "line": 11,
+      "start": 8
+    },
+    {
+      "kind": "unit",
+      "text": "ng/dL",
+      "page": 1,
+      "line": 11,
+      "start": 12
+    },
+    {
+      "kind": "reference_range",
+      "text": "0.8-1.8",
+      "page": 1,
+      "line": 11,
+      "start": 18
+    }
+  ],
+  "checklist": [],
+  "lab_results": [
+    {
+      "test": "Total cholesterol",
+      "value": "212",
+      "flag": "H",
+      "unit": "mg/dL",
+      "reference_range": "<200",
+      "line": 6
+    },
+    {
+      "test": "HDL cholesterol",
+      "value": "48",
+      "flag": null,
+      "unit": "mg/dL",
+      "reference_range": ">39",
+      "line": 7
+    },
+    {
+      "test": "LDL cholesterol",
+      "value": "131",
+      "flag": "H",
+      "unit": "mg/dL",
+      "reference_range": "<100",
+      "line": 8
+    },
+    {
+      "test": "Triglycerides",
+      "value": "145",
+      "flag": null,
+      "unit": "mg/dL",
+      "reference_range": "<150",
+      "line": 9
+    },
+    {
+      "test": "TSH",
+      "value": "0.21",
+      "flag": "L",
+      "unit": "uIU/mL",
+      "reference_range": "0.40-4.50",
+      "line": 10
+    },
+    {
+      "test": "Free T4",
+      "value": "1.4",
+      "flag": null,
+      "unit": "ng/dL",
+      "reference_range": "0.8-1.8",
+      "line": 11
+    }
+  ]
+}

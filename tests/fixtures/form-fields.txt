@@ -1,0 +1,9 @@
+Synthetic test document. The patient and all details are invented.
+Example Valley Clinic: Going Home Form
+Medicine: Lisinopril
+How much: 10 mg
+How often: once daily
+Next visit: 04/15/2026
+Your doctor checked the boxes that apply to you
+☑ Do not drive for 48 hours.
+☐ Stay in bed for 3 days.

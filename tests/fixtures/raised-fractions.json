@@ -1,0 +1,119 @@
+{
+  "date_order": "none",
+  "values": [
+    {
+      "kind": "drug",
+      "text": "Metoprolol tartrate",
+      "page": 1,
+      "line": 3,
+      "start": 0
+    },
+    {
+      "kind": "dose",
+      "text": "25 mg",
+      "page": 1,
+      "line": 3,
+      "start": 20
+    },
+    {
+      "kind": "dose",
+      "text": "1/2 tablet",
+      "page": 1,
+      "line": 3,
+      "start": 32
+    },
+    {
+      "kind": "frequency",
+      "text": "twice a day",
+      "page": 1,
+      "line": 3,
+      "start": 43
+    },
+    {
+      "kind": "drug",
+      "text": "Warfarin",
+      "page": 1,
+      "line": 4,
+      "start": 0
+    },
+    {
+      "kind": "dose",
+      "text": "5 mg",
+      "page": 1,
+      "line": 4,
+      "start": 9
+    },
+    {
+      "kind": "dose",
+      "text": "1 1/2 tablets",
+      "page": 1,
+      "line": 4,
+      "start": 20
+    },
+    {
+      "kind": "frequency",
+      "text": "every evening",
+      "page": 1,
+      "line": 4,
+      "start": 34
+    },
+    {
+      "kind": "drug",
+      "text": "Furosemide",
+      "page": 1,
+      "line": 5,
+      "start": 0
+    },
+    {
+      "kind": "dose",
+      "text": "40 mg",
+      "page": 1,
+      "line": 5,
+      "start": 11
+    },
+    {
+      "kind": "dose",
+      "text": "1/2 tablet",
+      "page": 1,
+      "line": 5,
+      "start": 23
+    },
+    {
+      "kind": "frequency",
+      "text": "every morning",
+      "page": 1,
+      "line": 5,
+      "start": 34
+    },
+    {
+      "kind": "drug",
+      "text": "Levothyroxine",
+      "page": 1,
+      "line": 6,
+      "start": 0
+    },
+    {
+      "kind": "dose",
+      "text": "50 mcg",
+      "page": 1,
+      "line": 6,
+      "start": 14
+    },
+    {
+      "kind": "dose",
+      "text": "1½ tablets",
+      "page": 1,
+      "line": 6,
+      "start": 27
+    },
+    {
+      "kind": "frequency",
+      "text": "every morning",
+      "page": 1,
+      "line": 6,
+      "start": 38
+    }
+  ],
+  "checklist": [],
+  "lab_results": []
+}
