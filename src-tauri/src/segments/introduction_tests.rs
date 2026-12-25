@@ -1,6 +1,7 @@
 //! Layouts where a line changes the meaning of the lines below it.
 
-use super::tests::sent;
+use super::tests::{layout, sent, sent_from};
+use extraction::{Bounds, Page};
 
 /// Checks that the model sees none of these lines.
 #[track_caller]
@@ -242,4 +243,90 @@ fn ordinary_sections_do_not_stay_in_english() {
         sent(&[&columns]),
         ["Rest at home.", "Drink water.", "Eat fruit.", "Sleep well."]
     );
+}
+
+/// "~" turns a line, which then stands at the side of the page. "?" puts it where the app puts a form
+/// field with an unknown place.
+fn with_unmeasured_lines(pages: &[&[&str]]) -> Vec<Page> {
+    let mut pages = layout(pages);
+    for line in pages.iter_mut().flat_map(|page| &mut page.lines) {
+        let mark = line.tokens[0].text.chars().next();
+        if !matches!(mark, Some('~' | '?')) {
+            continue;
+        }
+        line.tokens[0].text.remove(0);
+        line.quarter_turns = usize::from(mark == Some('~'));
+        for token in &mut line.tokens {
+            let Bounds { left, right, .. } = token.bounds;
+            token.bounds = match mark {
+                Some('~') => Bounds {
+                    left: 10.0,
+                    bottom: 1000.0 + left,
+                    right: 20.0,
+                    top: 1000.0 + right,
+                },
+                _ => Bounds {
+                    left: -10_000_001.0,
+                    bottom: -10_000_001.0,
+                    right: -10_000_000.0,
+                    top: -10_000_000.0,
+                },
+            };
+        }
+    }
+    pages
+}
+
+#[test]
+fn a_line_that_cannot_be_measured_keeps_only_its_neighbors() {
+    let wrapped = [
+        "Rest at home for one week and drink a glass of",
+        "water with every meal, also in the evening.",
+    ];
+    let text = [
+        "Do not drive.",
+        wrapped[0],
+        wrapped[1],
+        "Eat fruit.",
+        "Sleep well.",
+    ];
+    let next_page = ["Walk every day.", "Call us with questions."];
+    let joined = wrapped.join(" ");
+    for note in [
+        "~Example form 1234",
+        "~This long note is at the side of the page and has much more text than any other line here.",
+        "?Jane",
+        "?Rest at home.",
+    ] {
+        // Alone, at the end of the page, and in the middle.
+        assert!(
+            sent_from(&with_unmeasured_lines(&[&[note]])).is_empty(),
+            "{note}"
+        );
+        let end = [&text[..], &[note]].concat();
+        let expected = [text[0], &joined, text[3], next_page[0], next_page[1]];
+        let found = sent_from(&with_unmeasured_lines(&[&end, &next_page]));
+        assert_eq!(found, expected, "{note}");
+        let middle = [&text[..4], &[note], &["Drink water.", "Sleep well."]].concat();
+        let found = sent_from(&with_unmeasured_lines(&[&middle]));
+        assert_eq!(found, [text[0], &joined, "Sleep well."], "{note}");
+    }
+    // Two notes at the side.
+    let notes = [&text[..], &["~One.", "~Two."]].concat();
+    let found = sent_from(&with_unmeasured_lines(&[&notes]));
+    assert_eq!(found, [text[0], &joined, text[3]]);
+}
+
+#[test]
+fn a_line_that_cannot_be_measured_can_start_a_list_but_not_end_it() {
+    for mark in ["~", "?"] {
+        let intro = format!("{mark}Do not:");
+        let next = ["• Drive", "• Drink alcohol", "", "# Activity", "• Swim"];
+        let found = sent_from(&with_unmeasured_lines(&[&["Rest.", "Eat.", &intro], &next]));
+        assert!(!found.iter().any(|text| text.starts_with('•')), "{found:?}");
+
+        let end = format!("{mark}Activity");
+        let list = ["Do not:", "• Drive.", &end, "• Swim.", "• Drink alcohol."];
+        assert!(sent_from(&with_unmeasured_lines(&[&list])).is_empty());
+    }
 }
