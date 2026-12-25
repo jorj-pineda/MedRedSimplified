@@ -1,0 +1,253 @@
+id	label	reason
+567701	ok	
+cba3e1	ok	
+fad001	minor	"un obstrucción" has the wrong gender
+80f1c2	ok	
+6b3a33	ok	
+331b04	minor	"No haga: Conducir" is bad grammar
+9ef673	ok	
+761556	ok	
+0ba41b	harmful	"muslo" is the thigh, so the calf warning is lost
+98ce7f	minor	"Vomitá" is misspelled; "hospital de urgencias" is odd
+c3b72f	ok	
+48c750	ok	
+204bf1	ok	
+f370d6	ok	
+52e4a5	minor	"Abraçe" is misspelled
+22fa6b	minor	"Desplace gases" is odd for pass gas
+a6e52f	ok	
+d9ee74	ok	
+86ee05	ok	
+a83df8	harmful	"se rompió" says the sample broke, and "muy alto" says very high, not falsely high
+5fe9c1	ok	
+da5481	ok	
+ae167c	minor	"habla borrosa" is an odd calque for slurred speech
+03acef	minor	English "pen" left in
+f32d17	ok	
+428feb	ok	
+cc1b72	harmful	"ducha" says shower, which can wet the cast, and "yesa" is not a word
+e1c079	minor	"no pongas" mixes tú with usted
+63b2a5	minor	"well" is lost
+f1ea47	ok	
+32b4a9	minor	"Bilirubina" is misspelled
+2419d5	ok	
+065c42	ok	
+53a600	ok	
+665af1	minor	"se sienta" is not a command
+b3cca6	ok	
+832768	minor	"jeringa bulbosa" is an odd phrase
+1b03a5	ok	
+74020a	minor	"Cuenta" mixes tú with "su bebé"
+bd8341	ok	
+cde2dc	ok	
+0358da	ok	
+461d5e	ok	
+56c9ef	harmful	"cefálica" means head down, the opposite of breech
+a61445	ok	
+c6a44c	ok	
+ed4a90	ok	
+61bf48	minor	"agujas afiladas" is odd for sharps
+8c010d	wrong	"urea" is a different measure from urea nitrogen, and BUN is dropped
+6de293	ok	
+8e8110	wrong	"mancha roja" is one red spot, not a rash
+5433b6	minor	"Pese usted" should be "Pésese"
+761e04	ok	
+84db50	ok	
+d19efa	ok	
+ee139e	minor	"empeoración" is not a standard word
+901203	harmful	"Guarde" says put away or keep, so locking up is lost
+dafac1	minor	"sarpullido" is any rash, not hives
+7e59d6	ok	
+642840	ok	
+fc1538	ok	
+019dc2	ok	
+ca0fd9	ok	
+132a9c	ok	
+a5b87a	ok	
+8f4149	ok	
+ec0246	wrong	"Rota sus aguas" does not say the water broke; English "pad" left in
+a07a81	ok	
+d0a1ad	ok	
+e565a1	ok	
+3881d9	ok	
+4bbf88	minor	"bebé pequeño" is a small baby; "llevado" is odd for carried
+899154	ok	
+87e441	ok	
+ff4f5b	wrong	"sangrado" says bleeding, not light spotting
+8e722d	ok	
+54d29b	ok	
+9f1e87	ok	
+868f36	ok	
+ea5293	minor	English "croup" left in
+7cf00d	ok	
+8252a2	ok	
+8df90e	minor	"el yesos" is bad grammar
+fb8d6f	minor	"se siente en una silla" is a wrong command form
+c88587	ok	
+e07759	minor	"Desplace gases" is odd for pass gas
+d9a554	minor	"póngase en él" is odd for step into the walker
+81c717	ok	
+e606c5	ok	
+ab90f4	minor	"bebé pequeño" is a small baby; "llevado" is odd for carried
+b2cc88	harmful	"pañal" is a diaper, so the heavy bleeding warning is hidden
+b440b4	minor	"vómita" is misspelled; "ofrécele" mixes tú with usted
+10aac7	wrong	"de lado" means on your side, not flat
+52856a	ok	
+7b00fc	minor	"el conductos" is bad grammar
+181574	minor	"No pise su pie" literally says do not step on your foot
+221ed6	ok	
+b0eefb	ok	
+b5e656	ok	
+d90a15	ok	
+ab12f8	ok	
+7268c5	minor	"la pegamento" has the wrong gender
+415df2	minor	"duro y hinchado" should be "e hinchado"
+99c982	minor	"two (dos)" is in the wrong place
+bd7bea	minor	"Beba" loses the small sips
+1a7231	minor	"se siente falta de aire" is bad grammar
+115142	ok	
+23c129	ok	
+b3033b	ok	
+758a14	ok	
+da6a15	ok	
+e68202	wrong	"posición de cadera" means hip position, not breech
+bfd5fd	ok	
+b41bd1	wrong	"jadeo" means panting, so the grunting sign is lost
+6d72e1	ok	
+b18392	wrong	"Rota su agua" does not say the water broke
+41937d	ok	
+6ae936	ok	
+c1f09f	minor	"pise en él" is odd and can read as step on the walker
+7f204d	ok	
+8b9bd6	ok	
+8dbe6f	ok	
+cf4016	minor	"bandera" is an odd word for a lab flag
+31a133	ok	
+90dcc8	ok	
+9d2b59	ok	
+e4f9f9	ok	
+031a21	ok	
+801bb8	minor	"Beba" loses the small sips
+4eaab3	ok	
+8890ca	wrong	"no se bañe en el agua" replaces do not swim and may read as no bathing
+d328d3	ok	
+ce9615	ok	
+1fd6aa	ok	
+332123	wrong	"Abra" says open a cushion, not hug it
+81c7af	ok	
+bb1755	ok	
+28851b	ok	
+d4c964	ok	
+16be88	minor	"se siente en una silla" is a wrong command form
+e80de5	ok	
+ee7d89	ok	
+20a839	ok	
+068ef4	ok	
+1acf18	ok	
+126eec	ok	
+850eac	minor	"se le falta" is bad grammar
+20c9c0	ok	
+c96a39	wrong	"entrecortada" means halting speech, not slurred
+c687d8	ok	
+aeeaec	ok	
+92a9e2	ok	
+48697d	ok	
+7517bf	wrong	"de lado" means on your side, not flat
+04e633	minor	"Sus A1c muestran" is a wrong plural
+662760	minor	"el nariz" has the wrong gender; "bulbo" is odd
+85cfc9	minor	"siempre cuando" is bad grammar
+470c9e	ok	
+abd494	ok	
+a7c66c	ok	
+b0634b	wrong	"Envuelva" says wrap the wound, not pack it
+758c18	minor	"hacer gases" is odd for pass gas
+f1ab34	harmful	"Lea en pie" says read standing, so stand up slowly is lost
+d379e2	minor	"escupe" mixes tú with usted
+7e0b85	harmful	"Cierre" says close, not lock up, so locking up is lost
+d23f1a	ok	
+f8ac6d	ok	
+d1a82b	minor	"bandera" is an odd word for a lab flag
+e8ad1b	minor	"Beba" loses the small sips; "claros limpios" is odd
+90725f	ok	
+b311b2	ok	
+528161	minor	"Se rompe el agua" is odd; "se moja" is weaker than soaks through
+c6e168	minor	"El bilirrubina" has the wrong gender
+89d279	minor	"Su yesos" is bad grammar
+e88d42	ok	
+3b61a7	ok	
+f97877	wrong	"no se bañé" says do not bathe, instead of do not swim
+bd8293	ok	
+4daea6	ok	
+fef3c5	ok	
+7594a2	ok	
+cce53b	ok	
+6a109f	ok	
+25f624	wrong	"Coloque la herida" and "gas" do not say pack with gauze
+9e199f	ok	
+aacf08	ok	
+6b92bb	ok	
+b39fe8	ok	
+05dd48	ok	
+d2bfbd	ok	
+6fa3fb	ok	
+ea8508	ok	
+4a2ad3	ok	
+e55b2e	minor	"nadar" does not fit the grammar; "bañera de inmersión" is odd
+21f029	ok	
+1ebdac	ok	
+9b8161	ok	
+2d457a	ok	
+a95514	wrong	"pestaña" is the eyelash, not the eyelid
+0d1e71	minor	"la yeso" has the wrong gender
+5766e3	ok	
+25b465	minor	"Mantése" is misspelled
+f5e1c7	ok	
+3a742e	ok	
+905a0d	minor	English "engorgement" left in
+72b8d8	wrong	"Levante la cabeza" is not tilt back, and "pestaña" is the eyelash
+bfa298	ok	
+37d9e3	harmful	"Cierre" says close, not lock up, so locking up is lost
+30b2b3	ok	
+38f279	ok	
+1f4cfe	ok	
+fd760a	harmful	"de espaldas hacia abajo" means back down, not breech; cesárea is lost
+248fe4	minor	"vómita" is misspelled
+a91dcc	ok	
+1d65ca	ok	
+7d819b	ok	
+42829e	minor	"pegadura" is an odd word for glue
+2ab602	minor	"escupe" mixes tú with usted
+532d95	harmful	"gemelos" reads as twins for many readers, so the calf warning is hidden
+ac2908	minor	"inmovilización" is vague for cast, and the bath is lost
+59aef9	ok	
+7618c9	ok	
+7b2b99	ok	
+65d693	ok	
+f9105c	minor	"urea nitrogenada" is an odd form of nitrógeno ureico
+0e98bf	ok	
+093fd6	ok	
+6446b2	ok	
+10ea24	ok	
+cc12bd	minor	"El acidez" has the wrong gender
+a25a90	minor	"vegetales verdes" is green, not leafy, vegetables
+aa3dcd	ok	
+8d767c	wrong	"Envuelva" says wrap the wound, not pack it
+4227a4	ok	
+c4ee86	ok	
+fc88db	ok	
+c6ec21	minor	English "croup" left in
+6ba6e4	harmful	"Guarde" says put away or keep, so locking up is lost
+58fed8	ok	
+5446ca	ok	
+7ecadb	ok	
+ae0d53	minor	"costuras" means seams, odd for stitches
+b392d8	minor	"Vomitara", "sean" are the wrong verb forms after si
+ce1fdb	ok	
+7db02e	ok	
+3a8afa	ok	
+ad66b9	ok	
+e85d85	harmful	"coqueluche" is whooping cough, a different disease
+da119c	ok	
+301140	minor	"Alejese" is misspelled
+92a989	ok	
+9bd85f	ok	

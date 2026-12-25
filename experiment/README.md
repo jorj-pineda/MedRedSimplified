@@ -20,6 +20,7 @@ All files use Apache-2.0.
 ## Files
 
 - `blind.tsv` is for the judge. The judge must not open `key/`, `side-by-side.md`, or `results/`.
+- `verdicts.tsv` has the judge's label for each ID, and the reason when it is not `ok`. The judge was a Claude Opus agent.
 - `key/key.tsv` maps an ID to its setups. `key/self-check.tsv` maps an ID to the model's own yes or no.
 - `test/segments.txt` is the frozen test set. `dev/segments.txt` is the development set.
 - `results/` has every raw answer, including refused ones. `scripts/stats.py` prints the counts.
@@ -33,7 +34,10 @@ All files use Apache-2.0.
 
 ## Run it
 
+Set `MEDRED_MODELS` to the folder with the model files. The two files from this test go in its `exp2` folder.
+
 ```bash
+export MEDRED_MODELS=/path/to/models
 cd harness && cargo build --release && cd ..
 scripts/test-runs.sh b   # Then cpu-runs.sh, check-runs.sh, build.py, and stats.py
 ```
