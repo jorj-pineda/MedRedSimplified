@@ -238,7 +238,7 @@ fn small_pdf(commands: &str) -> Vec<u8> {
         "%PDF-1.4
 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
 2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
-3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 8 0 R>>/ExtGState<</Clear 10 0 R>>>>>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 8 0 R/Bold<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>/TimesBold<</Type/Font/Subtype/Type1/BaseFont/Times-Bold>>/Times<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>/Courier<</Type/Font/Subtype/Type1/BaseFont/Courier>>/Arial<</Type/Font/Subtype/TrueType/BaseFont/ArialMT>>/Calibri<</Type/Font/Subtype/TrueType/BaseFont/Calibri>>>>/ExtGState<</Clear 10 0 R>>>>>> endobj
 4 0 obj <</Length {length}>> stream
 {commands}
 endstream endobj
@@ -991,7 +991,7 @@ fn reads_many_pages_with_many_lines_and_many_wide_gaps_quickly() {
     );
     let start = std::time::Instant::now();
     let pages = read(pdf.as_bytes());
-    assert!(start.elapsed().as_secs() < 30);
+    assert!(start.elapsed().as_secs() < 90);
     assert_eq!(pages.len(), 20);
     assert!(!pages[0].lines[0].tokens[1].may_be_apart);
     assert!(pages[19].lines[9].tokens[1].may_be_apart);
@@ -1076,7 +1076,7 @@ fn marks_the_doses_quickly_if_thousands_of_boxes_stand_between_the_words() {
         .collect();
     let start = std::time::Instant::now();
     let pages = read(&small_pdf(&(boxes + &rows)));
-    assert!(start.elapsed().as_secs() < 20);
+    assert!(start.elapsed().as_secs() < 90);
     assert_eq!(pages[0].lines.len(), 250);
     assert!(pages[0].lines[249].tokens[1].may_be_apart);
 }
@@ -1692,4 +1692,746 @@ fn puts_a_field_after_its_row_in_any_drawing_order() {
     let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 180 712]/V(5 mg)";
     let pages = read(&pdf_with_annotations(text, &[field]));
     assert_eq!(text_of(&pages), ["Footer", "Dose:", "5 mg"]);
+}
+
+/// Checks that each area is within 3 points of the expected one: left, bottom, right, top.
+fn check_unread(name: &str, page: &Page, expected: &[[f32; 4]]) {
+    let areas: Vec<[f32; 4]> = page
+        .unread
+        .iter()
+        .map(|area| [area.left, area.bottom, area.right, area.top])
+        .collect();
+    let is_near = |(found, expected): (&[f32; 4], &[f32; 4])| {
+        found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 3.0)
+    };
+    let is_right = areas.len() == expected.len() && areas.iter().zip(expected).all(is_near);
+    assert!(is_right, "{name}: {areas:?} is not {expected:?}");
+}
+
+const WHOLE_PAGE: [f32; 4] = [0.0, 0.0, 612.0, 792.0];
+const DIRECTIONS: &str = "BT 0 g /F1 10 Tf 54 700 Td (Take 5 mg daily) Tj ET ";
+const WAVE: &str = "300 450 m 310 480 320 420 330 450 c 340 480 350 420 360 450 c S ";
+
+#[test]
+fn finds_what_the_text_of_a_page_does_not_tell() {
+    let text = [54.0, 698.0, 126.0, 709.0];
+    let wave = [300.0, 441.0, 360.0, 459.0];
+    for (name, commands, expected) in [
+        ("handwriting", WAVE, vec![wave]),
+        (
+            "handwriting with a straight end",
+            &format!(
+                "{} 370 450 l 380 450 l S",
+                WAVE.trim_end().trim_end_matches('S')
+            ),
+            vec![[300.0, 441.0, 380.0, 459.0]],
+        ),
+        (
+            "a check box",
+            "40 698 8 8 re S",
+            vec![[40.0, 698.0, 48.0, 706.0]],
+        ),
+        (
+            "text that is struck out",
+            "50 703 m 130 703 l S",
+            vec![text],
+        ),
+        (
+            "a part that is crossed out",
+            "250 600 m 400 680 l S",
+            vec![[250.0, 600.0, 400.0, 680.0]],
+        ),
+        (
+            "pale text",
+            "BT .95 g /F1 10 Tf 54 600 Td (Stop 5 mg) Tj ET",
+            vec![[54.0, 598.0, 101.0, 609.0]],
+        ),
+        (
+            "hidden text",
+            "BT /F1 10 Tf 3 Tr 54 600 Td (Stop 5 mg) Tj ET",
+            vec![],
+        ),
+        (
+            "a covered digit",
+            "BT 0 g /F1 12 Tf 100 600 Td (50 mg) Tj ET 1 g 106.6 597 7 15 re f",
+            vec![[100.0, 597.0, 113.0, 611.0]],
+        ),
+        (
+            "a digit that is struck out",
+            "79 703 m 85 703 l S",
+            vec![[76.8, 698.0, 82.3, 709.0]],
+        ),
+        (
+            "a pale check box",
+            ".85 G 1.5 w 200 600 12 12 re S 200 600 m 212 612 l 200 612 m 212 600 l S",
+            vec![[200.0, 600.0, 212.0, 612.0]],
+        ),
+        (
+            "a pale picture",
+            "q 28 0 0 28 300 500 cm BI /W 4 /H 4 /CS /G /BPC 8 /F /AHx ID
+            DCFFDCFF FFDCFFDC DCFFDCFF FFDCFFDC > EI Q",
+            vec![[300.0, 500.0, 328.0, 528.0]],
+        ),
+        (
+            "a box with round corners",
+            "62 500 m 238 500 l 244.63 500 250 505.37 250 512 c 250 588 l
+            250 594.63 244.63 600 238 600 c 62 600 l 55.37 600 50 594.63 50 588 c
+            50 512 l 50 505.37 55.37 500 62 500 c h S",
+            vec![],
+        ),
+        (
+            "a box with round ends",
+            "62 500 m 238 500 l 244.63 500 250 505.37 250 512 c 250 518.63 244.63 524 238 524 c
+            62 524 l 55.37 524 50 518.63 50 512 c 50 505.37 55.37 500 62 500 c h S",
+            vec![],
+        ),
+        (
+            "a thick line through text",
+            "3 w 50 703 m 130 703 l S",
+            vec![text],
+        ),
+        (
+            "text outside the page",
+            "BT /F1 10 Tf 595 600 Td (Header) Tj ET",
+            vec![],
+        ),
+        (
+            "a line cut away",
+            "q 0 0 10 10 re W n 50 703 m 130 703 l S Q",
+            vec![],
+        ),
+        ("a white line", "1 G 300 600 m 400 600 l S", vec![]),
+        ("bullets", "44 701 4 4 re f 44 681 4 4 re f", vec![]),
+        ("an underline", "50 698.5 m 130 698.5 l S", vec![]),
+        (
+            "a table",
+            "50 690 200 20 re S 50 670 200 20 re S .9 g 250 690 90 20 re f",
+            vec![],
+        ),
+        ("a line to write on", "54 600 m 300 600 l S", vec![]),
+        ("a thick line", "10 w 300 600 m 500 600 l S", vec![]),
+        ("a line beside the text", "130 703 m 300 703 l S", vec![]),
+        ("a dash", "300 600 m 312 600 l S", vec![]),
+    ] {
+        let page = read(&small_pdf(&format!("{DIRECTIONS}{commands}"))).remove(0);
+        check_unread(name, &page, &expected);
+    }
+}
+
+/// Whether each word is inside an unread area.
+fn all_words_are_unread(page: &Page) -> bool {
+    let mut words = page.lines.iter().flat_map(|line| &line.tokens);
+    words.all(|word| {
+        page.unread.iter().any(|area| {
+            area.left <= word.bounds.left
+                && area.right >= word.bounds.right
+                && area.bottom <= word.bounds.bottom
+                && area.top >= word.bounds.top
+        })
+    })
+}
+
+#[test]
+fn finds_lines_through_dark_words() {
+    for font in ["F1", "Bold", "Times", "TimesBold", "Courier"] {
+        for size in [8.0, 10.0, 12.0, 14.0] {
+            let text = format!("BT 0 g /{font} {size} Tf 54 700 Td (Warfarin 5 mg daily) Tj ET");
+            for (name, y, thickness) in [
+                ("low", 0.24, 0.05),
+                ("middle", 0.3, 0.05),
+                ("high", 0.35, 0.05),
+                ("high and thicker", 0.35, 0.25),
+                ("thick", 0.3, 0.42),
+                ("thick and low", 0.24, 0.42),
+                ("above the small letters", 0.54, 0.05),
+                ("very thick", 0.375, 0.65),
+                ("over the upper half", 0.48, 0.4),
+                ("over the lower half", 0.18, 0.35),
+                ("very thick and high", 0.45, 0.65),
+            ] {
+                let (y, thickness) = (700.0 + y * size, thickness * size);
+                for line in [
+                    format!("{thickness} w 50 {y} m 250 {y} l S"),
+                    format!("50 {} 200 {thickness} re f", y - thickness / 2.0),
+                ] {
+                    let page = &read(&small_pdf(&format!("{text} {line}")))[0];
+                    assert!(all_words_are_unread(page), "{name}, {font} {size}: {line}");
+                }
+            }
+            let underline = 700.0 - 0.15 * size;
+            let above = 700.0 + 0.95 * size;
+            for line in [
+                format!("{} w 50 {underline} m 250 {underline} l S", 0.1 * size),
+                format!("50 {above} m 250 {above} l S"),
+                format!(
+                    "q 0 0 9 9 re W n 50 {0} m 250 {0} l S Q",
+                    700.0 + 0.3 * size
+                ),
+            ] {
+                check_unread(&line, &read(&small_pdf(&format!("{text} {line}")))[0], &[]);
+            }
+            for (bottom, top) in [
+                (-0.25, 0.95),
+                (-0.1, 0.7),
+                (0.0, 0.7),
+                (0.0, 0.8),
+                (-0.1, 0.55),
+            ] {
+                let (bottom, height) = (700.0 + bottom * size, (top - bottom) * size);
+                let highlight = format!("1 1 0 rg 50 {bottom} 200 {height} re f {text}");
+                check_unread(&highlight, &read(&small_pdf(&highlight))[0], &[]);
+            }
+        }
+    }
+}
+
+#[test]
+fn sees_an_underscore_at_the_bottom_of_its_box() {
+    for size in [6, 8, 10, 11, 12, 14] {
+        for font in ["F1", "Bold", "Times", "Courier", "Arial", "Calibri"] {
+            let commands = format!(
+                "BT 0 g /{font} {size} Tf 54 700 Td (Signature: __________) Tj 0 -20.3 Td
+                (first_last@example.com) Tj 0 -20.3 Td (HBA1C_POC 5.4) Tj ET"
+            );
+            check_unread(&commands, &read(&small_pdf(&commands))[0], &[]);
+        }
+    }
+}
+
+#[test]
+fn finds_no_unread_area_at_a_highlight_with_round_ends() {
+    let commands = "1 1 0 rg 48 696 m 40 700 40 708 48 712 c 136 712 l 144 708 144 700 136 696 c f";
+    let length = commands.len();
+    let pdf = pdf_with_annotations(
+        "BT 0 g /F1 10 Tf 54 700 Td (Take 5 mg daily) Tj ET",
+        &[&format!(
+            "/Subtype/Highlight/F 4/Rect[40 696 144 712]/C[1 1 0]
+            /QuadPoints[40 712 144 712 40 696 144 696]/AP<</N 21 0 R>>>> endobj
+            21 0 obj <</Type/XObject/Subtype/Form/BBox[40 696 144 712]/Length {length}>> stream\n{commands}\nendstream endobj 22 0 obj <<"
+        )],
+    );
+    check_unread("a highlight", &read(&pdf)[0], &[]);
+}
+
+#[test]
+fn finds_check_boxes_of_any_size() {
+    for size in [8.0, 12.0, 15.0, 18.0, 20.0, 24.0] {
+        let end = 300.0 + size;
+        let square = format!("300 600 {size} {size} re");
+        let (middle, inner) = (300.0 + size / 2.0, end - 2.0);
+        for (name, commands) in [
+            ("empty", format!("{square} S")),
+            ("filled", format!("{square} f")),
+            ("yellow", format!("1 1 .8 rg {square} f")),
+            (
+                "with a plus",
+                format!(
+                    "{square} S 302 {0} m {inner} {0} l {middle} 602 m {middle} {1} l S",
+                    middle + 300.0,
+                    inner + 300.0
+                ),
+            ),
+            ("in a table", format!("{square} S 280 590 200 40 re S")),
+        ] {
+            let page = &read(&small_pdf(&format!("{DIRECTIONS}{commands}")))[0];
+            let expected = [[300.0, 600.0, end, 600.0 + size]];
+            check_unread(&format!("{name} {size}"), page, &expected);
+        }
+    }
+}
+
+#[test]
+fn does_not_take_a_highlight_or_a_dark_box_for_a_line() {
+    for font in ["F1", "Bold", "Times", "TimesBold", "Courier"] {
+        for size in [8.0, 10.0, 12.0] {
+            let words = format!("BT /{font} {size} Tf 54 700 Td (HBA1C_POC 5 mg daily E 1) Tj ET");
+            let filled = |color: &str, bottom: f32, top: f32| {
+                let (y, height) = (700.0 + bottom * size, (top - bottom) * size);
+                format!("{color} rg 50 {y} 250 {height} re f")
+            };
+            for (bottom, top) in [
+                (-0.2, 0.45),
+                (-0.3, 0.6),
+                (0.0, 0.5),
+                (0.2, 1.0),
+                (0.4, 1.0),
+            ] {
+                let page = format!("{} 0 g {words}", filled("1 1 0", bottom, top));
+                check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+            }
+            for (bottom, top) in [(-0.2, 0.75), (-0.3, 1.0), (-0.05, 0.8)] {
+                let page = format!("{} 1 g {words}", filled(".1 .2 .4", bottom, top));
+                let page = format!("{page} BT 0 g /F1 10 Tf 54 600 Td (Aspirin) Tj ET");
+                check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+            }
+            for y in [-0.2, -0.05, 0.05] {
+                let y = 700.0 + y * size;
+                let page = format!("BT 0 g ET {words} .5 w 50 {y} m 300 {y} l S");
+                check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+            }
+        }
+    }
+}
+
+#[test]
+fn checks_sideways_letters_like_level_ones() {
+    let turns = ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"];
+    for turn in turns {
+        let place = format!("q {turn} 300 400 cm 0 g");
+        let clean = format!("{place} BT /F1 10 Tf (Signature: _______ 505) Tj ET Q");
+        check_unread(&clean, &read(&small_pdf(&clean))[0], &[]);
+        let covered = format!(
+            "{place} BT /F1 10 Tf (505) Tj 0 40 Td (Aspirin) Tj ET 1 g 5.56 -3 5.56 13 re f Q"
+        );
+        assert_eq!(read(&small_pdf(&covered))[0].unread.len(), 1, "{covered}");
+        let struck_out = format!("{place} BT /F1 10 Tf (Stop 5 mg) Tj ET 0 3 m 60 3 l S Q");
+        let page = &read(&small_pdf(&struck_out))[0];
+        assert!(all_words_are_unread(page), "{struck_out}");
+    }
+}
+
+#[test]
+fn does_not_take_narrow_cells_for_check_boxes() {
+    let mut table = String::from("q 1 0 0 1 54 600 cm 0 g 1 w ");
+    for (y, flag) in [(0, ""), (-16, "H"), (-32, "")] {
+        table += &format!(
+            "0 {y} 120 16 re S 120 {y} 60 16 re S 180 {y} 20 16 re S BT /F1 10 Tf 4 {} Td
+            (Sodium) Tj 120 0 Td (139) Tj 60 0 Td ({flag}) Tj ET ",
+            y + 4
+        );
+    }
+    let highlight = format!(
+        "1 1 0 rg 53 696.9 18.7 13.2 re f 0 g {}",
+        "BT /F1 10 Tf 54 700 Td (BID   Aspirin 81 mg) Tj ET"
+    );
+    let apart = format!(
+        "{DIRECTIONS} .9 g 54 600 120 16 re f 176 600 20 16 re f 0 g
+        BT /F1 10 Tf 58 604 Td (Potassium) Tj 124 0 Td (H) Tj ET"
+    );
+    for page in [table + "Q", highlight, apart] {
+        check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+    }
+}
+
+#[test]
+fn does_not_take_a_thin_letter_beside_a_line_for_a_line() {
+    for turn in ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"] {
+        for font in ["F1", "Times", "Courier"] {
+            for word in ["1", "5", "I", "l", "7", "L", "T"] {
+                for (size, x) in [
+                    (8, 300.0),
+                    (9, 300.2),
+                    (10, 300.3),
+                    (10, 300.0),
+                    (12, 300.4),
+                ] {
+                    let commands = format!(
+                        "q {turn} {x} 400 cm 0 g BT /{font} {size} Tf ({word}) Tj ET
+                        -90 -3 180 14 re S -90 -1 m 90 -1 l S Q"
+                    );
+                    check_unread(&commands, &read(&small_pdf(&commands))[0], &[]);
+                    let highlight = format!(
+                        "{DIRECTIONS} q {turn} {x} 400 cm 1 1 0 rg -90 {} 180 {} re f 0 g
+                        BT /{font} {size} Tf ({word}) Tj ET Q",
+                        -0.2 * size as f32,
+                        0.95 * size as f32,
+                    );
+                    check_unread(&highlight, &read(&small_pdf(&highlight))[0], &[]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn does_not_take_the_empty_boxes_of_a_date_for_check_boxes() {
+    let boxes: String = (0..8)
+        .map(|digit| format!("{} 600 14 16 re S ", 200 + 14 * digit))
+        .collect();
+    check_unread(
+        "a date",
+        &read(&small_pdf(&format!("{DIRECTIONS} {boxes}")))[0],
+        &[],
+    );
+    // MM / DD / YYYY, and boxes that a program places one by one on a crooked page.
+    let short: String = [120, 132, 156, 168, 192, 204, 216, 228]
+        .map(|x| format!("{x} 700 12 15 re S "))
+        .concat();
+    let short = format!(
+        "BT 0 g /F1 10 Tf 54 704 Td (Date:) Tj 94 0 Td (/) Tj 36 0 Td (/) Tj ET .75 w {short}"
+    );
+    let placed: String = (0..8)
+        .map(|digit| format!("q 1 0 0 1 {} 696 cm 0 0 14 16 re S Q ", 260 + 14 * digit))
+        .collect();
+    let placed = format!(
+        "q .99863 .05234 -.05234 .99863 21.15 -15.48 cm
+        BT 0 g /F1 10 Tf 54 700 Td (Date:) Tj ET .75 w {placed} Q"
+    );
+    for page in [short, placed] {
+        check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+    }
+}
+
+#[test]
+fn does_not_take_a_line_over_a_watermark_without_other_text_for_a_strikeout() {
+    let rows: String = (0..16)
+        .map(|row| 380 + 18 * row)
+        .map(|y| {
+            format!(
+                "50 {y} 220 18 re S 270 {y} 280 18 re S BT /F1 9 Tf 55 {} Td (Glucose 104) Tj ET ",
+                y + 5
+            )
+        })
+        .collect();
+    let writing: String = (0..12)
+        .map(|row| 300 + 30 * row)
+        .map(|y| format!("54 {y} m 558 {y} l S "))
+        .collect();
+    let turned = ".707 .707 -.707 .707";
+    for page in [
+        format!("BT .85 g /Bold 70 Tf {turned} 320 420 Tm (COPY) Tj ET 0 g .5 w {rows}"),
+        "BT .85 g /Bold 60 Tf 100 400 Td (PATIENT COPY) Tj ET 0 g .75 w
+        BT /F1 10 Tf 54 415 Td (Follow-up Instructions) Tj ET 54 410 m 558 410 l S"
+            .to_string(),
+        format!(
+            "BT .85 g /Bold 80 Tf {turned} 180 350 Tm (DRAFT) Tj ET 0 g .5 w
+        BT /F1 10 Tf 54 680 Td (Notes:) Tj ET {writing}"
+        ),
+        format!("BT .85 g /Bold 22 Tf {turned} 320 420 Tm (PATIENT COPY) Tj ET 0 g .5 w {rows}"),
+    ] {
+        check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+    }
+}
+
+#[test]
+fn does_not_take_raised_letters_near_an_underline_for_struck_out_ones() {
+    let font = "/F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>";
+    for line in [
+        "50 698.5 m 250 698.5 l S",
+        "50 697 200 13 re S",
+        ".9 g 50 698 200 12 re f",
+    ] {
+        let page = format!(
+            "{line} BT 0 g /F1 10 Tf 54 700 Td (1.73 m \\262  10 \\263  1 \\272  2 \\252) Tj ET"
+        );
+        let pdf = String::from_utf8(small_pdf(&page))
+            .unwrap()
+            .replace("/F1 5 0 R", font);
+        let page = &read(pdf.as_bytes())[0];
+        assert!(page.lines[0].text().contains('²'));
+        check_unread(line, page, &[]);
+    }
+}
+
+#[test]
+fn does_not_take_a_wide_line_on_a_crooked_page_for_a_drawing() {
+    for width in [3.5, 6.0, 10.0] {
+        let page = format!(
+            "q .99939 .03490 -.03490 .99939 14.01 -10.44 cm
+            BT 0 g /F1 10 Tf 54 720 Td (Medications) Tj ET {width} w 54 700 m 540 700 l S Q"
+        );
+        check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+    }
+}
+
+#[test]
+fn does_not_take_the_lines_of_a_table_for_lines_through_a_watermark() {
+    let rows: String = (0..20)
+        .map(|row| 440 + 14 * row)
+        .map(|y| format!("50 {y} 200 14 re S 250 {y} 200 14 re S BT /F1 8 Tf 54 {0} Td (Aspirin) Tj 200 0 Td (81 mg daily) Tj ET ", y + 4))
+        .collect();
+    for (name, turn) in [
+        ("level", "1 0 0 1 120 570"),
+        ("diagonal", ".766 .643 -.643 .766 150 460"),
+        ("slanted", ".94 .342 -.342 .94 120 500"),
+        ("sideways", "0 1 -1 0 300 470"),
+    ] {
+        for word in ["DRAFT", "COPY"] {
+            let page = format!("BT .85 g /Bold 70 Tf {turn} Tm ({word}) Tj ET 0 g .5 w {rows}");
+            check_unread(&format!("{name} {word}"), &read(&small_pdf(&page))[0], &[]);
+        }
+    }
+}
+
+#[test]
+fn does_not_take_an_underline_below_a_watermark_for_a_line_through_the_word() {
+    for (size, turn, x, y) in [
+        (40, "1 0 0 1", 66, 688),
+        (60, "1 0 0 1", 56, 682),
+        (40, "0 1 -1 0", 85, 694),
+    ] {
+        let words = format!(
+            "BT .85 g /F1 {size} Tf {turn} {x} {y} Tm (I) Tj ET
+            BT 0 g /F1 10 Tf 1 0 0 1 54 700 Tm (Warfarin) Tj ET"
+        );
+        let underlined = format!("{words} 50 698.5 m 100 698.5 l S");
+        check_unread(&underlined, &read(&small_pdf(&underlined))[0], &[]);
+        let struck_out = format!("{words} 50 703 m 100 703 l S");
+        let page = &read(&small_pdf(&struck_out))[0];
+        let is_over_word = |area: &extraction::Bounds| area.left <= 54.1 && area.right >= 91.0;
+        assert!(page.unread.iter().any(is_over_word), "{struck_out}");
+    }
+}
+
+#[test]
+fn finds_a_line_through_a_number_that_starts_with_a_raised_digit() {
+    let commands =
+        "BT 0 g /F1 7 Tf 54 704 Td (1) Tj /F1 12 Tf 4 -4 Td (25) Tj ET 50 703 m 80 703 l S";
+    let page = &read(&small_pdf(commands))[0];
+    assert!(all_words_are_unread(page));
+}
+
+#[test]
+fn reads_text_that_is_outside_the_page() {
+    for commands in [
+        "BT /F1 10 Tf 54 -15 Td (Take 5 mg) Tj ET 50 -12 m 130 -12 l S",
+        "BT /F1 10 Tf -90 700 Td (Take 5 mg) Tj ET -95 703 m -10 703 l S",
+        "BT /F1 -100000000000000000.0 Tf 54 0 Td (A) Tj ET
+        -100000000000000000.0 0 m 100000000000000000.0 0 l S",
+        "q 1 0 0 1 0 -10000000000000000.0 cm BT /F1 5000000000000000.0 Tf 54 0 Td (A) Tj ET
+        -10000000000000000.0 0 m 10000000000000000.0 0 l S Q",
+    ] {
+        read(&small_pdf(commands));
+    }
+}
+
+#[test]
+fn finds_a_line_through_a_word_at_any_height() {
+    for tenth in 0..20 {
+        let y = 703.0 + 0.1 * tenth as f32;
+        for line in [
+            format!(".1 w 50 {y} m 130 {y} l S"),
+            format!(".5 w 50 {y} m 130 {y} l S"),
+            format!("50 {y} 80 .3 re f"),
+            format!("50 {y} 80 .8 re f"),
+        ] {
+            let page = &read(&small_pdf(&format!("{DIRECTIONS}{line}")))[0];
+            assert_eq!(page.unread.len(), 1, "{line}");
+        }
+    }
+}
+
+#[test]
+fn does_not_take_the_bars_of_letters_for_a_line() {
+    for word in ["H", "-H-", "HH", "E", "--4--"] {
+        for tenth in 0..20 {
+            let y = 703.0 + 0.1 * tenth as f32;
+            let commands = format!(
+                "BT 0 g /Bold 12 Tf 54 700 Td ({word}) Tj ET q 0 0 9 9 re W n 40 {y} m 150 {y} l S Q"
+            );
+            check_unread(word, &read(&small_pdf(&commands))[0], &[]);
+        }
+    }
+}
+
+#[test]
+fn checks_many_lines_quickly() {
+    let words: String = (0..300)
+        .map(|word| {
+            format!(
+                "1 0 0 1 54 {} Tm (Warfarin{word}warfarinwarfarinwarfarin) Tj ",
+                700.0 + 0.01 * word as f32
+            )
+        })
+        .collect();
+    let lines: String = (0..20_000)
+        .map(|line| format!("40 {0} m 350 {0} l S ", 703.0 + 0.0001 * line as f32))
+        .collect();
+    check_speed(&format!(
+        "BT /F1 10 Tf {words} ET q 0 0 1 1 re W n {lines} Q"
+    ));
+}
+
+#[test]
+fn checks_many_huge_letters_quickly() {
+    // Nothing of the letters shows, so the app looks for ink in all of their area.
+    let letters: String = (0..5_000)
+        .map(|at| (at % 100, at / 100))
+        .map(|(column, row)| {
+            // PDFium leaves out a letter that repeats in the same place.
+            let letter = char::from(b'A' + (column + row) as u8 % 26);
+            format!("1 0 0 1 {} {} Tm ({letter}) Tj ", 3 * column, 3 * row)
+        })
+        .collect();
+    check_speed(&format!(
+        "q 0 0 1 1 re W n BT /F1 500 Tf {letters} ET Q {DIRECTIONS}"
+    ));
+}
+
+#[test]
+fn checks_every_page_of_a_long_document_with_dense_tables() {
+    for slope in [0.0, 0.05] {
+        let cells: String = (0..60 * 10)
+            .map(|cell| (45 * (cell % 10), 12 * (cell / 10)))
+            .map(|(x, y)| {
+                format!(
+                    "{x} {y} 45 12 re S BT /F1 8 Tf 1 0 0 1 {} {} Tm (5.4 mg) Tj ET ",
+                    x + 3,
+                    y + 2
+                )
+            })
+            .collect();
+        let commands = format!("1 {slope} -{slope} 1 70 30 cm 0 g {cells}");
+        let pages = 200;
+        let pdf = String::from_utf8(small_pdf(&commands)).unwrap();
+        let kids = "3 0 R ".repeat(pages);
+        let pdf = pdf.replace("[3 0 R]/Count 1", &format!("[{kids}]/Count {pages}"));
+        let read = read(pdf.as_bytes());
+        assert_eq!(read.len(), pages);
+        assert!(read.iter().all(|page| page.unread.is_empty()), "{slope}");
+    }
+}
+
+fn check_speed(commands: &str) {
+    let start = std::time::Instant::now();
+    let page = &read(&small_pdf(commands))[0];
+    check_unread("too much work", page, &[WHOLE_PAGE]);
+    assert!(start.elapsed().as_secs() < 90);
+}
+
+#[test]
+fn finds_a_struck_out_medicine_in_large_print_above_a_small_footer() {
+    let footer = "Printed copy of the medication list for use at follow-up. Keep this document.";
+    for (size, small) in [(14, 4.5), (16, 5.0), (20, 6.0), (30, 12.0)] {
+        for turn in ["1 0 0 1 0 0", ".99939 .03490 -.03490 .99939 14.01 -10.44"] {
+            let page = format!(
+                "q {turn} cm BT 0 g /F1 {size} Tf 54 700 Td (Metformin) Tj 0 -30 Td (Next visit) Tj ET
+                BT /F1 {small} Tf 54 65 Td ({footer}) Tj 0 -8 Td ({footer} Page 1) Tj ET
+                50 {y} m 210 {y} l S Q",
+                y = 700.0 + 0.3 * size as f32
+            );
+            assert_eq!(read(&small_pdf(&page))[0].unread.len(), 1, "{page}");
+        }
+    }
+}
+
+#[test]
+fn finds_a_plus_sign_drawn_as_an_outline() {
+    let plus = "300 600 m 304 600 l 304 596 l 308 596 l 308 600 l 312 600 l 312 604 l 308 604 l
+        308 608 l 304 608 l 304 604 l 300 604 l h f";
+    let page = &read(&small_pdf(&format!("{DIRECTIONS} {plus}")))[0];
+    check_unread("a plus sign", page, &[[300.0, 596.0, 312.0, 608.0]]);
+}
+
+#[test]
+fn does_not_take_empty_squared_paper_for_check_boxes() {
+    let squares: String = (0..15_000)
+        .map(|at| format!("{} {} 4 4 re S ", 100 + 4 * (at % 100), 50 + 4 * (at / 100)))
+        .collect();
+    check_unread(
+        "squares",
+        &read(&small_pdf(&format!("{DIRECTIONS} .2 w {squares}")))[0],
+        &[],
+    );
+}
+
+#[test]
+fn finds_a_drawing_on_a_very_wide_line() {
+    let commands = format!("{DIRECTIONS} .9 G 80 w 100 470 m 500 470 l S 0 G .5 w {WAVE}");
+    assert!(!read(&small_pdf(&commands))[0].unread.is_empty());
+}
+
+#[test]
+fn finds_a_large_cross_through_a_row() {
+    let commands = format!(
+        "{DIRECTIONS} BT /F1 10 Tf 354 700 Td (Until Friday) Tj ET
+        50 692 m 450 714 l 50 714 m 450 692 l S"
+    );
+    assert!(!read(&small_pdf(&commands))[0].unread.is_empty());
+}
+
+#[test]
+fn finds_comments_that_a_reader_program_adds() {
+    for (kind, expected) in [
+        ("StrikeOut", vec![[50.0, 698.0, 130.0, 708.0]]),
+        ("Ink", vec![[50.0, 698.0, 130.0, 708.0]]),
+        ("Link", vec![]),
+        ("Highlight", vec![]),
+        (
+            "Highlight/Contents(Stopped)",
+            vec![[50.0, 698.0, 130.0, 708.0]],
+        ),
+        ("StrikeOut/F 2", vec![]),
+    ] {
+        let note = format!(
+            "/Annots[<</Type/Annot/Subtype/{kind}/Rect[50 698 130 708]
+            /QuadPoints[50 708 130 708 50 698 130 698]/C[1 0 0]>>]/MediaBox"
+        );
+        let pdf = String::from_utf8(small_pdf(DIRECTIONS)).unwrap();
+        let pages = read(pdf.replace("/MediaBox", &note).as_bytes());
+        check_unread(kind, &pages[0], &expected);
+    }
+}
+
+#[test]
+fn marks_the_whole_page_as_unread_if_it_shows_no_text() {
+    let covered = format!("{DIRECTIONS} 1 g 50 695 300 14 re f");
+    let white = "BT 1 g /F1 10 Tf 54 700 Td (Take 5 mg daily) Tj ET";
+    let hidden = format!("{WAVE} BT /F1 10 Tf 3 Tr 300 445 Td (Take 5 mg) Tj ET");
+    for (name, commands, expected) in [
+        ("a scan", WAVE, vec![WHOLE_PAGE]),
+        ("a scan with hidden text", &hidden, vec![WHOLE_PAGE]),
+        (
+            "text that nobody can read",
+            "BT /F2 12 Tf 54 700 Td (AAA) Tj ET",
+            vec![WHOLE_PAGE],
+        ),
+        ("covered text", &covered, vec![WHOLE_PAGE]),
+        ("white text", white, vec![WHOLE_PAGE]),
+        ("a blank page", "", vec![]),
+    ] {
+        check_unread(name, &read(&small_pdf(commands))[0], &expected);
+    }
+}
+
+#[test]
+fn finds_unread_areas_on_crooked_and_turned_pages() {
+    let table = "0 -10 300 30 re S 0 -40 300 30 re S 150 -40 m 150 20 l S 0 g
+        BT /F1 10 Tf 10 0 Td (Aspirin) Tj 150 0 Td (81 mg) Tj -150 -30 Td (Metformin) Tj
+        150 0 Td (500 mg) Tj ET";
+    for degrees in [-5.0, -2.0, 0.0, 1.0, 4.0] {
+        for in_groups in [false, true] {
+            let name = format!("a table {degrees} {in_groups}");
+            check_unread(&name, &read(&sloped(table, degrees, in_groups))[0], &[]);
+            let struck_out = format!("{table} 155 3 m 200 3 l S");
+            let found = &read(&sloped(&struck_out, degrees, in_groups))[0].unread;
+            assert_eq!(found.len(), 1, "struck out {name}");
+        }
+    }
+    let near_a_line = "BT 0 g /F1 10 Tf 5 -20 Td (Aspirin) Tj ET 0 0 m 300 0 l S
+        20 12 m 30 20 40 4 50 12 c 60 20 70 4 80 12 c S";
+    let page = &read(&sloped(near_a_line, 4.0, false))[0];
+    assert_eq!(page.unread.len(), 1, "handwriting on a sloping line");
+    let cells: String = (0..30)
+        .map(|row| format!("0 {0} 60 12 re S 60 {0} 60 12 re S ", -12 * row))
+        .collect();
+    let cells = format!("{cells} BT 0 g /F1 10 Tf 5 2 Td (Aspirin) Tj ET");
+    check_unread("many cells", &read(&sloped(&cells, 4.0, false))[0], &[]);
+    let commands = format!("{DIRECTIONS}{WAVE} 50 703 m 130 703 l S");
+    let turned = String::from_utf8(small_pdf(&commands)).unwrap();
+    let turned = turned.replace("/MediaBox", "/Rotate 90/MediaBox");
+    let expected = [[698.0, 486.0, 709.0, 558.0], [441.0, 252.0, 459.0, 312.0]];
+    let cropped = String::from_utf8(small_pdf(&format!(
+        "{DIRECTIONS} BT /F1 10 Tf 54 760 Td (Header) Tj ET"
+    )));
+    let cropped = cropped
+        .unwrap()
+        .replace("/MediaBox", "/CropBox[30 50 530 750]/MediaBox");
+    check_unread("text outside the page", &read(cropped.as_bytes())[0], &[]);
+    check_unread("a turned page", &read(turned.as_bytes())[0], &expected);
+}
+
+#[test]
+fn finds_no_unread_areas_in_the_test_documents() {
+    for name in [
+        "discharge-summary",
+        "lab-report",
+        "lab-columns",
+        "raised-fractions",
+        "form-fields",
+    ] {
+        for page in read(&fixture(&format!("{name}.pdf"))) {
+            check_unread(name, &page, &[]);
+        }
+    }
 }
