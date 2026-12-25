@@ -170,7 +170,7 @@ impl Documents {
         self.open.lock().unwrap().is_some()
     }
 
-    fn close(&self) {
+    pub fn close(&self) {
         *self.open.lock().unwrap() = None;
     }
 }

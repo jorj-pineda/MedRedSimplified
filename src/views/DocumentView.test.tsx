@@ -49,7 +49,8 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => `blob:${++images}`);
   URL.revokeObjectURL = vi.fn();
 
-  // jsdom has no dialogs. These do what a browser does, apart from making the page inert.
+  // jsdom has no dialogs. These do what a browser does, apart from making the page inert. A
+  // browser also sends "close" a little later.
   let before: Element | null = null;
   HTMLDialogElement.prototype.showModal = function () {
     if (this.open) return;
@@ -60,7 +61,7 @@ beforeEach(() => {
     if (!this.open) return;
     this.open = false;
     if (before instanceof HTMLElement) before.focus();
-    this.dispatchEvent(new Event("close"));
+    setTimeout(() => this.dispatchEvent(new Event("close")));
   };
 });
 
@@ -345,7 +346,12 @@ const press = (name: string) => act(async () => void click(name));
 const no = () => press(strings.en.keepOpen);
 const yes = () => press(strings.en.confirmClose);
 // What Escape does in a browser.
-const escape = () => act(async () => document.querySelector("dialog")?.close());
+const closeEvents = () => new Promise((resolve) => setTimeout(resolve, 5));
+const escape = () =>
+  act(async () => {
+    document.querySelector("dialog")?.close();
+    await closeEvents();
+  });
 
 async function openReport(language: "en" | "es" = "en") {
   const view = render(<DocumentView text={strings[language]} />);
@@ -481,6 +487,52 @@ test("a second drop during the question takes the place of the first", async () 
   await no();
   expect(times("open_dropped")).toBe(1);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a question right after a yes waits for its own answer", async () => {
+  answers.open_dropped = other;
+  await openReport();
+  await drop(1);
+  // The browser has not sent the "close" of the first question when the next one comes.
+  await act(async () => {
+    click(strings.en.confirmClose);
+    await Promise.resolve();
+  });
+  await tryToCloseWindow();
+  await act(closeEvents);
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  await yes();
+  expect(times("close_window")).toBe(1);
+});
+
+test("Escape means keep after an earlier answer", async () => {
+  await openReport();
+  await press("Close document");
+  await no();
+  await act(closeEvents);
+  await press("Close document");
+  await escape();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(isShown("Take 5 mg BID")).toBe(true);
+});
+
+test("gives the focus back after a yes and a canceled picker", async () => {
+  await openReport();
+  const button = screen.getByRole("button", { name: "Open another PDF" });
+  let cancel = () => {};
+  answers.choose_document = () =>
+    new Promise<null>((resolve) => (cancel = () => resolve(null)));
+  await press("Open another PDF");
+  await yes();
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  // A second press while the picker is open does nothing.
+  const before = times("choose_document");
+  await press("Open another PDF");
+  expect(times("choose_document")).toBe(before);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(async () => cancel());
+  expect(button.getAttribute("aria-disabled")).toBe("false");
+  expect(document.activeElement).toBe(button);
 });
 
 test("closing the window twice asks once, and tells the backend each time", async () => {
