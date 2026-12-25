@@ -1,0 +1,15 @@
+[env]
+# Links the ONNX Runtime library from scripts/fetch-ocr.py. Without this, the build finds none.
+ORT_LIB_PATH = { value = "ocr-files", relative = true }
+# The library has no upload code. This also turns telemetry off for tests and examples, before they start.
+ORT_DISABLE_TELEMETRY = "1"
+
+[target.x86_64-pc-windows-msvc]
+# ONNX Runtime can use the GPU through these system libraries, but this app does not.
+# Loading them only on use lets the app start on a computer that lacks one of them.
+rustflags = [
+    "-Clink-arg=delayimp.lib",
+    "-Clink-arg=/DELAYLOAD:DirectML.dll",
+    "-Clink-arg=/DELAYLOAD:d3d12.dll",
+    "-Clink-arg=/DELAYLOAD:dxcore.dll",
+]

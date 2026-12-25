@@ -21,7 +21,7 @@ tauri = { version = "2.13.1", features = [] }
 serde_json = "1"
 
 [workspace]
-members = ["crates/checklist", "crates/extraction", "crates/locking", "crates/rewriting"]
+members = ["crates/checklist", "crates/extraction", "crates/locking", "crates/ocr", "crates/rewriting"]
 
 # The tests of the `checklist` and `locking` crates search with many patterns. Without this, the
 # search code is slow in test builds. It does not change the release build.
@@ -30,4 +30,16 @@ opt-level = 3
 [profile.dev.package.aho-corasick]
 opt-level = 3
 [profile.dev.package.memchr]
+opt-level = 3
+
+# Without this, the tests of the `ocr` crate need several seconds for each page.
+[profile.dev.package.oar-ocr]
+opt-level = 3
+[profile.dev.package.oar-ocr-core]
+opt-level = 3
+[profile.dev.package.clipper2-rust]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.ndarray]
 opt-level = 3
