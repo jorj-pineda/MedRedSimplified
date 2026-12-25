@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use extraction::{Bounds, Line, Page, Token, UNKNOWN_CHARACTER};
-use locking::{DateOrder, FoundValue, ValueKind, find_values};
+use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -58,9 +58,8 @@ pub fn page_views(pdf: &[u8], mut pages: Vec<Page>) -> Vec<PageView> {
 
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
-    let texts: Vec<String> = lines.map(Line::text).collect();
-    let dates = DateOrder::of_document(&texts.join("\n"));
-    let mut found = texts.iter().zip(find_values(&texts, dates));
+    let texts: Vec<TextLine> = lines.map(text_line).collect();
+    let mut found = texts.iter().zip(find_values(&texts));
 
     let mut views = Vec::new();
     for (page, has_hidden_text) in pages.iter().zip(has_hidden_text) {
@@ -70,7 +69,7 @@ pub fn page_views(pdf: &[u8], mut pages: Vec<Page>) -> Vec<PageView> {
                 true => boxes(page, line, range),
                 false => Vec::new(),
             };
-            lines.push(parts(text, values, place));
+            lines.push(parts(&text.text, values, place));
         }
         views.push(PageView {
             lines,
@@ -78,6 +77,24 @@ pub fn page_views(pdf: &[u8], mut pages: Vec<Page>) -> Vec<PageView> {
         });
     }
     views
+}
+
+/// PDFium joins columns that share a row into one line, so "once" in one column can come before
+/// "weekly" in the next one. The tokens show where the columns are.
+fn text_line(line: &Line) -> TextLine {
+    let mut columns = Vec::new();
+    let mut start = 0;
+    for (index, token) in line.tokens.iter().enumerate() {
+        if index > 0 && !is_next_word(&line.tokens[index - 1].bounds, &token.bounds) {
+            columns.push(start);
+        }
+        // `Line::text` puts one space between tokens.
+        start += token.text.len() + 1;
+    }
+    TextLine {
+        text: line.text(),
+        columns,
+    }
 }
 
 /// Removes lines that the page does not show, and marks hidden text in the others.
@@ -149,7 +166,7 @@ fn boxes(page: &Page, line: &Line, range: &Range<usize>) -> Vec<ImageBox> {
                 return Vec::new();
             }
             let bounds = token.bounds;
-            match runs.last_mut().filter(|run| continues(run, &bounds)) {
+            match runs.last_mut().filter(|run| is_next_word(run, &bounds)) {
                 Some(run) => {
                     run.right = run.right.max(bounds.right);
                     run.bottom = run.bottom.min(bounds.bottom);
@@ -158,7 +175,6 @@ fn boxes(page: &Page, line: &Line, range: &Range<usize>) -> Vec<ImageBox> {
                 None => runs.push(bounds),
             }
         }
-        // `Line::text` puts one space between tokens.
         start = end + 1;
     }
     let image_box = |run: &Bounds| ImageBox {
@@ -185,12 +201,17 @@ fn is_on_page(page: &Page, token: &Token) -> bool {
         && top <= page.height
 }
 
-/// Whether a token follows the run on the same row, without a gap as wide as a column.
-fn continues(run: &Bounds, next: &Bounds) -> bool {
-    let height = run.top - run.bottom;
-    let shared = run.top.min(next.top) - run.bottom.max(next.bottom);
-    let gap = next.left - run.right;
-    shared > height / 2.0 && gap > -height / 2.0 && gap < height * 2.0
+/// How wide a space inside a sentence can be, compared with the height of the text. A normal space
+/// is about 0.25, and a space in justified text can be about 0.6. A narrower column gap is not a
+/// danger to a reader who sees the page, but a wider space only takes an explanation away.
+const WIDEST_SPACE: f32 = 0.75;
+
+/// Whether a token goes on with the text before it, on the same row and without a column between.
+fn is_next_word(before: &Bounds, next: &Bounds) -> bool {
+    let height = (before.top - before.bottom).min(next.top - next.bottom);
+    let shared = before.top.min(next.top) - before.bottom.max(next.bottom);
+    let gap = next.left - before.right;
+    shared > height / 2.0 && gap > -height / 2.0 && gap < height * WIDEST_SPACE
 }
 
 /// Whether every page is drawn exactly as its text bounds say.
@@ -259,7 +280,7 @@ mod tests {
 
     const PLAIN_PDF: &[u8] = b"/MediaBox [0 0 612 792] /Rotate 0 >>";
 
-    /// Tokens are 40 points wide and 10 points high, 50 points apart, from the left edge.
+    /// Tokens are 46 points wide and 10 points high, 50 points apart, from the left edge.
     fn token(index: usize, text: &str) -> Token {
         let left = index as f32 * 50.0;
         Token {
@@ -267,7 +288,7 @@ mod tests {
             bounds: Bounds {
                 left,
                 bottom: 700.0,
-                right: left + 40.0,
+                right: left + 46.0,
                 top: 710.0,
             },
             hidden: false,
@@ -376,35 +397,102 @@ mod tests {
         let found = boxes_of_last_value(page(vec![line("Take it every 6 hours")]));
         assert_eq!(found.len(), 1);
         assert!(near(found[0].left, 100.0 / 612.0));
-        assert!(near(found[0].width, 140.0 / 612.0));
+        assert!(near(found[0].width, 146.0 / 612.0));
         assert!(near(found[0].top, (792.0 - 710.0) / 792.0));
         assert!(near(found[0].height, 10.0 / 792.0));
 
-        // The last word is far to the right, or on another row.
-        for (across, down) in [(200.0, 0.0), (0.0, 12.0)] {
-            let mut line = line("Take it every 6 hours");
-            let bounds = &mut line.tokens[4].bounds;
-            bounds.left += across;
-            bounds.right += across;
-            bounds.bottom -= down;
-            bounds.top -= down;
-            assert_eq!(boxes_of_last_value(page(vec![line])).len(), 2);
-        }
+        // The unit is in another column of a lab table.
+        let row = columns("RBC 4.21", 100.0, "10^6/uL");
+        assert_eq!(boxes_of_last_value(page(vec![row])).len(), 2);
     }
 
     #[test]
     fn has_no_box_when_a_part_of_the_value_has_no_certain_place() {
-        let off_page = |change: fn(&mut Bounds)| {
+        let boxes = |change: fn(&mut Bounds)| {
             let mut line = line("Take it every 6 hours");
-            change(&mut line.tokens[3].bounds);
+            change(&mut line.tokens[4].bounds);
             boxes_of_last_value(page(vec![line]))
         };
-        assert_eq!(off_page(|_| ()).len(), 1);
-        assert!(off_page(|bounds| bounds.right = 700.0).is_empty());
-        assert!(off_page(|bounds| bounds.top = 800.0).is_empty());
-        assert!(off_page(|bounds| bounds.left = -1.0).is_empty());
-        assert!(off_page(|bounds| bounds.right = bounds.left).is_empty());
-        assert!(off_page(|bounds| bounds.top = f32::NAN).is_empty());
+        assert_eq!(boxes(|_| ()).len(), 1);
+        assert!(boxes(|bounds| bounds.right = 700.0).is_empty());
+        assert!(boxes(|bounds| bounds.top = 800.0).is_empty());
+        assert!(boxes(|bounds| bounds.left = -1.0).is_empty());
+        assert!(boxes(|bounds| bounds.right = bounds.left).is_empty());
+        assert!(boxes(|bounds| bounds.top = f32::NAN).is_empty());
+    }
+
+    /// Two texts on one row, with a gap between them in points.
+    fn columns(first: &str, gap: f32, second: &str) -> Line {
+        let mut row = line(first);
+        let end = row.tokens.last().unwrap().bounds.right;
+        for mut token in line(second).tokens {
+            token.bounds.left += end + gap;
+            token.bounds.right += end + gap;
+            row.tokens.push(token);
+        }
+        row
+    }
+
+    #[test]
+    fn never_explains_a_value_across_two_columns() {
+        for gap in [10.0, 14.0, 28.0, 60.0, 200.0] {
+            for (first, second, expected) in [
+                (
+                    "once",
+                    "Weekly weight",
+                    [("once", "unclear"), ("Weekly", "unclear")],
+                ),
+                (
+                    "every",
+                    "7 days",
+                    [("every", "unclear"), ("7 days", "unclear")],
+                ),
+                (
+                    "twice",
+                    "daily",
+                    [("twice", "unclear"), ("daily", "unclear")],
+                ),
+                ("x 7", "days", [("x 7", "unclear"), ("days", "unclear")]),
+                // The clear value of each column stays.
+                (
+                    "BID",
+                    "TID",
+                    [("BID", "dos veces al día"), ("TID", "tres veces al día")],
+                ),
+                (
+                    "daily",
+                    "03/16/2026",
+                    [("daily", "todos los días"), ("03/16/2026", "mes/día/año")],
+                ),
+                ("PO", "10 mg", [("PO", "por la boca"), ("10 mg", "")]),
+            ] {
+                let row = columns(first, gap, second);
+                let view = page_views(PLAIN_PDF, vec![page(vec![row])]).remove(0);
+                assert_eq!(text(&view.lines[0]), format!("{first} {second}"));
+                assert_eq!(values(&view.lines[0]), expected, "{first} {gap} {second}");
+            }
+        }
+        // The first column goes on in the next row, below the second one.
+        let rows = vec![
+            columns("Take it once", 60.0, "Weekly weight check"),
+            columns("daily with food", 14.0, "Bring your log"),
+        ];
+        let view = page_views(PLAIN_PDF, vec![page(rows)]).remove(0);
+        assert_eq!(values(&view.lines[1]), [("daily", "unclear")]);
+    }
+
+    #[test]
+    fn keeps_a_lab_result_with_its_unit_across_columns() {
+        for (first, second, expected) in [
+            ("RBC 4.21", "10^6/uL", "4.21 10^6/uL"),
+            ("Sodium 139", "mmol/L", "139 mmol/L"),
+            ("eGFR >60", "mL/min/1.73 m2", ">60 mL/min/1.73 m2"),
+            ("Hemoglobin 11.6", "L", "11.6"),
+        ] {
+            let row = columns(first, 60.0, second);
+            let view = page_views(PLAIN_PDF, vec![page(vec![row])]).remove(0);
+            assert_eq!(values(&view.lines[0]), [(expected, "")]);
+        }
     }
 
     #[test]

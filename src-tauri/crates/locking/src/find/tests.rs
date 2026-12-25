@@ -1,0 +1,606 @@
+//! Tests on the values that the reader shows beside the original text.
+
+use super::*;
+use crate::{LeaveOriginal, glossary, lock};
+use regex::Regex;
+use std::path::Path;
+
+const UNCLEAR: &str = "unclear";
+
+/// Lines with one column.
+fn text_lines(lines: &[String]) -> Vec<TextLine> {
+    let line = |text: &String| TextLine {
+        text: text.clone(),
+        columns: Vec::new(),
+    };
+    lines.iter().map(line).collect()
+}
+
+/// Each value of each line with its Spanish explanation, or `UNCLEAR`.
+fn spanish(lines: &[&str]) -> Vec<Vec<(String, String)>> {
+    let lines: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
+    let found = find_values(&text_lines(&lines)).into_iter().zip(&lines);
+    let of_line = |(values, line): (Vec<FoundValue>, &String)| {
+        let text = |value: FoundValue| match value.explanation {
+            Explanation::Known { spanish, .. } => (line[value.range].to_string(), spanish),
+            Explanation::Unclear => (line[value.range].to_string(), UNCLEAR.to_string()),
+        };
+        values.into_iter().map(text).collect()
+    };
+    found.map(of_line).collect()
+}
+
+fn check(cases: &[(&str, &[(&str, &str)])]) {
+    let mut wrong = Vec::new();
+    for (line, expected) in cases {
+        let found = spanish(&[line]).remove(0);
+        let is_same = found.len() == expected.len()
+            && found
+                .iter()
+                .zip(*expected)
+                .all(|(a, b)| a.0 == b.0 && a.1 == b.1);
+        if !is_same {
+            wrong.push((line, found));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Invented sentences from the tests of this workspace.
+fn sentences() -> Vec<String> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| std::fs::read_to_string(folder.join(path)).unwrap();
+    let mut lines: Vec<String> = Vec::new();
+    for name in ["discharge-summary", "lab-report"] {
+        let text = read(&format!("../../../tests/fixtures/{name}.txt"));
+        lines.extend(text.lines().map(str::to_string));
+    }
+    for name in ["right-translations", "wrong-translations"] {
+        let text = read(&format!("tests/{name}.txt"));
+        let english = text.lines().filter_map(|line| line.split_once(" | "));
+        lines.extend(english.map(|(english, _)| english.to_string()));
+    }
+    let text = read("tests/false-alarms.txt");
+    let english = text.lines().filter_map(|line| line.strip_prefix("= "));
+    lines.extend(english.map(str::to_string));
+    // Every quoted text in the other tests, which hold most of the hard cases.
+    static QUOTED: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r#""([A-Z0-9][^"\\\n]* [^"\\\n]*)""#).unwrap());
+    for path in ["tests/locking.rs", "src/tests.rs"] {
+        let text = read(path);
+        let quoted = QUOTED
+            .captures_iter(&text)
+            .map(|found| found[1].to_string());
+        lines.extend(quoted.filter(|text| !text.contains(['{', '}'])));
+    }
+    let single_spaces = |line: &String| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut lines: Vec<String> = lines.iter().map(single_spaces).collect();
+    lines.sort();
+    lines.dedup();
+    assert!(lines.len() > 500, "{}", lines.len());
+    lines
+}
+
+#[test]
+fn agrees_with_lock_on_every_test_sentence() {
+    let mut wrong = Vec::new();
+    for line in sentences() {
+        let found = find_values(&text_lines(std::slice::from_ref(&line))).remove(0);
+        let has_unclear = found.iter().any(|v| v.explanation == Explanation::Unclear);
+        match lock(&line, DateOrder::of_document(&line)) {
+            Err(LeaveOriginal::UnknownNumber | LeaveOriginal::UnknownFrequency) => {
+                if !has_unclear {
+                    wrong.push(format!("not marked: {line}"));
+                }
+            }
+            Err(_) => {}
+            Ok(locked) => {
+                for value in found {
+                    let source = &line[value.range];
+                    if value.kind == ValueKind::Term && source.starts_with('x') {
+                        // `lock` has no explanation for "x 7 days".
+                        continue;
+                    }
+                    let Explanation::Known { english, spanish } = value.explanation else {
+                        continue;
+                    };
+                    let is_same = locked.values.iter().any(|locked| {
+                        locked.source.trim_end_matches(" L") == source
+                            && locked.english == english
+                            && locked.spanish == spanish
+                    });
+                    if !is_same {
+                        wrong.push(format!("{source} in {line}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// "Once" is Spanish for eleven, so no English frequency can stay without a word about it.
+#[test]
+fn leaves_no_frequency_without_an_explanation_or_a_mark() {
+    let mut lines = sentences();
+    // At least one text for each entry in the glossary, alone and in a sentence.
+    let terms = "P.O.|PO|S.L.|SL|B.I.D.|BID|T.I.D.|TID|Q.I.D.|QID|Q.H.S.|QHS|Q.O.D.|QOD|Q.D.|QD|QAM|QPM\
+        |P.R.N.|PRN|as needed|if necessary|when required|once daily|once a day|once-daily|once per day\
+        |twice daily|twice a day|twice-daily|every other day|once weekly|once a week|twice weekly\
+        |twice per week|once monthly|once a month|every hour|each hour|hourly|every day|each day|daily\
+        |every week|weekly|every month|monthly|every morning|each morning|every night|each evening\
+        |nightly|at bedtime|NSAIDs|NSAID|every 6 hours|every 4 to 6 hours|every one hour|q6h|q 8 hrs\
+        |q4-6h|every 30 minutes|q15min|every 2 days|q2d|every 3 weeks|q3wks|q2w|every 6 months\
+        |3 times a day|3x daily|three times per week|1 time a month|2 x weekly|3 times each day|4x/day\
+        |biweekly|bi-weekly|semi-weekly|bimonthly|fortnightly|3 times per hour|once every 6 hours|once\
+        |once or twice|twice|thrice|thrice weekly|q12|q|BIW|TIW|MWF|M/W/F|T/Th|every few hours\
+        |every couple of days|every second day|every third day|every year|every minute\
+        |every afternoon|each time|every 6|x3 daily|5 x daily|per hour|per day|per week|a day|a week\
+        |every|every meal|each meal|every Monday|yearly|qwk|qAC|BIDAC|h.s.|HS|OD|AC|3 times\
+        |5 mL/hr|10 units/hr|1 tablet/day|2 g/day|5 mcg/kg/min|units/24 hours";
+    for term in terms.split('|') {
+        lines.push(term.to_string());
+        lines.push(format!("Take 1 tablet {term} for pain."));
+        lines.push(format!("TAKE 1 TABLET {}", term.to_uppercase()));
+    }
+    let all = lines.join("\n");
+    let mut patterns: Vec<&str> = glossary::TERMS.iter().map(|term| term.pattern).collect();
+    patterns.extend(glossary::PERIODS.iter().map(|period| period.pattern));
+    patterns.extend(glossary::TIMES_PER.iter().map(|(pattern, _)| *pattern));
+    for pattern in patterns {
+        let pattern = Regex::new(&format!(r"(?i)\b(?:{pattern})")).unwrap();
+        assert!(pattern.is_match(&all), "add a text for {pattern}");
+    }
+
+    let left_over = Regex::new(
+        r"(?i)\b(?:once|twice|thrice|every|hourly|daily|nightly|(?:\w+-?)?weekly|(?:bi)?monthly|yearly|fortnightly|q ?\d*[dhw]?|[BTQ]ID|QOD|QHS|QAM|QPM|PRN|PO|SL|BIW|TIW|\d+x)\b|/ ?(?:hr|h|day|min)\b(?:[^/]|$)",
+    )
+    .unwrap();
+    // "PO" is also a part of an address.
+    let address = Regex::new(r"(?i)\bP\.?O\.? Box\b").unwrap();
+    let mut wrong = Vec::new();
+    for line in lines {
+        let mut rest = String::new();
+        let mut end = 0;
+        for value in find_values(&text_lines(std::slice::from_ref(&line))).remove(0) {
+            rest.push_str(&line[end..value.range.start]);
+            rest.push('#');
+            end = value.range.end;
+            let is_bare = value.kind == ValueKind::Term
+                && matches!(&value.explanation, Explanation::Known { spanish, .. } if spanish.is_empty());
+            if is_bare {
+                wrong.push(format!("no Spanish: {line}"));
+            }
+        }
+        rest.push_str(&line[end..]);
+        if left_over.is_match(&address.replace_all(&rest, "")) {
+            wrong.push(format!("left over: {line} -> {rest}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn keeps_the_clear_parts_beside_an_unclear_one() {
+    check(&[
+        (
+            "Take 1 tablet TID AC.",
+            &[("1", ""), ("TID", "tres veces al día"), ("AC", UNCLEAR)],
+        ),
+        (
+            "Give 5 mL/hr, then 10 units/hr and 5 mg BID.",
+            &[
+                ("5 mL/hr", UNCLEAR),
+                ("10", ""),
+                ("units/hr", UNCLEAR),
+                ("5 mg", ""),
+                ("BID", "dos veces al día"),
+            ],
+        ),
+        (
+            "Take 1/2 tablet daily. The maximum dose is 4 tablets. Use it for 7 days.",
+            &[
+                ("1/2", ""),
+                ("daily", "todos los días"),
+                ("maximum", UNCLEAR),
+                ("4", UNCLEAR),
+                ("7", ""),
+            ],
+        ),
+        (
+            "Take 1 tablet once every 6 hours or 2 g/day.",
+            &[
+                ("1", ""),
+                ("once every 6 hours", UNCLEAR),
+                ("2 g/day", UNCLEAR),
+            ],
+        ),
+        (
+            "Take 1 capsule PO QID x 7d.",
+            &[
+                ("1", ""),
+                ("PO QID", "por la boca, cuatro veces al día"),
+                ("x 7d", "por 7 días"),
+            ],
+        ),
+        ("Take x3 daily.", &[("x3 daily", UNCLEAR)]),
+        ("Take bi-weekly.", &[("weekly", UNCLEAR)]),
+        ("Every day except Sunday.", &[("Every day except", UNCLEAR)]),
+    ]);
+}
+
+#[test]
+fn keeps_lab_results_as_written() {
+    check(&[
+        (
+            "Hemoglobin 11.6 L g/dL 12.0-15.5",
+            &[("11.6", ""), ("12.0-15.5", "")],
+        ),
+        (
+            "eGFR >60 mL/min/1.73 m2 >59",
+            &[(">60 mL/min/1.73 m2", ""), (">59", "")],
+        ),
+        ("WBC 11.8 x10³/uL", &[("11.8 x10³/uL", "")]),
+        ("Drink 2 L a day.", &[("2 L", ""), ("a day", "al día")]),
+    ]);
+}
+
+#[test]
+fn labels_the_order_of_a_date_or_says_that_it_is_unclear() {
+    let clear = spanish(&["Seen 03/04/2026", "Return 03/16/2026"]);
+    assert_eq!(clear[0][0].1, "mes/día/año");
+    assert_eq!(clear[1][0].1, "mes/día/año");
+    let day_first = spanish(&["Seen 03/04/2026", "Return 16/03/2026"]);
+    assert_eq!(day_first[0][0].1, "día/mes/año");
+    for lines in [
+        &["Seen 03/04/2026"][..],
+        &["Seen 03/04/2026", "Return 03/16/2026", "Born 16/03/1950"],
+    ] {
+        assert_eq!(spanish(lines)[0][0].1, glossary::UNCLEAR_DATE.1);
+    }
+}
+
+#[test]
+fn withholds_every_explanation_on_a_line_it_could_not_read() {
+    for line in [
+        "Take 5\u{FFFD} mg BID",
+        "\u{FFFD}",
+        "Take {1} BID 03/16/2026",
+    ] {
+        let found = spanish(&["Take 1 tablet BID.", line, "Take 1 tablet TID."]);
+        assert!(found[1].iter().all(|(_, text)| text == UNCLEAR), "{line}");
+        assert_eq!(found[0][1].1, "dos veces al día", "{line}");
+        assert_eq!(found[2][1].1, "tres veces al día", "{line}");
+    }
+}
+
+#[test]
+fn never_explains_a_value_across_two_lines() {
+    for (first, second) in [
+        ("Take twice", "a day"),
+        ("Take 1 tablet every", "6 hours"),
+        ("Take 1 tablet once", "daily"),
+        ("Take 1 tablet twice-", "daily"),
+        ("Take up to", "3 times a day"),
+        ("Take 3 times", "a day"),
+        ("Do not take more than", "4 tablets"),
+        ("The normal range is 4.0-", "11.0"),
+        ("Return March 7,", "2026"),
+        ("Return 03/04/", "2026"),
+        ("Take 0.", "5 mg"),
+        ("Take 500", "mg with food"),
+        ("Give 10 units/", "hr"),
+        ("TAKE TWICE", "A DAY"),
+    ] {
+        let found = spanish(&[first, second]);
+        let last = found[0].last();
+        assert!(
+            last.is_some_and(|(_, text)| text == UNCLEAR),
+            "{first} / {second}: {found:?}"
+        );
+        let next = found[1].first();
+        assert!(
+            next.is_some_and(|(_, text)| text == UNCLEAR),
+            "{first} / {second}: {found:?}"
+        );
+    }
+    // The next line can change what the words mean.
+    let found = spanish(&["Take 1 tablet a day", "or two before surgery."]);
+    assert_eq!(found[0][1].1, UNCLEAR);
+    let found = spanish(&["Take 1 tablet", "a day."]);
+    assert_eq!(found[1][0].1, UNCLEAR);
+}
+
+#[test]
+fn keeps_separate_lines_apart() {
+    let cells = [
+        "Sodium",
+        "139",
+        "mmol/L",
+        "135-145",
+        "\u{2611}",
+        "BID",
+        "Potassium",
+    ];
+    let found = spanish(&cells);
+    assert_eq!(found[1], [("139".to_string(), String::new())]);
+    assert_eq!(found[3], [("135-145".to_string(), String::new())]);
+    assert_eq!(found[5][0].1, "dos veces al día");
+    let found = spanish(&["Take 1 tablet a day", "Metoprolol 25 mg BID"]);
+    assert_eq!(found[0][1].1, "al día");
+    assert_eq!(found[1][2].1, "dos veces al día");
+    let found = spanish(&["- Aspirin 81 mg daily", "- Ticagrelor 90 mg BID"]);
+    assert_eq!(found[0][2].1, "todos los días");
+    assert_eq!(found[1][0].1, "");
+}
+
+/// The one value that each text has, and its Spanish explanation.
+fn has_one(cases: &[(&str, &str, &str)]) {
+    for (line, value, expected) in cases {
+        let found = spanish(&[line]).remove(0);
+        let found = found.iter().find(|(source, _)| source == value);
+        assert_eq!(
+            found.map(|(_, text)| text.as_str()),
+            Some(*expected),
+            "{value} in {line}"
+        );
+    }
+}
+
+/// Every word with a letter is in an unclear value.
+fn is_all_unclear(text: &str) -> bool {
+    let line = [text.to_string()];
+    let mut end = 0;
+    let mut rest = String::new();
+    for value in find_values(&text_lines(&line)).remove(0) {
+        if value.explanation != Explanation::Unclear {
+            return false;
+        }
+        rest.push_str(&text[end..value.range.start]);
+        end = value.range.end;
+    }
+    rest.push_str(&text[end..]);
+    !rest.contains(char::is_alphanumeric)
+}
+
+#[test]
+fn marks_short_forms_that_run_on_or_have_no_explanation() {
+    let words = "QDAILY qDaily qdaily BIDprn BIDPRN TIDprn QHSprn QIDprn QDPRN DAILYPRN PRNPAIN t.i.w. b.i.w. QACHS \
+        EOD eod EOW qweekly qmonthly qevening qmorning qnight qbedtime qhourly qMon qSunday qyr QOWK \
+        BIDx7days BIDx7 TIDx10 TIDx10d QIDx7d dailyx5 Dailyx5d weeklyx4 PRNq8h q8hPRN 1xD 2xD BID1 BID\u{b2} \
+        TIDAC BIDWM PObid POQD POBIDx7 SLPRN IVq8h POx1 every8hours everyday everynight \
+        TDS QDS BD nocte ACHS semiannually biannually quarterly yearly M-F MWF MoWeFr TuThSa tab/d";
+    for word in words.split_whitespace() {
+        assert!(is_all_unclear(word), "{word}");
+    }
+    for text in [
+        "8 hourly",
+        "6-hourly",
+        "eight hourly",
+        "3 x's per day",
+        "2x's daily",
+        "per 24 hours",
+        "q day",
+        "q week",
+        "q evening",
+    ] {
+        let found = spanish(&[text]).remove(0);
+        assert!(!found.is_empty(), "{text}");
+        assert!(
+            found.iter().all(|(_, spanish)| spanish == UNCLEAR),
+            "{text}"
+        );
+    }
+    // Words that only look like short forms.
+    for text in [
+        "The bidder has a tidy tide pool and tidal volume.",
+        "QT and QTc on the ECG, Qty and QRS.",
+        "Ask everyone about everything everywhere.",
+        "A quick quiz about quinoa.",
+    ] {
+        assert!(spanish(&[text])[0].is_empty(), "{text}");
+    }
+    has_one(&[
+        ("Take it 3xday", "3xday", "3 veces al día"),
+        ("Take it q6h", "q6h", "cada 6 horas"),
+        ("Take it 2 daily", "daily", "todos los días"),
+    ]);
+}
+
+#[test]
+fn reads_dates_with_spaces_and_dots() {
+    for date in [
+        "03 / 04 / 2026",
+        "03.04.2026",
+        "03. 04. 2026",
+        "03.04.26",
+        "03 - 04 - 2026",
+        "03\\04\\2026",
+    ] {
+        let alone = spanish(&[&format!("Seen {date}.")]);
+        assert_eq!(
+            alone[0],
+            [(date.to_string(), glossary::UNCLEAR_DATE.1.to_string())]
+        );
+        for (other, order) in [
+            ("Return 03/16/2026", "mes/día/año"),
+            ("Return 16/03/2026", "día/mes/año"),
+            // The other date can have dots or spaces too.
+            ("Return 03.16.2026", "mes/día/año"),
+            ("Return 16 / 03 / 2026", "día/mes/año"),
+        ] {
+            let found = spanish(&[&format!("Seen {date}"), other]);
+            assert_eq!(found[0], [(date.to_string(), order.to_string())]);
+        }
+        let disagree = spanish(&[date, "03/16/2026", "16.03.2026"]);
+        assert_eq!(disagree[0][0].1, glossary::UNCLEAR_DATE.1);
+    }
+    let not_real = spanish(&["Seen 13.14.2026"]);
+    assert_eq!(
+        not_real[0],
+        [("13.14.2026".to_string(), UNCLEAR.to_string())]
+    );
+    // A dose with three parts and a longer number are not dates.
+    for text in [
+        "Take 5 / 10 / 2000 mg",
+        "Call 1.03.04.2026",
+        "Range 3.5-5.1",
+    ] {
+        let found = spanish(&[text]).remove(0);
+        assert!(
+            !found
+                .iter()
+                .any(|(_, text)| text == glossary::UNCLEAR_DATE.1),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn explains_a_count_that_is_written_twice() {
+    has_one(&[
+        (
+            "Take it 2 (two) times daily.",
+            "2 (two) times daily",
+            "2 veces al día",
+        ),
+        (
+            "Take it two (2) times a day.",
+            "two (2) times a day",
+            "2 veces al día",
+        ),
+        (
+            "Take it 1 (one) time each day.",
+            "1 (one) time each day",
+            "una vez al día",
+        ),
+        (
+            "Take it every 12 (twelve) hours.",
+            "every 12 (twelve) hours",
+            "cada 12 horas",
+        ),
+        (
+            "Take it every twelve (12) hours.",
+            "every twelve (12) hours",
+            "cada 12 horas",
+        ),
+        (
+            "Take it every 24 (twenty-four) hours.",
+            "every 24 (twenty-four) hours",
+            "cada 24 horas",
+        ),
+        (
+            "Take it every 4 (four) to 6 (six) hours as needed.",
+            "every 4 (four) to 6 (six) hours as needed",
+            "cada 4 a 6 horas, solo si lo necesita",
+        ),
+        (
+            "Take it up to 3 (three) times daily.",
+            "up to 3 (three) times daily",
+            "hasta 3 veces al día",
+        ),
+        // The two counts do not agree.
+        (
+            "Take it 2 (three) times daily.",
+            "2 (three) times daily",
+            UNCLEAR,
+        ),
+        (
+            "Take it every 12 (two) hours.",
+            "every 12 (two) hours",
+            UNCLEAR,
+        ),
+        (
+            "Take it every 4 (four) to 6 (five) hours.",
+            "every 4 (four) to 6 (five) hours",
+            UNCLEAR,
+        ),
+    ]);
+    let line = ["2 (two) times daily".to_string()];
+    let found = find_values(&text_lines(&line)).remove(0);
+    assert!(
+        matches!(&found[0].explanation, Explanation::Known { english, .. } if english.is_empty())
+    );
+}
+
+#[test]
+fn explains_how_long() {
+    for (value, english, spanish) in [
+        ("x 7 days", "for 7 days", "por 7 días"),
+        ("x7days", "for 7 days", "por 7 días"),
+        ("x 1 day", "for 1 day", "por 1 día"),
+        ("X7D", "for 7 days", "por 7 días"),
+        ("x 1 week", "for 1 week", "por 1 semana"),
+        ("x 2 wks", "for 2 weeks", "por 2 semanas"),
+        ("x 1 month", "for 1 month", "por 1 mes"),
+        ("x12mo", "for 12 months", "por 12 meses"),
+        ("x 5-7 days", "for 5-7 days", "por 5-7 días"),
+        ("x 5 to 7 days", "for 5 to 7 days", "por 5 a 7 días"),
+    ] {
+        let line = [format!("Take 5 mg BID {value}.")];
+        let found = find_values(&text_lines(&line)).remove(0);
+        let last = found.last().unwrap();
+        assert_eq!(&line[0][last.range.clone()], value);
+        let expected = Explanation::Known {
+            english: english.to_string(),
+            spanish: spanish.to_string(),
+        };
+        assert!(last.explanation == expected, "{value}");
+        assert!(found[1].explanation != Explanation::Unclear, "{value}");
+    }
+    for text in [
+        "x 7",
+        "x 7 doses",
+        "x 2 days a week",
+        "x 3 days/week",
+        "x 3",
+    ] {
+        let found = spanish(&[&format!("Take 5 mg BID {text}")]).remove(0);
+        assert_eq!(found[2].1, UNCLEAR, "{text}");
+        assert_eq!(found[1].1, "dos veces al día", "{text}");
+    }
+    let found = spanish(&["Take 3 x 7 days"]).remove(0);
+    assert!(found.iter().all(|(_, text)| text == UNCLEAR));
+}
+
+#[test]
+fn marks_only_the_frequency_meaning_of_once() {
+    for text in [
+        "He can go back once he has been well.",
+        "Rest once you are home.",
+        "Once your appetite is back, eat more.",
+        "Shake the bottle before each dose.",
+    ] {
+        assert!(spanish(&[text])[0].is_empty(), "{text}");
+    }
+    // "At once" stays marked, because a Spanish reader can take it for "at eleven".
+    for text in [
+        "Call at once.",
+        "Take it once.",
+        "Take it once the pain starts.",
+        "Take once",
+    ] {
+        assert_eq!(
+            spanish(&[text])[0],
+            [("once".to_string(), UNCLEAR.to_string())]
+        );
+    }
+}
+
+#[test]
+fn does_not_read_a_dose_as_a_date_or_a_line_as_a_tongue() {
+    has_one(&[
+        ("Dec 10 mg", "Dec 10", UNCLEAR),
+        ("Dec 5 units", "Dec 5", UNCLEAR),
+        ("Sep 3 tabs", "Sep 3", UNCLEAR),
+        ("Dec 10 at noon", "Dec 10", "10 de diciembre"),
+        (
+            "Dec 10, 2026 5 mg",
+            "Dec 10, 2026",
+            "10 de diciembre de 2026",
+        ),
+        ("saline lock SL", "SL", UNCLEAR),
+        ("SL line flushed QD", "SL", UNCLEAR),
+        ("Nitroglycerin 0.4 mg SL", "SL", "debajo de la lengua"),
+    ]);
+}

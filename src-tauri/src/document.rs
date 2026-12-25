@@ -384,9 +384,8 @@ mod tests {
         }
     }
 
-    /// One page with "BID" near its top-left corner, and `settings` in the page object.
-    fn small_pdf(settings: &str) -> Vec<u8> {
-        let commands = "BT /F1 20 Tf 100 600 Td (BID) Tj ET";
+    /// One page with the given drawing commands, and `settings` in the page object.
+    fn small_pdf(settings: &str, commands: &str) -> Vec<u8> {
         let length = commands.len();
         format!(
             "%PDF-1.4
@@ -418,7 +417,7 @@ trailer <</Root 1 0 R>>
             ("/MediaBox[50 50 662 842]", false),
             ("/MediaBox[-50 -50 562 742]", false),
         ] {
-            let pdf = small_pdf(settings);
+            let pdf = small_pdf(settings, "BT /F1 20 Tf 100 600 Td (BID) Tj ET");
             let pages = reader.read(&pdf).unwrap();
             let bounds = pages[0].lines[0].tokens[0].bounds;
             let (width, height) = (pages[0].width, pages[0].height);
@@ -440,6 +439,39 @@ trailer <</Root 1 0 R>>
                 Vec::new()
             };
             assert_eq!(value.boxes, expected, "{settings}");
+        }
+    }
+
+    #[test]
+    fn tells_a_column_from_a_wide_space() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        // The Spanish of each value on a page with "every 6 hours".
+        let explained = |commands: String| -> Vec<Option<String>> {
+            let pdf = small_pdf("/MediaBox[0 0 612 792]", &commands);
+            let views = page_views(&pdf, reader.read(&pdf).unwrap());
+            let values = views[0].lines[0]
+                .iter()
+                .filter_map(|part| part.value.as_ref());
+            let spanish = values.map(|value| Some(value.explanation.as_ref()?.es.clone()));
+            spanish.collect()
+        };
+        for size in [6.0, 9.0, 11.0, 14.0, 24.0] {
+            // Justified text makes each space wider. `Tw` adds to a normal space of 0.28.
+            for extra in [0.0, 0.1, 0.2, 0.3, 0.4] {
+                let wide = extra * size;
+                let commands =
+                    format!("BT /F1 {size} Tf {wide} Tw 50 700 Td (every 6 hours) Tj ET");
+                let expected = [Some("cada 6 horas".to_string())];
+                assert_eq!(explained(commands), expected, "{size} {extra}");
+            }
+            // "Every" is about 2.4 times as wide as the font size.
+            for gap in [1.0, 1.5, 2.5, 6.0] {
+                let next = (2.4 + gap) * size;
+                let commands =
+                    format!("BT /F1 {size} Tf 50 700 Td (every) Tj {next} 0 Td (6 hours) Tj ET");
+                assert_eq!(explained(commands), [None, None], "{size} {gap}");
+            }
         }
     }
 

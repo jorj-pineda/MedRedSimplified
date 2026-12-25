@@ -128,6 +128,9 @@ pub const PERIODS: &[Period] = &[
     period("months?", "month", "mes", "meses"),
 ];
 
+/// "X 7 days" becomes "for 7 days".
+pub const FOR_A_TIME: (&str, &str) = ("for", "por");
+
 /// "3 times a day" and "3x weekly" become "3 veces al día" and "3 veces a la semana".
 pub const TIMES: (&str, &str) = ("vez", "veces");
 pub const TIMES_PER: &[(&str, &str)] = &[

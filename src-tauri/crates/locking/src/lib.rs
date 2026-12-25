@@ -19,7 +19,7 @@ mod tests;
 use regex::{Captures, Regex};
 
 pub use checks::Rejection;
-pub use find::{Explanation, FoundValue, ValueKind, find_values};
+pub use find::{Explanation, FoundValue, TextLine, ValueKind, find_values};
 use patterns::{
     AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, BLEEDING, DATE_ORDER, DOSE_BEFORE, ENDS_WITH_DIGIT,
     FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE,

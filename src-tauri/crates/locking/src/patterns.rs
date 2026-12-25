@@ -6,13 +6,13 @@ use regex::Regex;
 
 use crate::glossary;
 
-type Pattern = LazyLock<Regex>;
+pub type Pattern = LazyLock<Regex>;
 
-fn pattern(text: &str) -> Regex {
+pub fn pattern(text: &str) -> Regex {
     Regex::new(&format!("(?i){text}")).unwrap()
 }
 
-fn either<'a>(choices: impl Iterator<Item = &'a str>) -> String {
+pub fn either<'a>(choices: impl Iterator<Item = &'a str>) -> String {
     choices.collect::<Vec<_>>().join("|")
 }
 
@@ -99,6 +99,13 @@ pub static UNITS_PER_TIME: Pattern = LazyLock::new(|| {
     pattern(r"(?:\b|\d)(?:units?|U)(?: ?/ ?[a-z]+)? ?/ ?(?:\d+ ?)?(?:min(?:ute)?|hr|h|hour)s?\b")
 });
 
+/// After a number, shows that it is an amount and not a day, as in "10 mg" and "2 tablets".
+pub fn unit_next() -> String {
+    format!(
+        r" ?(?:{UNIT}|{DOSE_FORM}[a-z]*|units?|(?:second|minute|hour|day|week|month|year|time|step)s?)\b| ?%"
+    )
+}
+
 /// "May" and "march" are also verbs, as in "Take 1 May repeat" and "DAY 3 MAY SHOWER". Beside a
 /// number they are a month only with a year, or after a word such as "on" and before no unit.
 pub fn is_clear_month(date: &str, before: &str, next: &str) -> bool {
@@ -111,7 +118,8 @@ pub fn is_clear_month(date: &str, before: &str, next: &str) -> bool {
     });
     static MORE_NEXT: Pattern = LazyLock::new(|| {
         pattern(&format!(
-            r"^(?:[.:/–—-]\d| ?(?:[-–—]|to|or|and) \d| ?(?:{UNIT}|{DOSE_FORM}[a-z]*|units?|(?:second|minute|hour|day|week|month|year|time|step)s?)\b| ?%)"
+            r"^(?:[.:/–—-]\d| ?(?:[-–—]|to|or|and) \d|{})",
+            unit_next()
         ))
     });
     static END_NEXT: Pattern = LazyLock::new(|| pattern(r"^(?:$|[.,;:)])"));
@@ -443,54 +451,6 @@ pub static UNCLEAR: Pattern = LazyLock::new(|| {
         glossary::UNCLEAR_PHRASES,
         glossary::UNCLEAR_TIMES
     ))
-});
-
-/// The patterns from here to `CONTINUES` are only for `find_values`.
-pub static UNCLEAR_TIME: Pattern = LazyLock::new(|| pattern(glossary::UNCLEAR_TIMES));
-
-/// Frequencies that `lock` leaves to the model, such as "take it once" and "every meal". The reader
-/// shows the English words, and "once" is Spanish for eleven.
-pub static UNEXPLAINED_FREQUENCY: Pattern = LazyLock::new(|| {
-    const PERIOD: &str = r"(?:meal|feeding|dose|season|quarter|weekday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?";
-    pattern(&format!(
-        r"\b(?:once|every(?: \w+)?|each {PERIOD}|yearly|annually|alternat\w+ (?:days?|weeks?)|weekdays|weekends|q ?(?:wk|weeks?|days?|months?|mo|m|ac|pc|shift|noon)|[BTQ]ID(?:AC|PC|WM|CC|HS)|ACHS)\b|\b(?:h\.s|a\.c|p\.c|o\.d)\b\.?|\b(?:each|per)$|\}} times?\b|\b(?:bi|semi|tri|times?|twice|thrice|x) \{{|\}} (?:except|excluding)\b"
-    ))
-});
-
-/// A rate such as "mL/hr", "units/kg/hr", "tablet/day", and "mL/8 hr". It can hold a placeholder.
-pub static RATE: Pattern = LazyLock::new(|| {
-    pattern(
-        r"[^\s/]+(?: ?/ ?[^\s/]+)*? ?/ ?(?:(?:\{\d+\}|\d+) ?)?(?:minutes?|mins?|hours?|hrs?|h|days?|nights?|weeks?|wks?|months?)\b",
-    )
-});
-
-/// "x3 daily", where "daily" alone would get an explanation that is wrong.
-pub static COUNT_BEFORE_TERM: Pattern = LazyLock::new(|| {
-    pattern(r"\bx ?\d{1,2} ?(?:an?|per|each|every|/|hourly|daily|nightly|weekly|monthly)\b")
-});
-
-/// Before "a day", shows that it is a length of time or a point in time, not how often.
-pub static A_PERIOD_ONLY: Pattern =
-    LazyLock::new(|| pattern(r"\b(?:for|in|within|after|before|until|of|about|than|like|half) $"));
-
-/// A number that can go on after its last mark, as in "0." and "5 mg" on two lines.
-pub static SPLIT_NUMBER: Pattern = LazyLock::new(|| pattern(r"\d[.,:]$"));
-
-/// After "11.6 L", shows that the "L" is a flag.
-pub static UNIT_AFTER_FLAG: Pattern = LazyLock::new(|| pattern(r"^ (?:%|[^ /]*/[^ /])"));
-
-pub static SENTENCE_BREAK: Pattern = LazyLock::new(|| pattern(r"[.!?;] (?-i:[A-Z•])"));
-
-/// The "x 7" in "BID x 7 days", after a placeholder.
-pub static X_AFTER_VALUE: Pattern = LazyLock::new(|| pattern(r"^\} (?:x|times) \{"));
-
-/// The start of a list item, which never goes on with the line before it. "- 11.0" can be the end
-/// of a range.
-pub static NEW_ITEM: Pattern = LazyLock::new(|| pattern(r"^(?:•|[-–—*] \D)"));
-
-/// The start of a line that goes on with the sentence of the line before it.
-pub static CONTINUES: Pattern = LazyLock::new(|| {
-    pattern(r"^(?:(?-i:[a-z])|(?:or|and|to|of|before|after|if|except|other|than|ago)\b)")
 });
 
 pub static HOLD: Pattern = LazyLock::new(|| pattern(r"\bhold\b"));
