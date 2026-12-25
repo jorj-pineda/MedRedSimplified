@@ -27,7 +27,7 @@ use patterns::{
     NOT_ONE_AMOUNT, ORDINAL, OTHER_FLUIDS, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
     SOAKED_PAD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNITS_PER_TIME,
     UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, compares_with_the_past, is_amount_before,
-    is_clear_month, is_limit_changed_by, is_reading, is_word,
+    is_clear_month, is_limit_changed_by, is_part_of_number, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -245,6 +245,9 @@ fn kind(found: &Captures, before: &str, next: &str) -> Kind {
     let unknown_frequency = Kind::Unclear(LeaveOriginal::UnknownFrequency);
     let text = |group: &str| found.name(group).map(|part| part.as_str());
 
+    if is_part_of_number(&found[0], next) {
+        return unknown_number;
+    }
     if let Some(terms) = text("terms") {
         if let Some(limit) = text("limit")
             && (is_limit_changed_by(before, limit) || !starts_with_count(terms))

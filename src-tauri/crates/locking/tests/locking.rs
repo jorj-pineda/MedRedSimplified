@@ -1030,6 +1030,36 @@ fn never_explains_one_number_as_two() {
     }
 }
 
+#[test]
+fn never_locks_a_part_of_a_number() {
+    for source in [
+        "Take125.5 mg once daily.",
+        "Take12.5 mg.",
+        "Give x100.25 mg.",
+        "Take1,000 mg.",
+        "Take1 1/2 tablets.",
+        "Take 12,5 mg.",
+        "Take 1.2.3 mg.",
+    ] {
+        assert_eq!(
+            left_original(source),
+            Some(LeaveOriginal::UnknownNumber),
+            "{source}"
+        );
+    }
+    for (rewrite, language, expected) in [
+        ("Take {1} {2}.", English, "Take 125.5 mg once daily."),
+        (
+            "Tome {1} {2}.",
+            Spanish,
+            "Tome 125.5 mg once daily (una vez al día).",
+        ),
+    ] {
+        let text = finish("Take 125.5 mg once daily.", rewrite, language);
+        assert_eq!(text, expected);
+    }
+}
+
 /// Each line has an invented sentence and a translation of its locked text.
 fn sentences(file: &str) -> Vec<(&str, &str)> {
     let lines = file.lines().map(|line| line.split_once(" | ").unwrap());
