@@ -2,6 +2,21 @@
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
+  --amount: #0b57a4;
+  --date: #7a3e00;
+  --term: #00664a;
+  --medicine: #6b2fa0;
+  --unclear: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --amount: #8ec5ff;
+    --date: #ffc278;
+    --term: #7be0b8;
+    --medicine: #d5b3ff;
+    --unclear: #ffb4ab;
+  }
 }
 
 body {
@@ -56,6 +71,7 @@ h3 {
 }
 
 main {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -88,14 +104,44 @@ nav {
 
 .page {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
 }
 
-.page img {
-  width: 100%;
+/* With large text, the window is too narrow for two columns, because this counts in rem. */
+@container (min-width: 60rem) {
+  .page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The page stays beside the text, so that a selected value and its place are both in view. */
+  .original {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: calc(100vh - 6rem);
+    overflow: auto;
+  }
+}
+
+.sheet {
+  position: relative;
   margin-top: 0.5rem;
   border: 1px solid GrayText;
+}
+
+.sheet img {
+  display: block;
+  width: 100%;
+}
+
+/* The page image is white in dark mode too, so these colors do not change. */
+.mark {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -2px;
+  border: 2px solid #b3005e;
+  background: rgb(255 214 0 / 30%);
 }
 
 .note {
@@ -107,4 +153,56 @@ nav {
 .lines p {
   margin: 0.25rem 0;
   overflow-wrap: anywhere;
+}
+
+.value {
+  display: inline;
+  padding: 0 0.125rem;
+  border: 0;
+  border-bottom: 2px solid;
+  background: none;
+  color: var(--amount);
+  text-align: start;
+  overflow-wrap: anywhere;
+  user-select: text;
+  /* Keeps a focused value above the disclaimer, which covers the bottom of the window. */
+  scroll-margin-block: 1rem 6rem;
+  cursor: pointer;
+}
+
+.value.date {
+  color: var(--date);
+}
+
+.value.term {
+  color: var(--term);
+}
+
+.value.medicine {
+  color: var(--medicine);
+}
+
+.value.unclear {
+  border-bottom-style: dashed;
+  color: var(--unclear);
+}
+
+.value[aria-pressed="true"] {
+  outline: 3px solid;
+  background: rgb(255 214 0 / 25%);
+}
+
+.value:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+.explanation {
+  font-style: italic;
+}
+
+.no-place {
+  display: block;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 4px solid var(--unclear);
 }
