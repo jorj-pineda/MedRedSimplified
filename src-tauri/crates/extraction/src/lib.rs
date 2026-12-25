@@ -3,6 +3,7 @@
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
 mod layout;
+mod order;
 mod repeats;
 
 use std::fmt;
@@ -208,6 +209,7 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
         PdfPageRenderRotation::Degrees270 => 3,
     };
     repeats::keep_repeated_text(page);
+    order::number_text(page)?;
     let mut lines = Vec::new();
     // The fields go with the first text only.
     let mut fields = Some(read_fields(page, page_turns != 0)?);
@@ -246,7 +248,8 @@ fn read_page(page: &mut PdfPage) -> Result<Page, PdfiumError> {
 fn read_lines(items: Vec<Item>) -> Vec<Line> {
     let mut lines = LineBuilder::default();
     let mut last: Option<Glyph> = None;
-    for item in layout::keep_raised_digits(&items) {
+    let items = layout::keep_raised_digits(&items);
+    for item in layout::separate_sloping_rows(&items) {
         match item {
             Item::Glyph(glyph) => {
                 // PDFium can join a digit to one above or below it, or to one far to its left.
@@ -464,6 +467,7 @@ fn read_glyph(
         slope: or_zero(rise / right),
         size: source.unscaled_font_size().value.abs() * or_zero(height),
         hidden: is_hidden(source)?,
+        order: order::number_of(source)?,
     })
 }
 

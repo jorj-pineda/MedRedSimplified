@@ -815,6 +815,161 @@ fn keeps_a_row_whole_when_part_of_it_repeats() {
 }
 
 #[test]
+fn never_gives_a_medicine_the_dose_of_another_row() {
+    let rows = [
+        ["Aspirin", "81 mg", "every 6 hours", "until 01/04/2026"],
+        ["Metformin", "500 mg", "every 8 hours", "until 02/04/2026"],
+        [
+            "Lisinopril",
+            "12.5 mg",
+            "every 12 hours",
+            "until 03/04/2026",
+        ],
+        ["Warfarin", "2.5 mg", "every 24 hours", "until 04/04/2026"],
+    ];
+    for degrees in [-5.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 5.0] {
+        for distance in [10, 12, 14, 18] {
+            // The columns, and how much the slope of every second one differs from the page.
+            for (columns, tilt) in [(2, 0.0), (3, 0.0), (4, 0.0), (3, 0.002), (4, -0.008)] {
+                let mut commands = String::new();
+                for (row, cells) in rows.iter().enumerate() {
+                    for (cell, x) in cells[..columns].iter().zip([0, 70, 150, 330]) {
+                        let y = distance * row;
+                        let tilt = if x == 70 || x == 330 { tilt } else { 0.0 };
+                        commands += &format!(
+                            "BT /F1 10 Tf 1 {tilt} {} 1 {x} -{y} Tm ({cell}) Tj ET ",
+                            -tilt
+                        );
+                    }
+                }
+                let expected = rows.map(|cells| cells[..columns].join(" "));
+                for in_groups in [false, true] {
+                    let found = text_of(&read(&sloped(&commands, degrees, in_groups)));
+                    assert_eq!(found, expected, "{degrees} {distance} {columns} {tilt}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn does_not_join_touching_numbers_of_different_sizes_on_a_crooked_page() {
+    let commands = "BT /F1 6 Tf (x10) Tj 49 0 Td (3) Tj /F1 12 Tf 3.5 0 Td (3) Tj ET";
+    let found = text_of(&read(&sloped(commands, -5.0, false)));
+    assert_eq!(found, ["x10 3", "3"]);
+}
+
+#[test]
+fn keeps_a_dose_that_cannot_join_its_row_above_the_next_row() {
+    // The dose stands a little too low for its row, as in the text of a scan.
+    let commands = "BT /F1 10 Tf (Aspirin) Tj ET BT /F1 10 Tf 150 -3 Td (81 mg) Tj ET
+        BT /F1 10 Tf 0 -12 Td (Metformin) Tj ET BT /F1 10 Tf 150 -12 Td (500 mg) Tj ET";
+    let found = text_of(&read(&sloped(commands, -3.0, false)));
+    assert_eq!(found, ["Aspirin", "81 mg", "Metformin 500 mg"]);
+}
+
+#[test]
+fn does_not_guess_the_row_of_a_dose_with_another_slope() {
+    let page = |size: i32, distance: i32, degrees: f32, tilt: f32, cells: [(i32, i32, &str); 4]| {
+        let mut commands = String::new();
+        for (row, x, text) in cells {
+            let tilt = if text == "81 mg" { tilt } else { 0.0 };
+            let y = -distance * row;
+            commands += &format!(
+                "BT /F1 {size} Tf 1 {tilt} {} 1 {x} {y} Tm ({text}) Tj ET ",
+                -tilt
+            );
+        }
+        text_of(&read(&sloped(&commands, degrees, false)))
+    };
+    let by_column = [
+        (0, 0, "Aspirin"),
+        (1, 0, "Metformin"),
+        (0, 430, "81 mg"),
+        (1, 430, "500 mg"),
+    ];
+    let by_row = [
+        (0, 0, "Aspirin"),
+        (0, 430, "81 mg"),
+        (1, 0, "Metformin"),
+        (1, 430, "500 mg"),
+    ];
+    for degrees in [-3.0, 0.0, 3.0] {
+        assert_eq!(
+            page(8, 8, degrees, 0.019, by_column),
+            ["Aspirin", "Metformin", "81 mg", "500 mg"]
+        );
+    }
+    assert_eq!(
+        page(10, 10, -1.0, 0.008, by_row),
+        ["Aspirin", "81 mg", "Metformin 500 mg"]
+    );
+}
+
+#[test]
+fn does_not_guess_when_a_dose_fits_two_rows() {
+    // Two of the four cells slope alike, but not like the page, so the dose of the first row stands
+    // exactly on the line of the second medicine.
+    let commands = "BT /F1 10 Tf (Aspirin) Tj ET
+        BT /F1 10 Tf 1 .02 -.02 1 0 -12 Tm (Metformin) Tj ET
+        BT /F1 10 Tf 1 .019 -.019 1 430 -2 Tm (81 mg) Tj ET
+        BT /F1 10 Tf 430 -14 Td (500 mg) Tj ET";
+    for degrees in [-3.0, -2.5, 0.0] {
+        let found = text_of(&read(&sloped(commands, degrees, false)));
+        assert_eq!(
+            found,
+            ["Aspirin", "Metformin", "81 mg", "500 mg"],
+            "{degrees}"
+        );
+    }
+}
+
+#[test]
+fn keeps_a_high_exponent_with_its_number_on_a_crooked_page() {
+    for (digits, expected) in [("3", "WBC 10³ /uL"), ("12", "WBC 10¹² /uL")] {
+        let commands = format!(
+            "BT /F1 10 Tf (WBC) Tj 80 0 Td (10) Tj /F1 6 Tf 11 7 Td ({digits}) Tj
+            /F1 10 Tf 9 -7 Td (/uL) Tj ET"
+        );
+        for degrees in [-3.0, -1.0, 0.0] {
+            let found = text_of(&read(&sloped(&commands, degrees, false)));
+            assert_eq!(found, [expected], "{degrees}");
+        }
+    }
+}
+
+#[test]
+fn keeps_a_slanted_stamp_off_the_line_of_a_dose() {
+    let commands = "BT /F1 12 Tf 100 500 Td (Warfarin 2.5 mg) Tj ET
+        BT /F1 14 Tf .97 .24 -.24 .97 230 520 Tm (COPY) Tj ET";
+    let found = text_of(&read(&small_pdf(commands)));
+    assert_eq!(found, ["Warfarin 2.5 mg", "COPY"]);
+    // The stamp starts exactly on the sloping line of the dose.
+    let commands = "BT /F1 10 Tf (Warfarin 2.5 mg) Tj ET
+        BT /F1 10 Tf .97 .24 -.24 .97 150 0 Tm (COPY) Tj ET";
+    let found = text_of(&read(&sloped(commands, 5.0, false)));
+    assert_eq!(found, ["Warfarin 2.5 mg", "COPY"]);
+}
+
+#[test]
+fn does_not_join_two_columns_on_a_crooked_page() {
+    let texts = [
+        (0, 0, "Do not take"),
+        (0, 14, "aspirin with this."),
+        (200, 0, "Warfarin 5 mg"),
+        (200, 14, "every evening."),
+    ];
+    let commands: String = texts
+        .iter()
+        .map(|(x, y, text)| format!("BT /F1 10 Tf {x} -{y} Td ({text}) Tj ET "))
+        .collect();
+    for degrees in [-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 5.0] {
+        let found = text_of(&read(&sloped(&commands, degrees, false)));
+        assert_eq!(found, texts.map(|(_, _, text)| text), "{degrees}");
+    }
+}
+
+#[test]
 fn keeps_a_line_that_repeats_in_another_style() {
     let text = "Take 1 tablet twice a day";
     // Another font, or other spaces.
