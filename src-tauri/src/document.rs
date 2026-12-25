@@ -617,6 +617,83 @@ trailer <</Root 1 0 R>>
     }
 
     #[test]
+    fn puts_the_box_on_the_ink_of_a_line_that_repeats() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        // PDFium leaves out the second and third line on most of these pages. The lines slope by
+        // three degrees.
+        let lines: String = (0..3)
+            .map(|row| {
+                format!(
+                    "BT /F1 12 Tf 0 {} Td (Take it with food every 6 hours) Tj ET ",
+                    -14 * row
+                )
+            })
+            .collect();
+        for (settings, width, matrix) in [
+            (
+                "/MediaBox[0 0 612 792]",
+                612.0,
+                "0.99863 0.05234 -0.05234 0.99863 400 700",
+            ),
+            (
+                "/MediaBox[0 0 612 792]/CropBox[100 100 600 700]",
+                500.0,
+                "0.99863 0.05234 -0.05234 0.99863 400 600",
+            ),
+            (
+                "/MediaBox[0 -90000 612 -89208]",
+                612.0,
+                "0.99863 0.05234 -0.05234 0.99863 400 -89300",
+            ),
+            (
+                "/MediaBox[0 0 612 792]/Rotate 90",
+                792.0,
+                "-0.05234 0.99863 -0.99863 -0.05234 300 200",
+            ),
+            (
+                "/MediaBox[0 0 612 792]/Rotate 180",
+                612.0,
+                "-0.99863 -0.05234 0.05234 -0.99863 300 200",
+            ),
+        ] {
+            let direct = small_pdf(settings, &format!("q {matrix} cm {lines} Q"));
+            // The same page with its text inside a group that is turned and half as large.
+            let commands = format!("q 0 2 -2 0 0 0 cm {matrix} cm {lines} Q");
+            let group = format!(
+                "20 0 obj <</Type/XObject/Subtype/Form/BBox[-200000 -200000 200000 200000]/Resources<</Font<</F1 5 0 R>>>>/Length {}>> stream\n{commands}\nendstream endobj\ntrailer",
+                commands.len()
+            );
+            let grouped = small_pdf(settings, "q 0 -.5 .5 0 0 0 cm /Group Do Q");
+            let grouped = String::from_utf8(grouped)
+                .unwrap()
+                .replace("/Resources<<", "/Resources<</XObject<</Group 20 0 R>>")
+                .replace("trailer", &group);
+            for pdf in [direct, grouped.into_bytes()] {
+                let image = reader.draw(&pdf, 0).unwrap();
+                let views = page_views(reader.read(&pdf).unwrap());
+                let boxes: Vec<&ImageBox> = views[0]
+                    .lines
+                    .iter()
+                    .flatten()
+                    .filter_map(|part| part.value.as_ref())
+                    .flat_map(|value| &value.boxes)
+                    .collect();
+                assert_eq!(boxes.len(), 3, "{settings}");
+                for place in &boxes {
+                    assert!(holds_the_ink(&image, place), "{settings}");
+                }
+                // Each line has its own box, one line lower than the box before.
+                for pair in boxes.windows(2) {
+                    let distance = (pair[1].top - pair[0].top) * image.height as f32;
+                    let line = 14.0 * image.width as f32 / width;
+                    assert!((distance - line).abs() < 2.0, "{settings} {distance}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn explains_a_value_on_a_page_that_is_stored_sideways() {
         let documents = DOCUMENTS.lock().unwrap();
         let reader = documents.reader.as_ref().unwrap();
