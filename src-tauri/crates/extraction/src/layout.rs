@@ -17,6 +17,8 @@ pub struct Glyph {
     pub slope: f32,
     pub size: f32,
     pub hidden: bool,
+    /// Text with a lower number is drawn earlier.
+    pub order: u32,
 }
 
 impl Glyph {
@@ -323,6 +325,148 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
         at = end;
     }
     kept
+}
+
+/// Puts the rows of a crooked page back together.
+///
+/// PDFium orders text by its height on the page. On a line that slopes, the end of one row can be
+/// as high as the start of the next, and PDFium then writes both on one line. So this splits a line
+/// where the text moves to another row. As on a level page, it only joins text that the PDF draws
+/// one after the other on the same line. Two columns can stand on the same line too.
+pub fn separate_sloping_rows(items: &[Item]) -> Vec<Item> {
+    /// How many lines away PDFium can move the end of a row.
+    const LINES_BACK: usize = 8;
+
+    // The numbers of the text pieces with visible text here. Between two neighbors in this list,
+    // the PDF draws nothing else.
+    let mut drawn: Vec<u32> = glyphs_in(items).iter().map(|glyph| glyph.order).collect();
+    drawn.sort_unstable();
+    drawn.dedup();
+    let place = |glyph: &Glyph| drawn.partition_point(|order| *order < glyph.order);
+
+    let mut rows: Vec<Vec<Item>> = Vec::new();
+    for line in items.split(|item| matches!(item, Item::LineEnd)) {
+        let pieces = split_at_gaps(line);
+        let is_split = pieces.len() > 1;
+        // The row that got the piece before this one.
+        let mut current: Option<usize> = None;
+        for piece in pieces {
+            // PDFium ends a line with two characters, so there are empty lines too.
+            let Some((_, &first)) = next_glyph(&piece.items, 0) else {
+                continue;
+            };
+            let start = rows.len().saturating_sub(LINES_BACK);
+            // Another row that also fits makes the place of this piece a guess.
+            let fits_another = |row: usize| {
+                (start..rows.len()).any(|other| {
+                    other != row
+                        && last_glyph(&rows[other]).is_some_and(|last| may_fit(&first, last))
+                })
+            };
+            if let Some(row) = current
+                && !piece.is_on_another_row
+                && !fits_another(row)
+            {
+                rows[row].extend(piece.items);
+                continue;
+            }
+            let before = (start..rows.len()).rev().find_map(|row| {
+                let last = last_glyph(&rows[row])?;
+                (place(last)..=place(last) + 1)
+                    .contains(&place(&first))
+                    .then_some((row, *last))
+            });
+            current = Some(match before {
+                Some((row, last)) if continues_row(&first, &last) && !fits_another(row) => {
+                    rows[row].push(Item::Space);
+                    rows[row].extend(piece.items);
+                    row
+                }
+                // The end of a row must not stand below the start of the next one.
+                Some((row, _)) if is_split => {
+                    rows.insert(row + 1, piece.items);
+                    row + 1
+                }
+                _ => {
+                    rows.push(piece.items);
+                    rows.len() - 1
+                }
+            });
+        }
+    }
+    rows.join(&Item::LineEnd)
+}
+
+/// Part of a line from PDFium.
+struct Piece {
+    items: Vec<Item>,
+    /// Whether this stands on another row than the piece before it.
+    is_on_another_row: bool,
+}
+
+/// Splits a sloping line where the text moves to another row, and at each wide gap.
+fn split_at_gaps(line: &[Item]) -> Vec<Piece> {
+    let mut pieces = vec![Piece {
+        items: Vec::new(),
+        is_on_another_row: false,
+    }];
+    // The last character on the line itself, and the last one of all.
+    let mut last: Option<Glyph> = None;
+    let mut before: Option<Glyph> = None;
+    for item in line {
+        if let Item::Glyph(glyph) = item {
+            // Exponents can stand high above their line.
+            if !before.is_some_and(|before| is_exponent_after(glyph, &before)) {
+                if let Some(last) = last
+                    && let Some((_, distance)) = sloping_distances(glyph, &last)
+                {
+                    let is_on_another_row = distance > 0.7;
+                    if is_on_another_row || glyph.area.left - last.area.right > last.size {
+                        pieces.push(Piece {
+                            items: Vec::new(),
+                            is_on_another_row,
+                        });
+                    }
+                }
+                last = Some(*glyph);
+            }
+            before = Some(*glyph);
+        }
+        let piece = pieces.last_mut().expect("there is a piece");
+        piece.items.push(*item);
+    }
+    pieces
+}
+
+/// How far one character stands from the line of another one, compared with the larger text size.
+/// Gives the smaller and the larger result for both slopes, or nothing if both lines are level.
+///
+/// In the text of a scan, the slopes are not exact. Far from each other, two characters can then
+/// seem to share a line by chance.
+fn sloping_distances(a: &Glyph, b: &Glyph) -> Option<(f32, f32)> {
+    let is_level = a.slope.abs() < 0.001 && b.slope.abs() < 0.001;
+    let distance = |slope: f32| {
+        let rise = a.baseline - b.baseline - (a.origin_x - b.origin_x) * slope;
+        (rise / 1.0_f32.hypot(slope)).abs() / a.size.max(b.size)
+    };
+    let (one, other) = (distance(a.slope), distance(b.slope));
+    (!is_level).then_some((one.min(other), one.max(other)))
+}
+
+fn continues_row(glyph: &Glyph, last: &Glyph) -> bool {
+    glyph.area.left > last.area.right
+        && sloping_distances(glyph, last).is_some_and(|(_, largest)| largest < 0.2)
+}
+
+fn may_fit(glyph: &Glyph, last: &Glyph) -> bool {
+    glyph.area.left > last.area.right
+        && sloping_distances(glyph, last).is_some_and(|(smallest, _)| smallest < 0.5)
+}
+
+/// Whether this is a raised digit that touches the text before it, such as the 3 of 10³.
+fn is_exponent_after(glyph: &Glyph, last: &Glyph) -> bool {
+    let is_superscript = ('0'..='9').any(|digit| superscript(digit) == glyph.value);
+    is_superscript && (glyph.area.left - last.area.right).abs() < 0.3 * last.size
 }
 
 /// Adds the digits and returns the place of the next item.
