@@ -1,4 +1,4 @@
-// The only file that talks to the Rust backend. See src-tauri/src/document.rs.
+// The only file that talks to the Rust backend. See document.rs and closing.rs in src-tauri/src.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Language } from "./strings";
 
@@ -52,6 +52,23 @@ export const closeDocument = () => invoke<void>("close_document");
 export async function pageImage(document: number, page: number): Promise<Blob> {
   const png = await invoke<ArrayBuffer>("page_image", { document, page });
   return new Blob([png], { type: "image/png" });
+}
+
+// Closes the window without a question, also when a document is open.
+export const closeWindow = () => invoke<void>("close_window");
+
+// Calls `ask` when the reader tries to close the window while a document is open. The backend keeps
+// the window open, and expects an answer: without one, the next try closes the window.
+// Returns a function that stops listening.
+export function onWindowClose(ask: () => void): () => void {
+  const channel = new Channel<null>(() => {
+    ask();
+    void invoke("close_question_shown");
+  });
+  void invoke("watch_window_close", { channel });
+  return () => {
+    channel.onmessage = () => {};
+  };
 }
 
 // Returns a function that stops listening.
