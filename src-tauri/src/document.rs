@@ -12,9 +12,10 @@ use std::sync::{Arc, Mutex};
 use extraction::{PageImage, PdfError, PdfReader};
 use serde::Serialize;
 use tauri::ipc::{Channel, Response};
-use tauri::{DragDropEvent, State, WebviewWindow};
+use tauri::{AppHandle, DragDropEvent, State, WebviewWindow};
 
 use crate::page_view::{PageView, page_views};
+use crate::translation::{self, EnglishText};
 
 pub fn library_name() -> String {
     format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")
@@ -51,9 +52,9 @@ impl From<PdfError> for OpenError {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentView {
-    id: u32,
+    pub id: u32,
     name: String,
-    pages: Vec<PageView>,
+    pub pages: Vec<PageView>,
 }
 
 /// What the interface learns when someone drags files over the window. It never includes a path,
@@ -77,6 +78,7 @@ struct Drops {
 struct OpenDocument {
     id: u32,
     pdf: Arc<[u8]>,
+    english: Arc<EnglishText>,
 }
 
 pub struct Documents {
@@ -120,7 +122,7 @@ impl Documents {
     }
 
     /// Replaces the open document. If this fails, the old document stays open.
-    fn open(&self, path: &Path) -> Result<DocumentView, OpenError> {
+    pub fn open(&self, path: &Path) -> Result<DocumentView, OpenError> {
         let reader = self.reader.as_ref().ok_or(OpenError::ReaderUnavailable)?;
         let pdf = read_file(path)?;
         let pages = page_views(reader.read(&pdf)?);
@@ -130,6 +132,7 @@ impl Documents {
         *self.open.lock().unwrap() = Some(OpenDocument {
             id: *last_id,
             pdf: pdf.into(),
+            english: EnglishText::new(&pages).into(),
         });
         Ok(DocumentView {
             id: *last_id,
@@ -170,6 +173,13 @@ impl Documents {
         self.open.lock().unwrap().is_some()
     }
 
+    /// The text to translate. Returns nothing if this document is not open any more.
+    pub fn english(&self, document: u32) -> Option<Arc<EnglishText>> {
+        let open = self.open.lock().unwrap();
+        let open = open.as_ref().filter(|open| open.id == document)?;
+        Some(open.english.clone())
+    }
+
     pub fn close(&self) {
         *self.open.lock().unwrap() = None;
     }
@@ -198,6 +208,7 @@ fn png(image: &PageImage) -> Result<Vec<u8>, png::EncodingError> {
 /// Shows the system file picker. Returns nothing if the user cancels.
 #[tauri::command]
 pub async fn choose_document(
+    app: AppHandle,
     window: WebviewWindow,
     documents: State<'_, Documents>,
 ) -> Result<Option<DocumentView>, OpenError> {
@@ -206,7 +217,9 @@ pub async fn choose_document(
         .add_filter("PDF", &["pdf"])
         .pick_file()
         .await;
-    file.map(|file| documents.open(file.path())).transpose()
+    let view = file.map(|file| documents.open(file.path())).transpose();
+    translation::free_unused_model(&app);
+    view
 }
 
 /// Starts sending drag news to the interface. A second call replaces the first.
@@ -216,8 +229,14 @@ pub fn watch_file_drags(documents: State<Documents>, channel: Channel<FileDrag>)
 }
 
 #[tauri::command(async)]
-pub fn open_dropped(documents: State<Documents>, drop: u32) -> Result<DocumentView, OpenError> {
-    documents.open_dropped(drop)
+pub fn open_dropped(
+    app: AppHandle,
+    documents: State<Documents>,
+    drop: u32,
+) -> Result<DocumentView, OpenError> {
+    let view = documents.open_dropped(drop);
+    translation::free_unused_model(&app);
+    view
 }
 
 /// Returns the page as a PNG file.
@@ -231,17 +250,18 @@ pub fn page_image(
 }
 
 #[tauri::command]
-pub fn close_document(documents: State<Documents>) {
+pub fn close_document(app: AppHandle, documents: State<Documents>) {
     documents.close();
+    translation::free_unused_model(&app);
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::page_view::{ImageBox, Value};
     use std::sync::LazyLock;
 
-    static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
+    pub static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
         // The build puts the copy that ships with the app in a folder above the test program.
         // How far above depends on the version of Cargo.
         let program = std::env::current_exe().unwrap();
@@ -250,7 +270,7 @@ mod tests {
         Mutex::new(Documents::new(Some(PdfReader::load(&library).unwrap())))
     });
 
-    fn fixture(name: &str) -> PathBuf {
+    pub fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../tests/fixtures")
             .join(name)

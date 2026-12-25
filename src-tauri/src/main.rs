@@ -4,6 +4,8 @@
 mod closing;
 mod document;
 mod page_view;
+mod segments;
+mod translation;
 
 use std::time::Instant;
 
@@ -12,7 +14,8 @@ use document::Documents;
 use extraction::PdfReader;
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, Window, WindowEvent, Wry};
+use tauri::{Manager, RunEvent, Window, WindowEvent, Wry};
+use translation::Translator;
 
 fn main() {
     let builder = tauri::Builder::default();
@@ -29,6 +32,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         webview.state::<Documents>().close();
+        translation::free_unused_model(webview.app_handle());
         // If this fails, the reader can still close the window.
         let _ = webview.reload();
     });
@@ -42,9 +46,11 @@ fn main() {
                 && let Some(documents) = webview.try_state::<Documents>()
             {
                 documents.close();
+                translation::free_unused_model(webview.app_handle());
             }
         })
         .setup(|app| {
+            app.manage(Translator::new(app.path().app_config_dir().ok()));
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
             app.manage(Documents::new(PdfReader::load(&library).ok()));
@@ -66,12 +72,20 @@ fn main() {
             document::open_dropped,
             document::page_image,
             document::close_document,
+            translation::choose_model,
+            translation::translate_page,
+            translation::stop_translation,
             closing::watch_window_close,
             closing::close_question_shown,
             closing::close_window,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run the Tauri application");
+        .build(tauri::generate_context!())
+        .expect("failed to start the Tauri application")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Translator>().close();
+            }
+        });
 }
 
 /// Stops a reload, such as F5 on Windows, while a document is open. It would empty the window

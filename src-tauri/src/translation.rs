@@ -1,0 +1,564 @@
+//! Translates one page at a time into Spanish, and sends each part to the interface when it is
+//! ready.
+//!
+//! The model loads at the first translation and stays in memory until the document closes.
+//! These types do not implement `Debug`, so that document text cannot reach a log by accident.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use rewriting::{DateOrder, Model, ModelError, Part, Reason, Translation, VerifiedRewrite};
+use serde::{Serialize, Serializer};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+
+use crate::document::Documents;
+use crate::page_view::PageView;
+use crate::segments::Segment;
+
+/// The interface has a message for each of these in `src/strings.ts`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelProblem {
+    CannotReadFile,
+    WrongFile,
+    CannotLoad,
+}
+
+/// The text of a document, in the parts that the app translates one at a time. It comes from the
+/// same lines that the interface shows.
+pub struct EnglishText {
+    pages: Vec<Vec<Source>>,
+    dates: Option<DateOrder>,
+}
+
+struct Source {
+    text: String,
+    /// If this is false, the text must stay in the original.
+    can_translate: bool,
+}
+
+impl EnglishText {
+    pub fn new(pages: &[PageView]) -> Self {
+        let mut lines_of_document = Vec::new();
+        let mut sources = Vec::new();
+        for page in pages {
+            let lines: Vec<String> = page
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|part| part.text.as_str()).collect())
+                .collect();
+            let source = |segment: &Segment| Source {
+                text: lines[segment.start..segment.end].join(" "),
+                can_translate: segment.can_translate,
+            };
+            sources.push(page.segments.iter().map(source).collect());
+            lines_of_document.extend(lines);
+        }
+        Self {
+            pages: sources,
+            dates: DateOrder::of_document(&lines_of_document.join("\n")),
+        }
+    }
+}
+
+/// What the interface learns while the app translates a page.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "stage")]
+pub enum Progress {
+    /// The reader has not chosen a model file yet.
+    NoModel,
+    LoadingModel,
+    ModelFailed {
+        problem: ModelProblem,
+    },
+    Translating,
+    /// Only text that passed every check fits here, because nothing else can make a
+    /// `VerifiedRewrite`.
+    Translated {
+        segment: usize,
+        #[serde(serialize_with = "as_parts")]
+        spanish: VerifiedRewrite,
+    },
+    /// This segment stays in English.
+    KeptOriginal {
+        segment: usize,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PartView {
+    text: String,
+    /// The text is a value in English, copied from the document.
+    is_source: bool,
+    explanation: Option<String>,
+}
+
+fn as_parts<S: Serializer>(rewrite: &VerifiedRewrite, serializer: S) -> Result<S::Ok, S::Error> {
+    let view = |part: &Part| match part.clone() {
+        Part::Text(text) => PartView {
+            text,
+            is_source: false,
+            explanation: None,
+        },
+        Part::Value {
+            source,
+            explanation,
+        } => PartView {
+            text: source,
+            is_source: true,
+            explanation,
+        },
+    };
+    serializer.collect_seq(rewrite.parts().iter().map(view))
+}
+
+struct LoadedModel {
+    model: Model,
+    /// The document that it last worked on.
+    document: u32,
+}
+
+pub struct Translator {
+    /// The file that remembers the model path between runs.
+    settings: Option<PathBuf>,
+    model_file: Mutex<Option<PathBuf>>,
+    /// Locked during a translation, so that the model works on one page at a time.
+    loaded: Mutex<Option<LoadedModel>>,
+    /// The channel of the page that the reader is looking at. Every other translation must stop.
+    wanted: Mutex<Option<u32>>,
+}
+
+impl Translator {
+    pub fn new(config_folder: Option<PathBuf>) -> Self {
+        let settings = config_folder.map(|folder| folder.join("model-path.txt"));
+        let remembered = settings
+            .as_ref()
+            .and_then(|file| fs::read_to_string(file).ok());
+        Self {
+            settings,
+            model_file: Mutex::new(remembered.map(PathBuf::from)),
+            loaded: Mutex::default(),
+            wanted: Mutex::default(),
+        }
+    }
+
+    fn use_model_file(&self, path: PathBuf) {
+        if let (Some(settings), Some(text)) = (&self.settings, path.to_str()) {
+            // If this fails, the app asks for the file again the next time it starts.
+            let _ = settings.parent().map(fs::create_dir_all);
+            let _ = fs::write(settings, text);
+        }
+        *self.model_file.lock().unwrap() = Some(path);
+    }
+
+    fn start(&self, request: u32) {
+        *self.wanted.lock().unwrap() = Some(request);
+    }
+
+    /// Ignores a request that a newer one has replaced.
+    fn stop(&self, request: u32) {
+        let mut wanted = self.wanted.lock().unwrap();
+        if *wanted == Some(request) {
+            *wanted = None;
+        }
+    }
+
+    /// Stops the translation and frees the model. llama.cpp crashes on a Mac if the app quits while
+    /// a model is still loaded. This waits until a translation stops at its next word, or until
+    /// llama.cpp finishes loading.
+    pub fn close(&self) {
+        *self.wanted.lock().unwrap() = None;
+        *self.loaded.lock().unwrap() = None;
+    }
+
+    /// Frees the model if its document is not open any more. This waits for the translation to stop,
+    /// so it must not run on the main thread.
+    fn free_unused_model(&self, documents: &Documents) {
+        let mut loaded = self.loaded.lock().unwrap();
+        let is_used = |loaded: &LoadedModel| documents.english(loaded.document).is_some();
+        if !loaded.as_ref().is_some_and(is_used) {
+            *loaded = None;
+        }
+    }
+
+    fn is_wanted(&self, request: u32) -> bool {
+        *self.wanted.lock().unwrap() == Some(request)
+    }
+
+    /// Takes from seconds to minutes, so it must not run on the main thread.
+    fn translate_page(
+        &self,
+        documents: &Documents,
+        document: u32,
+        page: usize,
+        request: u32,
+        send: impl Fn(Progress),
+    ) {
+        let is_wanted = || self.is_wanted(request) && documents.english(document).is_some();
+        // An earlier page may still be finishing its last segment.
+        let mut loaded = self.loaded.lock().unwrap();
+        if !is_wanted() {
+            return;
+        }
+        let Some(english) = documents.english(document) else {
+            return;
+        };
+        let Some(sources) = english.pages.get(page) else {
+            return;
+        };
+        if loaded.is_none() {
+            let Some(file) = self.model_file.lock().unwrap().clone() else {
+                return send(Progress::NoModel);
+            };
+            // Loading takes a while, so a page that stays in English does not need it.
+            if sources.iter().any(|source| source.can_translate) {
+                send(Progress::LoadingModel);
+                match Model::load(&file, is_wanted) {
+                    Ok(model) => *loaded = Some(LoadedModel { model, document }),
+                    Err(error) => {
+                        if let Some(problem) = problem(error) {
+                            send(Progress::ModelFailed { problem });
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+        if let Some(loaded) = &mut *loaded {
+            loaded.document = document;
+        }
+        let translate = |source: &str| match &*loaded {
+            Some(loaded) => loaded.model.translate(source, english.dates, is_wanted),
+            None => Translation::Original(Reason::NoAnswer),
+        };
+        translate_segments(sources, is_wanted, translate, send);
+    }
+}
+
+/// What to tell the reader. There is nothing to tell if the reader stopped the translation.
+fn problem(error: ModelError) -> Option<ModelProblem> {
+    match error {
+        ModelError::CannotReadFile => Some(ModelProblem::CannotReadFile),
+        ModelError::WrongFile => Some(ModelProblem::WrongFile),
+        ModelError::CannotLoad => Some(ModelProblem::CannotLoad),
+        ModelError::Stopped => None,
+    }
+}
+
+/// `translate` stands for the model, so that tests can run without one.
+fn translate_segments(
+    sources: &[Source],
+    is_wanted: impl Fn() -> bool,
+    translate: impl Fn(&str) -> Translation,
+    send: impl Fn(Progress),
+) {
+    if is_wanted() {
+        send(Progress::Translating);
+    }
+    for (segment, source) in sources.iter().enumerate() {
+        if !is_wanted() {
+            return;
+        }
+        let translation = source.can_translate.then(|| translate(&source.text));
+        // The reader may have left the page in the meantime.
+        if !is_wanted() {
+            return;
+        }
+        send(match translation {
+            Some(Translation::Verified(spanish)) => Progress::Translated { segment, spanish },
+            Some(Translation::Original(_)) | None => Progress::KeptOriginal { segment },
+        });
+    }
+}
+
+/// Frees the model in the background if its document is not open any more. A page can load before
+/// the app adds the `Translator`.
+pub fn free_unused_model(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let translator = app.try_state::<Translator>();
+        let documents = app.try_state::<Documents>();
+        if let (Some(translator), Some(documents)) = (translator, documents) {
+            translator.free_unused_model(&documents);
+        }
+    });
+}
+
+/// Shows the system file picker. Returns false if the user cancels.
+#[tauri::command]
+pub async fn choose_model(
+    window: WebviewWindow,
+    translator: State<'_, Translator>,
+) -> Result<bool, ()> {
+    let file = rfd::AsyncFileDialog::new()
+        .set_parent(&window)
+        .add_filter("GGUF", &["gguf"])
+        .pick_file()
+        .await;
+    let Some(file) = file else {
+        return Ok(false);
+    };
+    translator.use_model_file(file.path().to_path_buf());
+    Ok(true)
+}
+
+/// Starts to translate a page, and stops any earlier translation. The text comes from the open
+/// document, not from the interface.
+#[tauri::command]
+pub fn translate_page(app: AppHandle, document: u32, page: usize, channel: Channel<Progress>) {
+    let request = channel.id();
+    app.state::<Translator>().start(request);
+    tauri::async_runtime::spawn_blocking(move || {
+        let translator = app.state::<Translator>();
+        let documents = app.state::<Documents>();
+        translator.translate_page(&documents, document, page, request, |progress| {
+            // This fails only when the window is closing.
+            let _ = channel.send(progress);
+        });
+    });
+}
+
+/// `request` is the id of the channel that `translate_page` received.
+#[tauri::command]
+pub fn stop_translation(translator: State<Translator>, request: u32) {
+    translator.stop(request);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::tests::{DOCUMENTS, fixture};
+    use locking::{Language, lock};
+    use rewriting::Rejection;
+    use serde_json::{Value, json};
+    use std::cell::{Cell, RefCell};
+
+    /// Checks an answer the way the real crate does, but takes it from the test.
+    fn answer(source: &str, spanish: &str) -> Translation {
+        let segment = lock(source, Some(DateOrder::MonthFirst)).ok().unwrap();
+        match segment.verify(spanish, Language::Spanish) {
+            Ok(rewrite) => Translation::Verified(rewrite),
+            Err(rejection) => Translation::Original(Reason::Rejected(rejection)),
+        }
+    }
+
+    fn source(text: &str, can_translate: bool) -> Source {
+        Source {
+            text: text.to_string(),
+            can_translate,
+        }
+    }
+
+    fn json(progress: Progress) -> Value {
+        serde_json::to_value(progress).unwrap()
+    }
+
+    fn translator_with(name: &str) -> (Translator, PathBuf) {
+        let folder = std::env::temp_dir().join(format!("medred-{name}-{}", std::process::id()));
+        (Translator::new(Some(folder.clone())), folder)
+    }
+
+    #[test]
+    fn sends_source_values_and_keeps_what_it_cannot_verify() {
+        let segments = [
+            source("Take 1/2 tablet (12.5 mg) PO BID until 03/16/2026.", true),
+            source("Do not take ibuprofen 200 mg.", true),
+            source("Glucose 104 H mg/dL 70-99", false),
+        ];
+        let sent = RefCell::new(Vec::new());
+        let fake = |source: &str| match source.starts_with("Take") {
+            true => answer(source, "Tome {1} tableta ({2}) {3} hasta el {4}."),
+            // This lost its "not".
+            false => answer(source, "Tome {1} {2}."),
+        };
+        let rejected = match fake(&segments[1].text) {
+            Translation::Original(reason) => Some(reason),
+            Translation::Verified(_) => None,
+        };
+        assert_eq!(rejected, Some(Reason::Rejected(Rejection::Negation)));
+        let send = |progress| sent.borrow_mut().push(json(progress));
+        translate_segments(&segments, || true, fake, send);
+
+        let text = |text: &str| json!({ "text": text, "isSource": false, "explanation": null });
+        let value = |text: &str, explanation: Option<&str>| json!({ "text": text, "isSource": true, "explanation": explanation });
+        let spanish = [
+            text("Tome "),
+            value("1/2", None),
+            text(" tableta ("),
+            value("12.5 mg", None),
+            text(") "),
+            value("PO BID", Some("por la boca, dos veces al día")),
+            text(" hasta el "),
+            value("03/16/2026", Some("mes/día/año")),
+            text("."),
+        ];
+        let expected = [
+            json!({ "stage": "translating" }),
+            json!({ "stage": "translated", "segment": 0, "spanish": spanish }),
+            json!({ "stage": "keptOriginal", "segment": 1 }),
+            json!({ "stage": "keptOriginal", "segment": 2 }),
+        ];
+        assert_eq!(sent.into_inner(), expected);
+    }
+
+    #[test]
+    fn sends_nothing_after_the_reader_leaves() {
+        let segments = [source("Rest.", true), source("Walk.", true)];
+        let (wanted, calls, sent) = (Cell::new(true), Cell::new(0), Cell::new(0));
+        let leaves_during_the_first = |source: &str| {
+            calls.set(calls.get() + 1);
+            wanted.set(false);
+            answer(source, "Descanse.")
+        };
+        let count = |_| sent.set(sent.get() + 1);
+        translate_segments(&segments, || wanted.get(), leaves_during_the_first, count);
+        assert_eq!(calls.get(), 1);
+        // Only the news that the translation started.
+        assert_eq!(sent.get(), 1);
+    }
+
+    #[test]
+    fn a_late_stop_does_not_end_the_next_translation() {
+        let (translator, _) = translator_with("stop");
+        translator.start(7);
+        translator.start(8);
+        assert!(!translator.is_wanted(7));
+        translator.stop(7);
+        assert!(translator.is_wanted(8));
+        translator.stop(8);
+        assert!(!translator.is_wanted(8));
+    }
+
+    #[test]
+    fn reports_a_missing_or_wrong_model_only_for_the_open_document() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let (translator, folder) = translator_with("state");
+        let run = |document: u32, request: u32| {
+            let sent = RefCell::new(Vec::new());
+            let send = |progress| sent.borrow_mut().push(json(progress));
+            translator.translate_page(&documents, document, 0, request, send);
+            sent.into_inner()
+        };
+        let first = documents.open(&fixture("lab-report.pdf")).unwrap().id;
+        translator.start(1);
+        assert_eq!(run(first, 1), [json!({ "stage": "noModel" })]);
+        // The reader stopped this one.
+        assert!(run(first, 2).is_empty());
+
+        translator.use_model_file(fixture("lab-report.txt"));
+        let failed = json!({ "stage": "modelFailed", "problem": "wrongFile" });
+        let loading = json!({ "stage": "loadingModel" });
+        assert_eq!(run(first, 1), [loading, failed]);
+
+        let second = documents
+            .open(&fixture("discharge-summary.pdf"))
+            .unwrap()
+            .id;
+        assert!(run(first, 1).is_empty());
+        documents.close();
+        assert!(run(second, 1).is_empty());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn remembers_only_the_path_of_the_model() {
+        let (translator, folder) = translator_with("settings");
+        assert!(translator.model_file.lock().unwrap().is_none());
+        let model = PathBuf::from("/models/año nuevo.gguf");
+        translator.use_model_file(model.clone());
+
+        let next_run = Translator::new(Some(folder.clone()));
+        assert_eq!(*next_run.model_file.lock().unwrap(), Some(model));
+        let files: Vec<_> = fs::read_dir(&folder).unwrap().collect();
+        let text = fs::read_to_string(files[0].as_ref().unwrap().path()).unwrap();
+        fs::remove_dir_all(folder).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(text, "/models/año nuevo.gguf");
+    }
+
+    /// The texts of a page that the model may see, or the ones that must stay in the original.
+    fn texts(english: &EnglishText, page: usize, can_translate: bool) -> Vec<&str> {
+        let sources = english.pages[page].iter();
+        sources
+            .filter(|source| source.can_translate == can_translate)
+            .map(|source| source.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn translates_exactly_the_lines_that_the_interface_groups() {
+        let documents = DOCUMENTS.lock().unwrap();
+        for name in ["discharge-summary.pdf", "lab-report.pdf"] {
+            let view = documents.open(&fixture(name)).unwrap();
+            let english = documents.english(view.id).unwrap();
+            // What the interface receives.
+            let view = serde_json::to_value(&view).unwrap();
+            let pages = view["pages"].as_array().unwrap();
+            assert_eq!(pages.len(), english.pages.len());
+            for (page, sources) in pages.iter().zip(&english.pages) {
+                let text = |line: &Value| -> String {
+                    let parts = line.as_array().unwrap().iter();
+                    parts.map(|part| part["text"].as_str().unwrap()).collect()
+                };
+                let lines: Vec<String> =
+                    page["lines"].as_array().unwrap().iter().map(text).collect();
+                let segments = page["segments"].as_array().unwrap();
+                assert_eq!(segments.len(), sources.len());
+                let mut next = 0;
+                for (segment, source) in segments.iter().zip(sources) {
+                    let start = segment["start"].as_u64().unwrap() as usize;
+                    let end = segment["end"].as_u64().unwrap() as usize;
+                    assert_eq!(start, next);
+                    assert_eq!(lines[start..end].join(" "), source.text);
+                    next = end;
+                }
+                assert_eq!(next, lines.len());
+            }
+        }
+    }
+
+    #[test]
+    fn chooses_what_to_translate_in_the_test_documents() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let id = documents
+            .open(&fixture("discharge-summary.pdf"))
+            .unwrap()
+            .id;
+        let english = documents.english(id).unwrap();
+        assert_eq!(english.dates, Some(DateOrder::MonthFirst));
+        // One sentence wraps onto a second line.
+        let wrapped = "Do not stop taking apixaban unless your doctor tells you to. \
+            Stopping it suddenly can raise your risk of a stroke.";
+        let (sent, kept) = (texts(&english, 0, true), texts(&english, 0, false));
+        assert!(sent.contains(&wrapped));
+        // The app cannot tell where these rows end.
+        assert_eq!((sent.len(), kept.len()), (19, 2));
+        assert!(
+            kept.iter()
+                .all(|text| text.contains("/2026") || text.contains("DOB"))
+        );
+        // Both lists start with "if you have", so all six lines stay in the original.
+        let (sent, kept) = (texts(&english, 1, true), texts(&english, 1, false));
+        assert_eq!((sent.len(), kept.len()), (4, 6));
+        assert_eq!(kept[0], "Call your doctor if you have");
+
+        // The rows and headers of the lab tables stay in the original.
+        let id = documents.open(&fixture("lab-report.pdf")).unwrap().id;
+        let english = documents.english(id).unwrap();
+        let kept = texts(&english, 0, false);
+        assert_eq!(kept.len(), 21);
+        let is_row = |row: &&str| row.contains(char::is_numeric) || row.starts_with("Test Result");
+        assert!(kept.iter().all(is_row));
+
+        // A marked and an empty check box.
+        let id = documents.open(&fixture("form-fields.pdf")).unwrap().id;
+        let english = documents.english(id).unwrap();
+        let kept = texts(&english, 0, false);
+        for item in ["Do not drive for 48 hours.", "Stay in bed for 3 days."] {
+            assert!(kept.iter().any(|text| text.contains(item)), "{kept:?}");
+        }
+    }
+}

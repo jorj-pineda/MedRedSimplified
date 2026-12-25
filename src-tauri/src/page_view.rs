@@ -9,6 +9,8 @@ use extraction::{Bounds, Line, Page, Token, UNKNOWN_CHARACTER};
 use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
+use crate::segments::{self, Segment};
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageView {
@@ -16,6 +18,8 @@ pub struct PageView {
     /// text can split a value: without a mark, "10 mg" could become "1 0 mg".
     /// The parts of a line, joined, are exactly the line.
     pub lines: Vec<Vec<Part>>,
+    /// Which of these lines the app translates together.
+    pub segments: Vec<Segment>,
     /// The PDF contains text that the page does not show, and `lines` leaves it out.
     pub has_hidden_text: bool,
 }
@@ -55,13 +59,16 @@ pub struct ImageBox {
 pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let has_hidden_text: Vec<bool> = pages.iter_mut().map(remove_hidden_text).collect();
 
+    let segments = segments::split(&pages);
+
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
     let texts: Vec<TextLine> = lines.map(text_line).collect();
     let mut found = texts.iter().zip(find_values(&texts));
 
     let mut views = Vec::new();
-    for (page, has_hidden_text) in pages.iter().zip(has_hidden_text) {
+    let pages = pages.iter().zip(segments).zip(has_hidden_text);
+    for ((page, segments), has_hidden_text) in pages {
         let mut lines = Vec::new();
         for (line, (text, values)) in page.lines.iter().zip(&mut found) {
             let place = |range: &Range<usize>| boxes(page, line, range);
@@ -69,6 +76,7 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
         }
         views.push(PageView {
             lines,
+            segments,
             has_hidden_text,
         });
     }
