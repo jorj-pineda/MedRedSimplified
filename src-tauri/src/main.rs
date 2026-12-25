@@ -1,25 +1,42 @@
 // Keeps Windows release builds from opening a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod closing;
 mod document;
 mod page_view;
 
+use std::time::Instant;
+
+use closing::Closing;
 use document::Documents;
 use extraction::PdfReader;
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, Window, WindowEvent};
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(mac_menu).on_menu_event(|app, event| {
+        if event.id() == QUIT
+            && let Some(window) = app.get_webview_window("main")
+        {
+            // This fails only when the window is closing.
+            let _ = window.close();
+        }
+    });
+    builder
+        .manage(Closing::default())
         .setup(|app| {
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
             app.manage(Documents::new(PdfReader::load(&library).ok()));
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::DragDrop(event) = event {
-                window.state::<Documents>().handle_drag(event);
+        .on_window_event(|window, event| match event {
+            WindowEvent::DragDrop(event) => window.state::<Documents>().handle_drag(event),
+            WindowEvent::CloseRequested { api, .. } if must_stay_open(window) => {
+                api.prevent_close();
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             document::choose_document,
@@ -27,7 +44,43 @@ fn main() {
             document::open_dropped,
             document::page_image,
             document::close_document,
+            closing::watch_window_close,
+            closing::close_question_shown,
+            closing::close_window,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run the Tauri application");
+}
+
+/// Returns true after asking the reader about the open document.
+fn must_stay_open(window: &Window) -> bool {
+    if !window.state::<Documents>().is_open() || !window.state::<Closing>().ask(Instant::now()) {
+        return false;
+    }
+    // The reader can close a minimized window, and must still see the question. If one of these
+    // calls fails, the question waits in the window.
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    true
+}
+
+#[cfg(target_os = "macos")]
+const QUIT: &str = "quit";
+
+/// The default menu with another "Quit". The default one ends the app at once, without
+/// `CloseRequested`. This one closes the window, which also ends the app.
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+
+    let menu = Menu::default(app)?;
+    let menus = menu.items()?;
+    // "Quit" is the last item of the first menu, which has the name of the app.
+    if let Some(app_menu) = menus.first().and_then(|first| first.as_submenu()) {
+        app_menu.remove_at(app_menu.items()?.len() - 1)?;
+        let title = format!("Quit {}", app.package_info().name);
+        let quit = MenuItem::with_id(app, QUIT, title, true, Some("Cmd+Q"))?;
+        app_menu.append(&quit)?;
+    }
+    Ok(menu)
 }

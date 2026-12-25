@@ -89,6 +89,24 @@ main {
   font-size: 1.125rem;
 }
 
+dialog {
+  box-sizing: border-box;
+  max-width: min(32rem, 100vw - 2rem);
+  padding: 1.5rem;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
 .toolbar,
 nav {
   display: flex;

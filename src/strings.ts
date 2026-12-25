@@ -10,6 +10,12 @@ export type Strings = {
   openFile: string;
   openAnother: string;
   close: string;
+  closeQuestion: string;
+  nothingIsSaved: string;
+  keepOpen: string;
+  confirmClose: string;
+  /** Comes before the reason, which is one of `errors`. */
+  stillOpen: string;
   opening: string;
   previousPage: string;
   nextPage: string;
@@ -45,6 +51,12 @@ export const strings: Record<Language, Strings> = {
     openFile: "Choose a PDF",
     openAnother: "Open another PDF",
     close: "Close document",
+    closeQuestion: "Close this document?",
+    nothingIsSaved:
+      "The app does not save anything: if you close this document, you will lose this session and need to open the PDF again.",
+    keepOpen: "No, keep it open",
+    confirmClose: "Yes, close it",
+    stillOpen: "This document is still open. The other file did not open:",
     opening: "Opening…",
     previousPage: "Previous page",
     nextPage: "Next page",
@@ -99,6 +111,12 @@ export const strings: Record<Language, Strings> = {
     openFile: "Elegir un PDF",
     openAnother: "Abrir otro PDF",
     close: "Cerrar documento",
+    closeQuestion: "¿Quiere cerrar este documento?",
+    nothingIsSaved:
+      "La aplicación no guarda nada: si cierra este documento, perderá esta sesión y tendrá que abrir el PDF de nuevo.",
+    keepOpen: "No, dejarlo abierto",
+    confirmClose: "Sí, cerrarlo",
+    stillOpen: "Este documento sigue abierto. El otro archivo no se abrió:",
     opening: "Abriendo…",
     previousPage: "Página anterior",
     nextPage: "Página siguiente",

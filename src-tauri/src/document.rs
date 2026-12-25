@@ -119,9 +119,8 @@ impl Documents {
         id
     }
 
-    /// Replaces the open document. If this fails, no document is open.
+    /// Replaces the open document. If this fails, the old document stays open.
     fn open(&self, path: &Path) -> Result<DocumentView, OpenError> {
-        self.close();
         let reader = self.reader.as_ref().ok_or(OpenError::ReaderUnavailable)?;
         let pdf = read_file(path)?;
         let pages = page_views(&pdf, reader.read(&pdf)?);
@@ -145,7 +144,6 @@ impl Documents {
 
     /// Opens the files from one drop, and forgets that drop and every earlier one.
     fn open_dropped(&self, drop: u32) -> Result<DocumentView, OpenError> {
-        self.close();
         let mut drops = self.drops.lock().unwrap();
         let found = drops.waiting.iter().position(|(id, _)| *id == drop);
         let paths = found.map(|index| drops.waiting.swap_remove(index).1);
@@ -166,6 +164,10 @@ impl Documents {
             _ => return Err(OpenError::Unreadable),
         };
         png(&reader.draw(&pdf, page)?).map_err(|_| OpenError::Unreadable)
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open.lock().unwrap().is_some()
     }
 
     fn close(&self) {
@@ -486,12 +488,13 @@ trailer <</Root 1 0 R>>
         assert!(documents.page_image(first.id, 0).is_err());
         assert!(documents.page_image(second.id, 0).is_ok());
 
-        // A failed open and a close both forget the document.
+        // A close forgets the document. A file that does not open changes nothing.
         assert!(documents.open(&fixture("lab-report.txt")).is_err());
-        assert!(documents.page_image(second.id, 0).is_err());
-        let third = documents.open(&fixture("lab-report.pdf")).unwrap();
+        assert!(documents.page_image(second.id, 0).is_ok());
+        assert!(documents.is_open());
         documents.close();
-        assert!(documents.page_image(third.id, 0).is_err());
+        assert!(!documents.is_open());
+        assert!(documents.page_image(second.id, 0).is_err());
     }
 
     #[test]
@@ -526,13 +529,13 @@ trailer <</Root 1 0 R>>
     }
 
     #[test]
-    fn a_drop_of_several_files_closes_the_open_document() {
+    fn a_drop_of_several_files_keeps_the_open_document() {
         let documents = DOCUMENTS.lock().unwrap();
         let open = documents.open(&fixture("lab-report.pdf")).unwrap();
         let drop = documents.remember_dropped(vec![fixture("a.pdf"), fixture("b.pdf")]);
         let result = documents.open_dropped(drop).err();
         assert_eq!(result, Some(OpenError::MoreThanOneFile));
-        assert!(documents.page_image(open.id, 0).is_err());
+        assert!(documents.page_image(open.id, 0).is_ok());
     }
 
     #[test]

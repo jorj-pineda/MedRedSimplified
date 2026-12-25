@@ -42,7 +42,9 @@ export function PageView({ document, index, text }: Props) {
   }
 
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === "Escape" && selected) clear();
+    // Escape in a dialog only closes the dialog.
+    const inDialog = window.document.querySelector("dialog[open]");
+    if (event.key === "Escape" && selected && !inDialog) clear();
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent) => handleKey(event);

@@ -28,6 +28,7 @@ const report = {
 let answers: Record<string, unknown>;
 let calls: [string, unknown][];
 let drags: Channel<FileDrag>;
+let windowClose: Channel<null>;
 
 beforeEach(() => {
   answers = { choose_document: report, page_image: new ArrayBuffer(8) };
@@ -37,6 +38,9 @@ beforeEach(() => {
     if (command === "watch_file_drags") {
       drags = (payload as { channel: Channel<FileDrag> }).channel;
     }
+    if (command === "watch_window_close") {
+      windowClose = (payload as { channel: Channel<null> }).channel;
+    }
     const answer = answers[command];
     if (answer instanceof Error) throw answer.message;
     return typeof answer === "function" ? answer(payload) : answer;
@@ -44,6 +48,20 @@ beforeEach(() => {
   let images = 0;
   URL.createObjectURL = vi.fn(() => `blob:${++images}`);
   URL.revokeObjectURL = vi.fn();
+
+  // jsdom has no dialogs. These do what a browser does, apart from making the page inert.
+  let before: Element | null = null;
+  HTMLDialogElement.prototype.showModal = function () {
+    if (this.open) return;
+    before = document.activeElement;
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    if (!this.open) return;
+    this.open = false;
+    if (before instanceof HTMLElement) before.focus();
+    this.dispatchEvent(new Event("close"));
+  };
 });
 
 afterEach(cleanup);
@@ -315,26 +333,190 @@ test.each(Object.keys(strings.en.errors) as OpenError[])(
   },
 );
 
-test("keeps the open document when the reader cancels the file picker", async () => {
-  render(<DocumentView text={strings.en} />);
-  click("Choose a PDF");
-  await screen.findByText("Take 5 mg BID");
+const commands = () => calls.map(([command]) => command);
+const times = (command: string) =>
+  commands().filter((name) => name === command).length;
+const isShown = (text: string) => screen.queryByText(text) !== null;
+const drop = (number: number) =>
+  act(async () => drags.onmessage({ stage: "dropped", drop: number }));
+const tryToCloseWindow = () => act(async () => windowClose.onmessage(null));
+// Waits for the work that starts after the click.
+const press = (name: string) => act(async () => void click(name));
+const no = () => press(strings.en.keepOpen);
+const yes = () => press(strings.en.confirmClose);
+// What Escape does in a browser.
+const escape = () => act(async () => document.querySelector("dialog")?.close());
 
-  answers.choose_document = null;
-  click("Open another PDF");
-  await act(async () => {});
-  expect(screen.getByText("Take 5 mg BID")).toBeDefined();
+async function openReport(language: "en" | "es" = "en") {
+  const view = render(<DocumentView text={strings[language]} />);
+  await press(strings[language].openFile);
+  expect(isShown("Take 5 mg BID")).toBe(true);
+  return view;
+}
+
+const other = { id: 2, name: "other.pdf", pages: [page("Take 7 mg")] };
+
+// Every way to discard a document, with the command that does it.
+const waysToDiscard: [string, () => Promise<void>, string][] = [
+  ["the close button", () => press("Close document"), "close_document"],
+  ["another PDF", () => press("Open another PDF"), "choose_document"],
+  ["a dropped file", () => drop(1), "open_dropped"],
+  ["closing the window", tryToCloseWindow, "close_window"],
+];
+
+test.each(waysToDiscard)(
+  "%s discards the document only after a yes",
+  async (_, discard, command) => {
+    await openReport();
+    answers.choose_document = answers.open_dropped = other;
+    const before = times(command);
+    for (const keep of [no, escape]) {
+      await discard();
+      expect(screen.getByRole("dialog").textContent).toContain(
+        strings.en.nothingIsSaved,
+      );
+      expect(times(command)).toBe(before);
+      await keep();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(isShown("Take 5 mg BID")).toBe(true);
+      expect(times(command)).toBe(before);
+    }
+    await discard();
+    await yes();
+    expect(times(command)).toBe(before + 1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    if (command !== "close_window") {
+      expect(isShown("Take 5 mg BID")).toBe(false);
+    }
+  },
+);
+
+test.each(waysToDiscard.slice(2))(
+  "%s needs no answer when no document is open",
+  async (_, discard, command) => {
+    render(<DocumentView text={strings.en} />);
+    answers.open_dropped = other;
+    await discard();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(times(command)).toBe(1);
+  },
+);
+
+test.each(["en", "es"] as const)(
+  "the question in %s starts on the safe answer and gives the focus back",
+  async (language) => {
+    const text = strings[language];
+    await openReport(language);
+    const button = screen.getByRole("button", { name: text.close });
+    button.focus();
+    await press(text.close);
+    const dialog = screen.getByRole("dialog", { name: text.closeQuestion });
+    expect(dialog.getAttribute("aria-describedby")).toBe(
+      screen.getByText(text.nothingIsSaved).id,
+    );
+    expect(document.activeElement?.textContent).toBe(text.keepOpen);
+    await press(text.keepOpen);
+    expect(document.activeElement).toBe(button);
+  },
+);
+
+test("Escape in the question keeps the selected value", async () => {
+  await openMedicines("en");
+  click("BID");
+  await press("Close document");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await escape();
+  expect(pressed()).toEqual(["BID"]);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(pressed()).toEqual([]);
 });
 
-test("removes the old document when the next one fails", async () => {
-  render(<DocumentView text={strings.en} />);
-  click("Choose a PDF");
-  await screen.findByText("Take 5 mg BID");
+test("keeps the open document when the reader cancels the file picker", async () => {
+  await openReport();
+  answers.choose_document = null;
+  await press("Open another PDF");
+  await yes();
+  expect(isShown("Take 5 mg BID")).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
-  answers.choose_document = new Error("notAPdf");
-  click("Open another PDF");
-  await screen.findByRole("alert");
-  expect(screen.queryByText("Take 5 mg BID")).toBeNull();
+test.each(["en", "es"] as const)(
+  "keeps the old document and says why the new file failed in %s",
+  async (language) => {
+    const text = strings[language];
+    await openReport(language);
+    await press(text.nextPage);
+    answers.open_dropped = new Error("notAPdf");
+    await drop(1);
+    await press(text.confirmClose);
+    expect(isShown("Glucose 98 mg/dL")).toBe(true);
+    expect(screen.getByRole("alert").textContent).toBe(
+      `${text.stillOpen} ${text.errors.notAPdf}`,
+    );
+
+    // The next document takes the message away.
+    answers.open_dropped = other;
+    await drop(2);
+    await press(text.confirmClose);
+    expect(isShown("Take 7 mg")).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  },
+);
+
+test("a second drop during the question takes the place of the first", async () => {
+  answers.open_dropped = other;
+  await openReport();
+  await drop(1);
+  await drop(2);
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  await yes();
+  expect(isShown("Take 7 mg")).toBe(true);
+  expect(calls.filter(([command]) => command === "open_dropped")).toEqual([
+    ["open_dropped", { drop: 2 }],
+  ]);
+
+  // A "no" is about both files.
+  await drop(3);
+  await drop(4);
+  await no();
+  expect(times("open_dropped")).toBe(1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("closing the window twice asks once, and tells the backend each time", async () => {
+  await openReport();
+  await tryToCloseWindow();
+  await tryToCloseWindow();
+  expect(times("close_question_shown")).toBe(2);
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  await no();
+  expect(times("close_window")).toBe(0);
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  // The app still asks after a "no".
+  await tryToCloseWindow();
+  await yes();
+  expect(times("close_window")).toBeGreaterThan(0);
+});
+
+test("closing the window during another question opens nothing", async () => {
+  answers.open_dropped = other;
+  await openReport();
+  await drop(1);
+  await tryToCloseWindow();
+  await yes();
+  expect(times("open_dropped")).toBe(0);
+  expect(times("close_window")).toBe(1);
+});
+
+test("a drop while the window closes opens nothing", async () => {
+  answers.open_dropped = other;
+  await openReport();
+  await tryToCloseWindow();
+  await drop(1);
+  await yes();
+  expect(times("open_dropped")).toBe(0);
+  expect(times("close_window")).toBe(1);
 });
 
 test("opens a dropped file", async () => {
@@ -358,19 +540,13 @@ test("opens the latest file when another drop arrives too soon", async () => {
   act(() => drags.onmessage({ stage: "dropped", drop: 3 }));
   await act(async () => finish[1](report));
   const latest = { id: 3, name: "latest.pdf", pages: [page("Take 7 mg")] };
+  // The first file is open now, so the app asks before the next one replaces it.
+  expect(isShown("Take 5 mg BID")).toBe(true);
+  await yes();
   await act(async () => finish[3](latest));
   expect(await screen.findByText("Take 7 mg")).toBeDefined();
   expect(screen.queryByText("Take 5 mg BID")).toBeNull();
   expect(finish[2]).toBeUndefined();
-});
-
-test("closing removes the text and tells the backend to forget the file", async () => {
-  render(<DocumentView text={strings.en} />);
-  click("Choose a PDF");
-  await screen.findByText("Take 5 mg BID");
-  click("Close document");
-  expect(screen.queryByText("Take 5 mg BID")).toBeNull();
-  expect(calls.map(([command]) => command)).toContain("close_document");
 });
 
 test("warns about hidden text, unknown characters, and pages without text", async () => {
