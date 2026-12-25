@@ -53,7 +53,8 @@ fn main() {
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(event) => window.state::<Documents>().handle_drag(event),
             WindowEvent::CloseRequested { api, .. } => {
-                if ask_before_closing(window) {
+                let is_asking = ask_before_closing(window);
+                if is_asking {
                     api.prevent_close();
                 }
             }
