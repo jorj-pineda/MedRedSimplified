@@ -20,8 +20,11 @@ import { TranslationStatus } from "./TranslationStatus";
 import { useTranslation, type Translation } from "./useTranslation";
 
 const unknownCharacter = "\uFFFD";
-// Also "[x]" and "[ ]" in typed forms.
-const checkBox = /[☐☑☒○◉□■✓✔]|\[ ?[xX]? ?\]/;
+// Also "[x]", "( )" and "___" in typed forms, and the characters that each font can draw in its own
+// way, such as the boxes in Wingdings. The app keeps lines with the same marks in English. See
+// `cannot_stand_alone` in `src-tauri/src/segments.rs`.
+const checkBox =
+  /[☐☑☒○◉□■✓✔❏❑▢⬜✅✗✘❌❐❒◯◻◼◽◾⬛☓✕✖⊠⊡\uE000-\uF8FF]|\[\s*[xX]?\s*\]|\(\s*[xX]?\s*\)|_\s*[xX]?\s*_/;
 
 type Props = { document: OpenDocument; index: number; text: Strings };
 

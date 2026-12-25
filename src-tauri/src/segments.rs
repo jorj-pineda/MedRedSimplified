@@ -265,14 +265,21 @@ fn continues(line: &Line) -> bool {
 
 /// The app could not read a part of the line, or the line has a check box or a round button. A
 /// translation can lose the box, and then an item that nobody marked looks like an instruction.
+/// The interface warns about the same marks. See `checkBox` in `src/views/PageView.tsx`.
 fn cannot_stand_alone(line: &Line) -> bool {
-    let text = line.text();
+    let text: String = line.tokens.iter().map(|token| &*token.text).collect();
     let text = text.to_lowercase();
-    text.contains(UNKNOWN_CHARACTER)
-        || text.contains(|c| "☐☑☒○◉□■✓✔".contains(c))
-        || ["[]", "[ ]", "[x]", "[x ]", "[ x]", "[ x ]"]
+    text.contains(|c| c == UNKNOWN_CHARACTER || is_private(c) || CHECK_BOXES.contains(c))
+        || ["[]", "[x]", "()", "(x)", "__", "_x_"]
             .iter()
             .any(|mark| text.contains(mark))
+}
+
+const CHECK_BOXES: &str = "☐☑☒○◉□■✓✔❏❑▢⬜✅✗✘❌❐❒◯◻◼◽◾⬛☓✕✖⊠⊡";
+
+/// Each font can draw something else for these characters. In Wingdings, many are check boxes.
+fn is_private(c: char) -> bool {
+    ('\u{E000}'..='\u{F8FF}').contains(&c)
 }
 
 /// The line starts with a symbol that is not a letter, a number, a dash, a quote, or a part of a
@@ -577,15 +584,22 @@ pub mod tests {
         }
     }
 
+    /// The interface warns about the same marks, and its tests read the same file.
     #[test]
     fn keeps_items_with_a_check_box() {
-        for mark in [
-            "☐", "☑", "☒", "○", "◉", "□", "■", "✓", "✔", "[ ]", "[x]", "[X]",
-        ] {
+        let marks = include_str!("../../tests/check-boxes.json");
+        let marks: serde_json::Value = serde_json::from_str(marks).unwrap();
+        let texts = |name: &str| marks[name].as_array().unwrap().clone();
+        for mark in texts("checkBoxes") {
+            let mark = mark.as_str().unwrap();
             let item = format!("{mark} Stay in bed for 3 days.");
             assert!(sent(&[&[&item]]).is_empty(), "{mark}");
             // The box can be on a line of its own.
             assert!(sent(&[&[mark, "Stay in bed for 3 days."]]).is_empty());
+        }
+        for text in texts("otherText") {
+            let text = format!("{} Stay in bed for 3 days.", text.as_str().unwrap());
+            assert!(!sent(&[&[&text]]).is_empty(), "{text}");
         }
     }
 
