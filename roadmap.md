@@ -25,7 +25,8 @@ Check a box only when the work lands on the default branch. Link the evidence fo
 - [x] Read text and positions with PDFium. Warn about hidden characters, missing text and unreadable files. Compare both synthetic PDFs with expected text and values in [extraction tests](src-tauri/crates/extraction/tests/pdf.rs).
 - [x] Mark values, dates, frequencies and known medicines in the text. Explain them in English or Spanish, or say that they are not clear. Select one to see its place on the page.
 - [x] Ask before an open document closes or is replaced, and before the window closes. Keep the old document when a new file does not open. The app does not ask when the reader logs out, shuts down, or chooses "Quit" in the macOS Dock menu.
-- [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader uses only the search for values and its glossary.
+- [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader does not use the checklist or the OCR.
+- [x] Show Spanish below the English lines of each part of a page, with a model file that the reader chooses. The original stays when a sentence has no clear end or a check fails. Without a model, the reader works as before. This is a development feature: no language has passed the [evaluation](docs/evaluation.md) for full mode.
 - [x] Compare [Spanish models](docs/translation.md), [OCR engines](docs/ocr.md) and [sandbox options](docs/network-blocking.md). These experiments cover individual components. Gemma 4 E4B replaced Qwen3.5 4B after a blind test. In [the latest one](docs/translation.md#third-test), 2 of 89 accepted translations were wrong and none was harmful.
 
 ## Phase 1: Prepare evaluation and test feasibility
@@ -63,11 +64,12 @@ Build the reader on Phase 2. Start the worker from the Phase 1 prototype in para
 
 Use the trusted segments and isolated worker. Keep basic mode available when memory is insufficient, a model is missing or a model fails verification.
 
-- [ ] Support model file import first. Then add a user-started 5.2 GB download with progress and cancellation. Verify the expected size and checksum for both paths before loading. Reject a damaged file.
+- [ ] Support model file import first. The app accepts only the tested file, checks its size and checksum before each load, and remembers its path. Left: add a user-started 5.2 GB download with progress and cancellation. Verify the size and checksum there too.
 - [ ] Evaluate plain English separately from Spanish. Compare models by meaning, coverage, readability and speed. A replacement model must pass the same checks. Never switch to an unevaluated backup.
 - [ ] Accept only verified rewrites in the interface. Test missing, repeated and reordered values, invented numbers, lost negations, altered drug names, wrong-language replies, task commentary and instructions embedded in PDFs.
-- [ ] Show each result beside its source as it becomes ready. Explain fallback in the chosen language. Make untranslated warnings prominent. Keep completed segments only for the open session.
-- [ ] Test cancellation during loading and inference. Measure prompt processing and reuse the fixed prompt if needed without carrying text between documents.
+- [ ] Show each result beside its source as it becomes ready. Explain fallback in the chosen language. Both work for Spanish. Left: make untranslated warnings prominent, and keep completed segments for the open session. The app now translates a page again when the reader comes back to it.
+- [ ] Translate more of the text that stays in English. A list that starts with "Do not:" or "Call your doctor if:" stays whole, because its items do not repeat the first line. Table rows, label rows and check boxes also stay.
+- [ ] Test cancellation during loading and inference on Windows and without a GPU. On a Mac, a translation stops at the next word. Measure prompt processing and reuse the fixed prompt if needed without carrying text between documents.
 
 ## Phase 5: Qualify optional features
 
