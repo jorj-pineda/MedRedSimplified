@@ -33,6 +33,9 @@ pub static UNEXPLAINED: Pattern = LazyLock::new(|| {
     ))
 });
 
+/// "Time" after a date, before a time of day or at the end, as in "03/04/2026 Time: {2}".
+pub static CLOCK_TIME_LABEL: Pattern = LazyLock::new(|| pattern(r"^\} time(?: ?:| ?$| \{)"));
+
 /// Short forms that the glossary does not explain, such as "EOD" and "t.i.w."
 pub static UNKNOWN_SHORT_FORM: Pattern = LazyLock::new(|| {
     pattern(&either(
@@ -55,6 +58,9 @@ pub static RUN_ON: Pattern = LazyLock::new(|| {
 
 /// "Qdaily" and "qevening". In English words, a "q" has a "u" after it.
 pub static Q_WORD: Pattern = LazyLock::new(|| pattern(r"\bq[^\Wu]\w*"));
+
+/// "QDay" and "qDay", which mean the same as "qd".
+pub static Q_DAY: Pattern = LazyLock::new(|| pattern(r"\bqday\b"));
 
 /// Words that `RUN_ON` and `Q_WORD` find but that say nothing about how often.
 pub static NOT_HOW_OFTEN: Pattern = LazyLock::new(|| {
@@ -134,7 +140,7 @@ pub static CONTINUES: Pattern = LazyLock::new(|| {
 fn days_a_week() -> String {
     let count = format!(r"(?:\d|{})(?: ?\(\w+\))?", number_words());
     format!(
-        r"{count}(?:(?: ?[-–—] ?| to | or ){count})?[ -]days? ?(?:(?:an?|per|each|every|/) ?(?:week|wk)|weekly)\b"
+        r"{count}(?:(?: ?[-–—] ?| to | or ){count})?[ -](?:day|night)s? ?(?:(?:an?|per|each|every|/) ?(?:week|wk)|weekly)\b"
     )
 }
 
