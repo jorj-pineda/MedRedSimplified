@@ -20,8 +20,8 @@ pub enum Rejection {
     NewFrequency,
     /// The model wrote the name of a medicine.
     NewMedicine,
-    /// A unit, a time of day, a side, a substance, or "before" or "after" changed, or the model
-    /// judged a result.
+    /// A unit, a time of day, a side, a substance, or "before" or "after" changed, "right away" is
+    /// missing, or the model judged a result.
     ChangedDetail,
     /// A "not" or a "stop" appeared, disappeared, or changed.
     Negation,
@@ -72,6 +72,91 @@ impl Idea {
         self.pattern(language).is_match(text)
     }
 }
+
+/// Spanish can add how soon to act, but it must never lose it.
+static URGENT: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::exact(
+        r"\b(?:right away|right now|immediately)\b",
+        // "Cuanto antes de" can be "before".
+        r"\b(?:de inmediato|inmediatamente|inmediat[oa]s?|enseguida|en seguida|ahora mismo)\b|\bcuanto antes(?P<after>$|[^\w ]| (?:si|cuando|al?|en|con|para|o|y)\b)",
+    )
+});
+
+/// Where a sentence or an instruction to get help starts, so that "right away" stays with its own.
+static NEXT_HELP: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::exact(
+        r"[.;!?]|\b(?:and|or|but|then) (?:call|tell|go|come|get|seek)\b",
+        r"[.;!?]|\b(?:y|o|pero|luego) (?:ll[aá]m\w*|d[ií]ga\w*|vaya|acuda|venga|regrese|busque|pida)\b",
+    )
+});
+
+/// Pairs of phrases that mean the same, but have a word that looks like something else to the checks
+/// below. For example, "let it dry" is "déjela secar", and "deje" also means "stop". `set_aside`
+/// hides these words. "Before" and "after" are the parts of the phrase that the checks still see.
+static LOOKALIKES: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
+        // "Over" is also a limit.
+        (
+            r"over(?P<after> (?:(?:the|your) (?:[a-z]+ )?(?:wound|incision|stitches|skin|area|site|bandage|dressing|eyes?)|part of))",
+            r"sobre(?P<after> (?:el|la|los|las|su|sus|parte))",
+        ),
+        (r"all over", r"(?:por|en) todo (?:el|su) cuerpo"),
+        // "Deje" is also "stop". "Deje de" always is, so it is not here.
+        (r"let|lets|letting", r"d[eé]j[ae]\w*(?P<after> (?:que|\w+[aei]r))"),
+        // "Sin" is also "without". The noun is here so that the "no" cannot move to another one.
+        (r"no ketones", r"sin (?:cetonas|cuerpos cetónicos)"),
+        (r"no growth", r"sin crecimiento"),
+        // "Cap" is also a capsule.
+        (
+            r"(?:catheter|loose|loose or cracked) caps?",
+            r"tapas?|tapón|tapones",
+        ),
+        // "Drops" are also medicine.
+        (
+            r"(?P<before>(?:sugar|glucose|pressure|rate|pulse|level|temperature) )drops",
+            r"(?P<before>(?:azúcar|glucosa|presión|pulso|nivel|temperatura)(?: arterial| (?:en|de) (?:la )?(?:sangre|oxígeno|azúcar))? )(?:baj[ae]|cae|caiga|disminuy[ae]|desciend[ae])|(?:baj[ae]|cae|caiga)(?P<after> (?:el|la|su) (?:azúcar|glucosa|presión|pulso|nivel|temperatura))",
+        ),
+        // "Antes" is also "before".
+        (
+            r"(?P<before>or )(?:sooner|earlier)(?P<after> (?:if|when))",
+            r"(?P<before>o )antes(?P<after> (?:si|cuando))",
+        ),
+        // The check for "than" only knows "más de".
+        (
+            r"(?P<before>(?:more|less) [a-z]+ )than usual",
+            r"(?P<before>(?:más|menos) \w+ )(?:de lo (?:habitual|normal|usual)|que de costumbre|que lo habitual)",
+        ),
+        // "Doble" is also "double", and "medias" is also "half".
+        (
+            r"bend|kinked",
+            r"se doble|doble (?:el|la|los|las|su|sus) (?:rodillas?|piernas?|brazos?|codos?|cintura|espalda|cuello|tubo|catéter)",
+        ),
+        (
+            r"stockings",
+            r"medias (?:de (?:compresión|presión)|compresivas|elásticas)",
+        ),
+        // "Keep" and "vuelve" are also instructions for a second medicine.
+        (
+            r"keep(?P<after> (?:[a-z]+ )?(?:fluids|liquids|food|water|anything) down)",
+            r"reten\w+(?P<after> (?:los |la |el )?(?:líquidos|comida|alimentos|agua|nada))",
+        ),
+        (
+            r"turns?(?P<after> (?:gray|grey|blue|pale|purple))",
+            r"se vuelv[ae](?P<after> (?:gris|azul|pálid[oa]|morad[oa]))",
+        ),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+/// This one is apart because "leave it on, then take it off" could come back in the wrong order.
+static LEAVE_ON: LazyLock<Idea> = LazyLock::new(|| {
+    Idea::new(
+        r"leave(?P<after> (?:[^ .,;{}]+ ){1,5}?(?:on|in place))",
+        r"d[eé]j[ae]\w*(?P<after> (?:(?:el|la|los|las|su|sus) (?:[^ .,;{}]+ ){1,4}?)?(?:puest[oa]s?|en su (?:lugar|sitio)))",
+    )
+});
+static TAKE_OFF: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(?:tak\w+ [^.;]*\boff|remov\w+)\b").unwrap());
 
 /// Common English words that Spanish does not have. "No", "a", "me", "he", "once", and "has" are left
 /// out, because they are words in both languages.
@@ -194,6 +279,11 @@ static TIED_DETAILS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
         // "Mañana" means both.
         ("mornings?|tomorrow", "mañanas?"),
         ("nights?|evenings?|tonight", "noches?|tardes?"),
+        // "Wear it during the day and take it off at night" must not turn around.
+        (
+            "(?:during|for) the day|daytime",
+            "(?:durante|por) el día|de día",
+        ),
         ("left", "izquierd[oa]s?"),
         ("right", "derech[oa]s?"),
         ("mondays?", "lunes"),
@@ -225,6 +315,7 @@ static CONDITIONS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "l[ií]mit\\w*|reduzc?\\w*|restrin\\w*|menos|poc[oa]s?",
         ),
         ("each|every", "cada|tod[oa]s"),
+        ("all over", "tod[oa]s?"),
         ("if", "si|en caso|cuando"),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
@@ -254,6 +345,27 @@ static JUDGMENTS: LazyLock<Vec<Idea>> = LazyLock::new(|| {
             "peligr\\w*|grave\\w*|crític\\w*",
         ),
         ("concern\\w*|worr\\w*", "preocup\\w*"),
+    ]
+    .map(|(english, spanish)| Idea::new(english, spanish))
+    .into()
+});
+
+/// Mistakes that a model made in a warning. The rewrite can have the second phrase only if the source
+/// has the first one.
+static MISTAKES: LazyLock<Vec<Idea>> = LazyLock::new(|| {
+    [
+        // "Llene la clínica" is "fill the clinic", and "llamé" is "I called".
+        (
+            "fill\\w*|full\\w*|refill\\w*|complete\\w*|pack\\w*",
+            "llen[aeo]\\w*",
+        ),
+        ("called", "llamé"),
+        // The life of another person.
+        ("(?:his|her|their|someone's) life", "quitarles? la vida"),
+        (
+            "backwards?|the back|(?:lean|tilt|bend|fall|step|push|pull)\\w* (?:[a-z]+ ){0,2}back",
+            "hacia atrás",
+        ),
     ]
     .map(|(english, spanish)| Idea::new(english, spanish))
     .into()
@@ -407,7 +519,7 @@ static NOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:ni|nor)\b")
 static WITHOUT: LazyLock<Idea> = LazyLock::new(|| Idea::new("without", "sin"));
 
 const STOP_ENGLISH: &str = r"stop\w*|discontinu\w*|skip\w*|miss(?:es|ed)?";
-const STOP_SPANISH: &str = r"d[eé]j[ae]\w*|suspend\w*|par(?:e|en|ar)|deti[ae]\w*|deten\w*|interrump\w*|ces[ae]\w*|s[aá]lt[ae]\w*|omit\w*";
+const STOP_SPANISH: &str = r"d[eé]j[ae]\w*|suspend\w*|par(?:e|en|ar)|deti[ae]\w*|det[eé]n\w*|interrump\w*|ces[ae]\w*|s[aá]lt[ae]\w*|omit\w*";
 static STOP: LazyLock<Idea> = LazyLock::new(|| Idea::new(STOP_ENGLISH, STOP_SPANISH));
 static NOT_STOP: LazyLock<Idea> = LazyLock::new(|| {
     Idea::new(
@@ -501,6 +613,12 @@ pub(crate) fn check(
         return Err(Rejection::WrongLanguage);
     }
 
+    if loses_urgency(source, rewrite, language) {
+        return Err(Rejection::ChangedDetail);
+    }
+    let model_text = rewrite;
+    let (source, rewrite) = &set_aside(source, rewrite, language);
+
     // Keep a mark where each value was, so that the words around it do not join.
     let written = PLACEHOLDER.replace_all(rewrite, "#");
     if written.contains(char::is_numeric) || NUMBER_WORD.is_in(&written, language) {
@@ -529,11 +647,12 @@ pub(crate) fn check(
     if details(segment, source, Language::English) != details(segment, rewrite, language)
         || tied_details(source, Language::English) != tied_details(rewrite, language)
         || changes_a_condition(source, &written, language)
-        || adds_a_judgment(source, &written, language)
+        || adds(&JUDGMENTS, source, &written, language)
+        || adds(&MISTAKES, source, &written, language)
         || differs(&SUBSTANCES, source, &written, language)
         || changes_a_link(source, rewrite, language)
         || changes_a_comparison(source, &written, language)
-        || changes_what_a_value_means(segment, rewrite, language)
+        || changes_what_a_value_means(segment, model_text, language)
     {
         return Err(Rejection::ChangedDetail);
     }
@@ -541,6 +660,62 @@ pub(crate) fn check(
         return Err(Rejection::Negation);
     }
     Ok(())
+}
+
+/// "Right away" must stay. It must also stay with its own instruction, if both texts have as many
+/// instructions.
+fn loses_urgency(source: &str, rewrite: &str, language: Language) -> bool {
+    let count = |text: &str, language: Language| -> Vec<usize> {
+        let parts = NEXT_HELP.pattern(language).split(text);
+        parts
+            .filter(|part| part.contains(char::is_alphabetic))
+            .map(|part| URGENT.count(part, language))
+            .collect()
+    };
+    let expected = count(source, Language::English);
+    let found = count(rewrite, language);
+    if expected.len() == found.len() {
+        expected.iter().zip(&found).any(|(old, new)| new < old)
+    } else {
+        found.iter().sum::<usize>() < expected.iter().sum()
+    }
+}
+
+/// Hides the lookalikes in both texts, so that the other checks do not misread them. A phrase stays
+/// if the other text does not have its pair after the same values and the same "but" or "then".
+fn set_aside(source: &str, rewrite: &str, language: Language) -> (String, String) {
+    let english = Language::English;
+    let hide = |idea: &Idea, text: &str, language: Language| {
+        let hidden = idea
+            .pattern(language)
+            .replace_all(text, "${before}x${after}");
+        hidden.into_owned()
+    };
+    let places = |idea: &Idea, text: &str, language: Language| -> Vec<(usize, usize)> {
+        let found = idea.pattern(language).find_iter(text);
+        found
+            .map(|place| {
+                let before = &text[..place.start()];
+                let values = PLACEHOLDER.find_iter(before).count();
+                (values, NEW_CLAUSE.count(before, language))
+            })
+            .collect()
+    };
+
+    let (mut source, mut rewrite) = (source.to_string(), rewrite.to_string());
+    // `loses_urgency` checked this one. The "right" in it is not a side.
+    if URGENT.is_in(&source, english) {
+        source = hide(&URGENT, &source, english);
+        rewrite = hide(&URGENT, &rewrite, language);
+    }
+    let leave_on = (!TAKE_OFF.is_match(&source)).then_some(&*LEAVE_ON);
+    for idea in LOOKALIKES.iter().chain(leave_on) {
+        if places(idea, &source, english) == places(idea, &rewrite, language) {
+            source = hide(idea, &source, english);
+            rewrite = hide(idea, &rewrite, language);
+        }
+    }
+    (source, rewrite)
 }
 
 fn sentences(text: &str) -> usize {
@@ -767,8 +942,8 @@ fn changes_a_condition(source: &str, written: &str, language: Language) -> bool 
     is_lost || loses_continue || differs(&SHARED_CONDITIONS, source, written, language)
 }
 
-fn adds_a_judgment(source: &str, written: &str, language: Language) -> bool {
-    JUDGMENTS
+fn adds(ideas: &[Idea], source: &str, written: &str, language: Language) -> bool {
+    ideas
         .iter()
         .any(|idea| idea.is_in(written, language) && !idea.is_in(source, Language::English))
 }
