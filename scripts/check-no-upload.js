@@ -1,4 +1,5 @@
-// Fails if a library or program contains the code that ONNX Runtime uses to send usage data.
+// Fails if a library or program contains the code that ONNX Runtime uses to send usage data. It also
+// fails if the file does not contain ONNX Runtime at all, because then the check proves nothing.
 //
 //   node scripts/check-no-upload.js <file>...
 //
@@ -32,6 +33,9 @@ const markers = {
   ],
 };
 
+// An error message from the part of ONNX Runtime that loads models.
+const proof = "Failed to load model because protobuf parsing failed";
+
 const files = process.argv.slice(2);
 if (files.length === 0) throw new Error("Name at least one file to check");
 
@@ -40,10 +44,15 @@ for (const file of files) {
   const found = Object.keys(markers).filter((name) =>
     markers[name].some((marker) => content.includes(marker)),
   );
-  if (found.length > 0) {
+  if (!content.includes(proof)) {
+    console.error(`${file} does not contain ONNX Runtime`);
+    process.exitCode = 1;
+  } else if (found.length > 0) {
     console.error(`${file} contains ${found.join(", and ")}`);
     process.exitCode = 1;
   } else {
-    console.log(`${file} (${content.length} bytes) has no upload code`);
+    console.log(
+      `${file} (${content.length} bytes) contains ONNX Runtime, without its upload code`,
+    );
   }
 }
