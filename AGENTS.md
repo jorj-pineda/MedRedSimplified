@@ -90,7 +90,9 @@ Items marked "planned" do not exist yet.
 .
 ├── src-tauri/
 │   ├── src/              App entry point, document.rs, which opens files and answers the frontend, page_view.rs, which places
-│   │                     the values on each page, and closing.rs, which asks before the window closes
+│   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together,
+│   │                     translation.rs, which loads the model and sends each verified translation, and closing.rs, which asks
+│   │                     before the window closes
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
@@ -109,7 +111,7 @@ Items marked "planned" do not exist yet.
 │   ├── strings.ts        English and Spanish interface text
 │   ├── backend.ts        The only file that calls the Rust backend
 │   ├── components/       Planned: UI components
-│   └── views/            Document and page views, and the question before closing. Planned: checklist view
+│   └── views/            Document and page views, the translation of a page, and the question before closing. Planned: checklist view
 ├── tests/
 │   └── fixtures/         Synthetic discharge summary and lab report, with expected values and fake scans
 ├── scripts/              CI checks, the PDFium and OCR downloads, and the test document generator
