@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   pageImage,
   type Box,
@@ -9,7 +16,8 @@ import {
 import type { Strings } from "../strings";
 
 const unknownCharacter = "\uFFFD";
-const checkBox = /[☐☑☒○◉]/;
+// Also "[x]" and "[ ]" in typed forms.
+const checkBox = /[☐☑☒○◉□■✓✔]|\[ ?[xX]? ?\]/;
 
 type Props = { document: OpenDocument; index: number; text: Strings };
 
@@ -18,6 +26,7 @@ type Props = { document: OpenDocument; index: number; text: Strings };
 export function PageView({ document, index, text }: Props) {
   const page = document.pages[index];
   const [selected, setSelected] = useState<Value>();
+  const [imageFailed, setImageFailed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
   function select(value: Value, from: HTMLButtonElement) {
@@ -50,16 +59,20 @@ export function PageView({ document, index, text }: Props) {
           index={index}
           text={text}
           boxes={selected?.boxes}
+          failed={imageFailed}
+          onFail={() => setImageFailed(true)}
         />
       </section>
       <section>
         <h3>{text.extractedText}</h3>
-        {page.hasHiddenText && <p className="note">{text.hiddenText}</p>}
         {page.lines.length === 0 ? (
-          <p className="note">{text.noText}</p>
+          <>
+            {page.hasHiddenText && <p className="note">{text.hiddenText}</p>}
+            <p className="note">{text.noText}</p>
+          </>
         ) : (
           <>
-            <Notes page={page} text={text} />
+            <Notes page={page} text={text} imageFailed={imageFailed} />
             {/* Source documents are in English, whatever language the app uses. */}
             <div className="lines" lang="en">
               {page.lines.map((line, number) => (
@@ -72,6 +85,7 @@ export function PageView({ document, index, text }: Props) {
                         value={part.value}
                         text={text}
                         isSelected={part.value === selected}
+                        hasPlace={part.value.boxes.length > 0 && !imageFailed}
                         onSelect={select}
                       />
                     ) : (
@@ -88,25 +102,43 @@ export function PageView({ document, index, text }: Props) {
   );
 }
 
-function Notes({ page, text }: { page: Page; text: Strings }) {
-  const parts = page.lines.flat();
-  const values = parts.flatMap((part) => part.value ?? []);
-  const has = (found: (value: Value) => boolean) => values.some(found);
+type NotesProps = { page: Page; text: Strings; imageFailed: boolean };
+
+function Notes({ page, text, imageFailed }: NotesProps) {
+  const lines = page.lines.map((line) =>
+    line.map((part) => part.text).join(""),
+  );
+  const values = page.lines.flat().flatMap((part) => part.value ?? []);
+  const hasPlaces =
+    !imageFailed && values.some((value) => value.boxes.length > 0);
+
+  // These can change what the reader should do, so they are never behind "More about this page".
+  const warnings = [
+    lines.some((line) => checkBox.test(line)) && text.checkBoxes,
+    values.some((value) => !value.explanation) && text.unclearNote,
+    lines.some((line) => line.includes(unknownCharacter)) &&
+      text.unknownCharacter,
+    page.hasHiddenText && text.hiddenText,
+    values.length > 0 && !hasPlaces && text.noPlacesOnPage,
+  ].filter((warning) => warning !== false);
+
   return (
-    <>
-      {parts.some((part) => checkBox.test(part.text)) && (
-        <p className="note">{text.checkBoxes}</p>
+    <div className="note">
+      <p>{text.staysInEnglish}</p>
+      {warnings.length > 0 && (
+        <ul className="warnings">
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
       )}
-      {has((value) => !value.explanation) && (
-        <p className="note">{text.unclearNote}</p>
-      )}
-      {parts.some((part) => part.text.includes(unknownCharacter)) && (
-        <p className="note">{text.unknownCharacter}</p>
-      )}
-      <p className="note">{text.compareWithPage}</p>
-      <p className="note">{text.staysInEnglish}</p>
-      {values.length > 0 && <p className="note">{text.selectValue}</p>}
-    </>
+      <details>
+        <summary>{text.moreAboutPage}</summary>
+        <p>{text.compareWithPage}</p>
+        <p>{text.onlyExplanations}</p>
+        {hasPlaces && <p>{text.selectValue}</p>}
+      </details>
+    </div>
   );
 }
 
@@ -115,6 +147,7 @@ type ValueProps = {
   value: Value;
   text: Strings;
   isSelected: boolean;
+  hasPlace: boolean;
   onSelect: (value: Value, from: HTMLButtonElement) => void;
 };
 
@@ -123,28 +156,46 @@ function ValueButton({
   value,
   text,
   isSelected,
+  hasPlace,
   onSelect,
 }: ValueProps) {
+  const id = useId();
   const explanation = value.explanation
     ? value.explanation[text.language]
     : text.unclear;
+  const isLost = isSelected && !hasPlace;
+  // A screen reader says these after the name of the button.
+  const descriptions = [
+    explanation && `${id}-explanation`,
+    isLost && `${id}-place`,
+  ].filter(Boolean);
   return (
     <>
       <button
         type="button"
         className={`value ${value.explanation ? value.kind : "unclear"}`}
         aria-pressed={isSelected}
+        aria-describedby={descriptions.join(" ") || undefined}
         onClick={(event) => onSelect(value, event.currentTarget)}
       >
         {source}
       </button>
       {explanation && (
-        <span className="explanation" lang={text.language}>
+        <span
+          id={`${id}-explanation`}
+          className="explanation"
+          lang={text.language}
+        >
           {` (${explanation})`}
         </span>
       )}
-      {isSelected && value.boxes.length === 0 && (
-        <span className="no-place" lang={text.language} role="status">
+      {isLost && (
+        <span
+          id={`${id}-place`}
+          className="no-place"
+          lang={text.language}
+          role="status"
+        >
           {text.noPlace}
         </span>
       )}
@@ -157,14 +208,17 @@ type ImageProps = {
   index: number;
   text: Strings;
   boxes?: Box[];
+  failed: boolean;
+  onFail: () => void;
 };
 
-function PageImage({ document, index, text, boxes = [] }: ImageProps) {
+function PageImage(props: ImageProps) {
+  const { document, index, text, boxes = [], failed, onFail } = props;
   const [url, setUrl] = useState<string>();
-  const [failed, setFailed] = useState(false);
   // Until the image has its size, a mark would scroll to the wrong place.
   const [loaded, setLoaded] = useState(false);
 
+  const handleFailure = useEffectEvent(onFail);
   useEffect(() => {
     let current = true;
     let created: string | undefined;
@@ -174,7 +228,7 @@ function PageImage({ document, index, text, boxes = [] }: ImageProps) {
         created = URL.createObjectURL(image);
         setUrl(created);
       },
-      () => current && setFailed(true),
+      () => current && handleFailure(),
     );
     return () => {
       current = false;
@@ -186,7 +240,12 @@ function PageImage({ document, index, text, boxes = [] }: ImageProps) {
   if (!url) return <p role="status">{text.opening}</p>;
   return (
     <div className="sheet">
-      <img src={url} alt={text.originalPage} onLoad={() => setLoaded(true)} />
+      <img
+        src={url}
+        alt={text.originalPage}
+        onLoad={() => setLoaded(true)}
+        onError={onFail}
+      />
       {loaded &&
         boxes.map((box, number) => (
           <Mark

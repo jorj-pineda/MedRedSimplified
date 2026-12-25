@@ -98,6 +98,11 @@ const medicines = {
     page("Return"),
   ],
 };
+const description = (button: HTMLElement) => {
+  const ids = button.getAttribute("aria-describedby")?.split(" ") ?? [];
+  const texts = ids.map((id) => document.getElementById(id)?.textContent);
+  return texts.map((text) => text?.trim()).join(" ");
+};
 const pressed = () =>
   screen.queryAllByRole("button", { pressed: true }).map((b) => b.textContent);
 
@@ -127,6 +132,12 @@ test.each([
   expect(button.closest("[lang]")?.getAttribute("lang")).toBe("en");
   const explanation = button.nextElementSibling;
   expect(explanation?.getAttribute("lang")).toBe(language);
+  // A screen reader says the explanation, or "not clear", with the button.
+  expect(description(button)).toBe(`(${bid.value?.explanation?.[language]})`);
+  const once = screen.getByRole("button", { name: "once" });
+  expect(description(once)).toBe(`(${text.unclear})`);
+  const amount = screen.getByRole("button", { name: "5 mg" });
+  expect(amount.getAttribute("aria-describedby")).toBeNull();
   expect(screen.getByText(text.staysInEnglish)).toBeDefined();
   expect(screen.getByText(text.unclearNote)).toBeDefined();
   expect(screen.getByText(text.selectValue)).toBeDefined();
@@ -167,6 +178,9 @@ test("says so when it cannot show the place of a value", async () => {
   click("once");
   const note = screen.getByText(strings.es.noPlace);
   expect(note.getAttribute("lang")).toBe("es");
+  expect(description(screen.getByRole("button", { name: "once" }))).toBe(
+    `(${strings.es.unclear}) ${strings.es.noPlace}`,
+  );
   expect(container.querySelector(".mark")).toBeNull();
   click("BID");
   expect(screen.queryByText(strings.es.noPlace)).toBeNull();
@@ -188,25 +202,79 @@ test("keeps the page and the selection when the language changes", async () => {
   expect(pressed()).toEqual([]);
 });
 
+const boxes = ["☑", "☐", "☒", "○", "◉", "□", "■", "✓", "✔", "[x] Rest", "[ ]"];
+
 test.each(["en", "es"] as const)(
   "warns about check boxes only on a page that has them in %s",
   async (language) => {
     const text = strings[language];
     answers.choose_document = {
       ...report,
-      pages: [page("☑", "Rest"), page("Rest"), page("○"), page("◉"), page("☐")],
+      pages: [page("Rest [5 mg] or [a]"), ...boxes.map((box) => page(box))],
     };
     render(<DocumentView text={text} />);
     click(text.openFile);
-    expect(await screen.findByText(text.checkBoxes)).toBeDefined();
-    click(text.nextPage);
+    await screen.findByText("Rest [5 mg] or [a]");
     expect(screen.queryByText(text.checkBoxes)).toBeNull();
-    for (let count = 0; count < 3; count++) {
+    for (const box of boxes) {
       click(text.nextPage);
+      expect(screen.getByText(box)).toBeDefined();
       expect(screen.getByText(text.checkBoxes)).toBeDefined();
     }
   },
 );
+
+test.each(["en", "es"] as const)(
+  "keeps warnings outside the closed part of the notes in %s",
+  async (language) => {
+    const text = strings[language];
+    const lines = [
+      [plain("☐ Take \uFFFD mg "), value("BID", { explanation: null })],
+    ];
+    const noBoxes = [[value("5 mg", { boxes: [] })]];
+    answers.choose_document = {
+      ...report,
+      pages: [
+        { lines, hasHiddenText: true },
+        { lines: noBoxes, hasHiddenText: false },
+      ],
+    };
+    const { container } = render(<DocumentView text={text} />);
+    click(text.openFile);
+    await screen.findByText(text.checkBoxes);
+    const details = () => container.querySelector("details");
+    const warnings = () =>
+      [...container.querySelectorAll(".warnings li")].map((w) => w.textContent);
+    expect(container.querySelectorAll(".note")).toHaveLength(1);
+    expect(warnings()).toEqual([
+      text.checkBoxes,
+      text.unclearNote,
+      text.unknownCharacter,
+      text.hiddenText,
+    ]);
+    expect(details()?.open).toBe(false);
+    const always = screen.getByText(text.staysInEnglish);
+    expect(details()?.contains(always)).toBe(false);
+    expect(details()?.textContent).toContain(text.compareWithPage);
+    expect(details()?.textContent).toContain(text.selectValue);
+
+    click(text.nextPage);
+    expect(warnings()).toEqual([text.noPlacesOnPage]);
+    expect(details()?.textContent).not.toContain(text.selectValue);
+  },
+);
+
+test("says that it cannot show a place when the page image fails", async () => {
+  answers.choose_document = medicines;
+  answers.page_image = new Error("unreadable");
+  render(<DocumentView text={strings.es} />);
+  click(strings.es.openFile);
+  await screen.findByRole("alert");
+  expect(screen.getByText(strings.es.noPlacesOnPage)).toBeDefined();
+  expect(screen.queryByText(strings.es.noPlace)).toBeNull();
+  click("BID");
+  expect(screen.getByText(strings.es.noPlace)).toBeDefined();
+});
 
 test("never shows the image of another page", async () => {
   const finish: ((image: ArrayBuffer) => void)[] = [];

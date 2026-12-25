@@ -23,6 +23,9 @@ export type Strings = {
   unclear: string;
   unclearNote: string;
   noPlace: string;
+  noPlacesOnPage: string;
+  moreAboutPage: string;
+  onlyExplanations: string;
   checkBoxes: string;
   compareWithPage: string;
   noText: string;
@@ -50,16 +53,21 @@ export const strings: Record<Language, Strings> = {
     pageImageFailed: "The app could not show this page.",
     extractedText: "Text the app read",
     staysInEnglish:
-      "The sentences stay in English, exactly as in the document. The app only adds short explanations in parentheses.",
+      "The sentences stay in English, and some text may be missing: compare them with the original page.",
     selectValue:
       "Select a marked value to see where it is on the original page. The app may not mark every value.",
     unclear: "not clear",
     unclearNote:
-      "“Not clear” means that the app cannot explain that part. Check it on the original page, or ask your care team.",
+      "“Not clear”: the app cannot explain that part. Check the original page or ask your care team.",
     noPlace:
       "The app cannot show where this is. Look for it on the original page.",
+    noPlacesOnPage:
+      "The app cannot show where the values are on this page. Look for them on the original page.",
+    moreAboutPage: "More about this page",
+    onlyExplanations:
+      "The app only adds short explanations in parentheses. The rest is exactly as the app read it in the document.",
     checkBoxes:
-      "This page has check boxes. Some items may not apply to you. See which boxes are marked on the original page.",
+      "This page has check boxes: some items may not apply to you. See which ones are marked on the original page.",
     compareWithPage:
       "Some text may be missing or out of order. Compare it with the original page.",
     noText:
@@ -99,16 +107,21 @@ export const strings: Record<Language, Strings> = {
     pageImageFailed: "La aplicación no pudo mostrar esta página.",
     extractedText: "Texto que leyó la aplicación",
     staysInEnglish:
-      "Las oraciones siguen en inglés, tal como están en el documento. La aplicación solo agrega explicaciones cortas entre paréntesis.",
+      "Las oraciones siguen en inglés y es posible que falte texto: compárelas con la página original.",
     selectValue:
       "Elija un valor marcado para ver dónde está en la página original. Es posible que la aplicación no marque todos los valores.",
     unclear: "no está claro",
     unclearNote:
-      "“No está claro” significa que la aplicación no puede explicar esa parte. Revísela en la página original o pregunte a su equipo de atención médica.",
+      "“No está claro”: la aplicación no puede explicar esa parte. Revise la página original o pregunte a su equipo de atención médica.",
     noPlace:
       "La aplicación no puede mostrar dónde está esto. Búsquelo en la página original.",
+    noPlacesOnPage:
+      "La aplicación no puede mostrar dónde están los valores en esta página. Búsquelos en la página original.",
+    moreAboutPage: "Más sobre esta página",
+    onlyExplanations:
+      "La aplicación solo agrega explicaciones cortas entre paréntesis. El resto está tal como la aplicación lo leyó en el documento.",
     checkBoxes:
-      "Esta página tiene casillas. Es posible que algunas indicaciones no sean para usted. Vea qué casillas están marcadas en la página original.",
+      "Esta página tiene casillas: es posible que algunas indicaciones no sean para usted. Vea cuáles están marcadas en la página original.",
     compareWithPage:
       "Es posible que falte texto o que esté en otro orden. Compárelo con la página original.",
     noText:
