@@ -12,6 +12,7 @@ tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 extraction = { path = "crates/extraction" }
+locking = { path = "crates/locking" }
 png = "0.18.1"
 rfd = { version = "0.18.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
