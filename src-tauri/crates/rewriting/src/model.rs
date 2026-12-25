@@ -50,6 +50,8 @@ pub enum ModelError {
     WrongFile,
     /// llama.cpp could not load the file. The computer may not have enough free memory.
     CannotLoad,
+    /// Nobody wants the model any more.
+    Stopped,
 }
 
 /// llama.cpp starts once and stays ready until the app closes.
@@ -70,8 +72,10 @@ impl Model {
     ///
     /// The check catches a wrong or damaged file. It cannot stop another program on this computer
     /// from changing the file afterward.
-    pub fn load(path: &Path) -> Result<Self, ModelError> {
-        check_file(path, MODEL_BYTES, MODEL_SHA256)?;
+    ///
+    /// The check stops early when `is_wanted` returns false. After it, llama.cpp loads to the end.
+    pub fn load(path: &Path, is_wanted: impl Fn() -> bool) -> Result<Self, ModelError> {
+        check_file(path, MODEL_BYTES, MODEL_SHA256, is_wanted)?;
         let backend = BACKEND.as_ref().ok_or(ModelError::CannotLoad)?;
         Self::start(path, backend, LlamaModelParams::default())
             .or_else(|| {
@@ -103,12 +107,19 @@ impl Model {
     }
 
     /// Translates one segment into plain Spanish. `dates` comes from `DateOrder::of_document`.
-    pub fn translate(&self, source: &str, dates: Option<DateOrder>) -> Translation {
-        translate(source, dates, |text, attempt| self.write(text, attempt))
+    /// Stops early, without a translation, when `is_wanted` returns false.
+    pub fn translate(
+        &self,
+        source: &str,
+        dates: Option<DateOrder>,
+        is_wanted: impl Fn() -> bool,
+    ) -> Translation {
+        let write = |text: &str, attempt| self.write(text, attempt, &is_wanted);
+        translate(source, dates, &is_wanted, write)
     }
 
     /// Returns nothing if the text is too long or the model does not finish.
-    fn write(&self, text: &str, attempt: Try) -> Option<String> {
+    fn write(&self, text: &str, attempt: Try, is_wanted: impl Fn() -> bool) -> Option<String> {
         let vocab = self.model.vocab();
         let prompt = self.prompt(&list_to_lines(text));
         if prompt.len() > LONGEST_PROMPT {
@@ -130,6 +141,9 @@ impl Model {
         let mut answer = Vec::new();
         let mut next = prompt;
         for _ in 0..LONGEST_ANSWER {
+            if !is_wanted() {
+                return None;
+            }
             context.decode(&mut LlamaBatch::get_one(&next).ok()?).ok()?;
             let token = sampler.sample(&context, -1);
             if vocab.is_eog(token) {
@@ -209,7 +223,12 @@ fn break_marks(text: &str) -> String {
     text.replace("<|", "< |").replace("|>", "| >")
 }
 
-fn check_file(path: &Path, bytes: u64, sha256: &str) -> Result<(), ModelError> {
+fn check_file(
+    path: &Path,
+    bytes: u64,
+    sha256: &str,
+    is_wanted: impl Fn() -> bool,
+) -> Result<(), ModelError> {
     let mut file = File::open(path).map_err(|_| ModelError::CannotReadFile)?;
     let found = file.metadata().map_err(|_| ModelError::CannotReadFile)?;
     if found.len() != bytes {
@@ -218,6 +237,9 @@ fn check_file(path: &Path, bytes: u64, sha256: &str) -> Result<(), ModelError> {
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 1024 * 1024];
     loop {
+        if !is_wanted() {
+            return Err(ModelError::Stopped);
+        }
         match file.read(&mut buffer) {
             Ok(0) => break,
             Ok(count) => hash.update(&buffer[..count]),
@@ -242,15 +264,19 @@ mod tests {
         std::fs::write(&path, "abc").unwrap();
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         let results = [
-            check_file(&path, 3, abc),
-            check_file(&path, 4, abc),
-            check_file(&path, 3, MODEL_SHA256),
-            Model::load(&path).map(|_| ()),
+            check_file(&path, 3, abc, || true),
+            check_file(&path, 4, abc, || true),
+            check_file(&path, 3, MODEL_SHA256, || true),
+            Model::load(&path, || true).map(|_| ()),
+            check_file(&path, 3, abc, || false),
         ];
         std::fs::remove_file(&path).unwrap();
         let wrong = Err(ModelError::WrongFile);
-        assert_eq!(results, [Ok(()), wrong, wrong, wrong]);
-        let missing = check_file(&path, 3, abc);
+        assert_eq!(
+            results,
+            [Ok(()), wrong, wrong, wrong, Err(ModelError::Stopped)]
+        );
+        let missing = check_file(&path, 3, abc, || true);
         assert_eq!(missing, Err(ModelError::CannotReadFile));
     }
 
