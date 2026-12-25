@@ -193,9 +193,8 @@ nav {
 
 .kept {
   font-size: 0.8125rem;
-  font-style: italic;
+  font-weight: 600;
   white-space: nowrap;
-  opacity: 0.8;
 }
 
 .translation {
