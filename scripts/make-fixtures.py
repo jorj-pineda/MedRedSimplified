@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["reportlab==5.2.0"]
+# dependencies = ["reportlab==5.2.0", "pypdfium2==4.30.0", "numpy==2.2.6", "pillow==13.0.0"]
 # ///
 """Write the synthetic test documents in tests/fixtures/.
 
@@ -8,6 +8,7 @@ Run from the repository root: uv run scripts/make-fixtures.py
 
 Each document is written once, below, with its values marked as {kind|text}.
 The PDF, the expected text, and the expected values all come from that source.
+The fake scans in tests/fixtures/scans/ are drawn from the PDFs.
 Every name, date, and result is invented. Never add text from a real document.
 """
 
@@ -15,6 +16,9 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
+import pypdfium2 as pdfium
+from PIL import Image
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen.canvas import Canvas
 
@@ -183,7 +187,28 @@ def write_document(name, date_order, source):
     print(f"{name}: {page} page(s), {len(lines)} lines, {len(values)} values, {len(checklist)} checklist items, {len(results)} lab results")
 
 
-OUTPUT.mkdir(parents=True, exist_ok=True)
+def save_scan(name, page):
+    """Save with 16 shades of gray, to keep the files small."""
+    pixels = np.asarray(page, dtype=np.float32)
+    shades = Image.fromarray((np.clip(pixels, 0, 255) / 17).round().astype(np.uint8))
+    shades.putpalette([shade * 17 for shade in range(16) for _ in range(3)])
+    shades.save(OUTPUT / "scans" / f"{name}.png", bits=4, optimize=True)
+
+
+def write_scans(name):
+    """Draw each page of a PDF at 150 dots per inch: clean, tilted by 3 degrees, and with noise."""
+    for number, page in enumerate(pdfium.PdfDocument(OUTPUT / f"{name}.pdf"), start=1):
+        clean = page.render(scale=150 / 72, grayscale=True).to_pil().convert("L")
+        save_scan(f"{name}-{number}-clean", clean)
+        save_scan(f"{name}-{number}-tilted", clean.rotate(3, Image.Resampling.BICUBIC, fillcolor=255))
+        noise = np.random.default_rng(number).normal(0, 20, (clean.height, clean.width))
+        save_scan(f"{name}-{number}-noisy", np.asarray(clean) + noise)
+
+
+(OUTPUT / "scans").mkdir(parents=True, exist_ok=True)
 # 03/16/2026 can only be month first, so it settles the order of every date in the discharge summary.
 write_document("discharge-summary", "month_first", DISCHARGE_SUMMARY)
 write_document("lab-report", "ambiguous", LAB_REPORT)
+write_scans("discharge-summary")
+write_scans("lab-report")
+save_scan("blank", np.full((1650, 1275), 255))
