@@ -201,6 +201,15 @@ fn compare(first: &Cell, second: &Cell, dates: Option<DateOrder>) -> Together {
     for space in spaces_between(first.text, second.text) {
         let joined = format!("{}{space}{}", first.text, second.text);
         let (end, start) = (first.text.len(), first.text.len() + space.len());
+        // The comma in "on 03/16/2026," and "10:00 AM" ends a phrase. It is not in a number.
+        if space.is_empty()
+            && first.text.ends_with(',')
+            && !VALUE
+                .find_iter(&joined)
+                .any(|value| value.start() < end && value.end() > start)
+        {
+            continue;
+        }
         for value in find_in(&joined, dates) {
             let range = value.range.clone();
             if range.start < end && range.end > start {

@@ -854,6 +854,8 @@ fn never_starts_a_value_in_the_middle_of_a_number() {
         ("Take1,250.5 mg", &[("Take1,250.5 mg", UNCLEAR)]),
         ("Take1 1/2 tablets", &[("Take1 1/2", UNCLEAR)]),
         ("Take1 ½ tablets", &[("Take1 ½", UNCLEAR)]),
+        ("Take1½ tablets", &[("Take1½", UNCLEAR)]),
+        ("Take12½ mg", &[("Take12½ mg", UNCLEAR)]),
         ("Take 12,5 mg", &[("12,5 mg", UNCLEAR)]),
         ("Take 12·5 mg", &[("12·5 mg", UNCLEAR)]),
         ("Take 1.2.3 mg", &[("1.2.3 mg", UNCLEAR)]),
@@ -865,5 +867,28 @@ fn never_starts_a_value_in_the_middle_of_a_number() {
         ("Keep SpO2>92%.", &[("SpO2", ""), (">92%", "")]),
         ("Take vitamin B12 1/2 tablet.", &[("B12", ""), ("1/2", "")]),
         ("Take vitamin B12, 5 mg.", &[("B12", ""), ("5 mg", "")]),
+        ("Type 2 diabetes (E11.9)", &[("2", ""), ("E11.9", "")]),
+        ("Fracture S72.001A", &[("S72.001A", "")]),
+        ("Keep SpO2 98/100.", &[("SpO2", ""), ("98/100", "")]),
+        (
+            "PCV13 03/16/2026",
+            &[("PCV13", ""), ("03/16/2026", "mes/día/año")],
+        ),
+        (
+            "PCV13 03 / 16 / 2026",
+            &[("PCV13", ""), ("03 / 16 / 2026", "mes/día/año")],
+        ),
     ]);
+    // A comma at the end of a line is not in a number, unless the two parts look like "1,000".
+    for (first, second, is_clear) in [
+        ("Your visit is on 03/16/2026,", "10:00 AM", true),
+        ("Your visit is on December 28,", "9:00 AM", true),
+        ("Take vitamin B12,", "1000 mcg", true),
+        ("On day 1,", "2 tablets by mouth", true),
+        ("Take 1,", "000 mg", false),
+    ] {
+        let found = spanish(&[first, second]).concat();
+        let has_unclear = found.iter().any(|value| value.1 == UNCLEAR);
+        assert_eq!(has_unclear, !is_clear, "{first} {second}: {found:?}");
+    }
 }

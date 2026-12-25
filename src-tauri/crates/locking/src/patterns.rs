@@ -139,11 +139,14 @@ pub static MONTH_BEFORE_VALUE: Pattern =
 pub static MONTH_AFTER_VALUE: Pattern =
     LazyLock::new(|| pattern(r"\{(\d+)\}(?: of)?[ /-]?(?:may|mar|march)\b"));
 pub static STARTS_WITH_DIGIT: Pattern = LazyLock::new(|| pattern(r"^\d"));
+
 /// Whether a value is only the start of a number, as in "Take12" before ".5 mg", "12" before ",5 mg",
 /// and "Take1" before " 1/2". `next` is the text after the value.
 pub fn is_part_of_number(value: &str, next: &str) -> bool {
-    static MORE_NEXT: Pattern = LazyLock::new(|| pattern(r"^[.,·]?\d"));
-    static FRACTION_NEXT: Pattern = LazyLock::new(|| pattern(r"^ (?:\d{1,2} ?/ ?\d|[½¼¾⅓⅔])"));
+    static MORE_NEXT: Pattern = LazyLock::new(|| pattern(r"^(?:[.,·∙]?\d|[½¼¾⅓⅔])"));
+    // Not the start of a date, as in "PCV13 03/16/2026".
+    static FRACTION_NEXT: Pattern =
+        LazyLock::new(|| pattern(r"^ (?:\d{1,2} ?/ ?\d{1,2} ?(?:[^\d/ ]|$)|[½¼¾⅓⅔])"));
     // A word with no space before its number. Not "B12" or "D3", which are names.
     static WORD_AND_NUMBER: Pattern = LazyLock::new(|| pattern(r"^[a-z]{2,}\d+$"));
     value.ends_with(|c: char| c.is_ascii_digit())
@@ -257,7 +260,8 @@ pub static VALUE: Pattern = LazyLock::new(|| {
     let term = format!("(?:{counted}|{})", terms());
     let limits = english(glossary::LIMITS);
     // The first alternative that matches wins, so the longer forms come first.
-    // The last one is a word with a digit in it, such as SpO2 or x3.
+    // The last one is a word with a digit in it, such as SpO2 or x3, or a diagnosis code such as
+    // E11.9. "x12.5" is not a code.
     pattern(&either(
         [
             r"(?P<po_box>\bP\.?O\.? Box\b)",
@@ -269,7 +273,7 @@ pub static VALUE: Pattern = LazyLock::new(|| {
             r"(?P<short_date>\b(?:0\d/\d{2}|\d{1,2}/0\d)\b)",
             &format!("(?P<amount>{})", amount()),
             r"(?P<per>\b(?:an?|per) (?:hour|day|week|month)\b)",
-            r"(?P<word>\b[A-Z]+\d\w*)",
+            r"(?P<word>\b[A-PR-WYZ]\d[0-9A-Z]\.\d[0-9A-Z]{0,3}\b|\b[A-Z]+\d\w*)",
         ]
         .into_iter(),
     ))

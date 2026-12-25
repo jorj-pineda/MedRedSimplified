@@ -1038,6 +1038,7 @@ fn never_locks_a_part_of_a_number() {
         "Give x100.25 mg.",
         "Take1,000 mg.",
         "Take1 1/2 tablets.",
+        "Take1½ tablets.",
         "Take 12,5 mg.",
         "Take 1.2.3 mg.",
     ] {
@@ -1046,6 +1047,9 @@ fn never_locks_a_part_of_a_number() {
             Some(LeaveOriginal::UnknownNumber),
             "{source}"
         );
+    }
+    for source in ["CA125 09/14/2026 12 U/mL", "Type 2 diabetes (E11.9)"] {
+        assert_eq!(left_original(source), None, "{source}");
     }
     for (rewrite, language, expected) in [
         ("Take {1} {2}.", English, "Take 125.5 mg once daily."),
