@@ -1,14 +1,14 @@
 # Translation results
 
-Two tests asked whether a small local model can translate discharge papers into plain Spanish. It can, but only when code protects the doses and rewords risky phrases first.
+Three tests asked whether a small local model can translate discharge papers into plain Spanish. It can, but only when code protects the doses and rewords risky phrases first.
 
-All text in both tests was invented.
+All text in the tests was invented.
 
 ## Decision
 
 Use **Gemma 4 E4B** as the default model, and keep **Qwen3.5 4B** as the backup. Jorge approved the switch on December 24, 2026, after [a second, blind test](#second-test) found Gemma clearly better. Qwen was the first choice, from the first test.
 
-**The translations are not good enough to release.** About 1 in 17 accepted Gemma translations was wrong or harmful. The release bar is in [roadmap.md](../roadmap.md#phase-6-evaluation-on-synthetic-data): on new text, no harmful translation and at most 1 in 50 wrong.
+**The translations are not good enough to release yet.** In [the latest blind test](#third-test), 2 of 89 accepted Gemma translations were wrong and none was harmful. That is close to the bar, but the test is too small to show that harmful ones are rare. The release bar is in [roadmap.md](../roadmap.md#phase-6-evaluation-on-synthetic-data): on new text, no harmful translation and at most 1 in 50 wrong.
 
 Keep the model replaceable. The file, chat marks, prompt, and word list are in one place, in `model.rs`, `prompt.txt`, and `words.tsv` in the `rewriting` crate.
 
@@ -74,7 +74,7 @@ These limits are about the table above, not the current setup.
 
 ## Current setup
 
-Another LLM agent (Gemini) wrote this setup after the second test. **The numbers in the second test do not describe it.** Nobody has shown that it translates better. An independent blind test will compare the two.
+Another LLM agent (Gemini) wrote this setup after the second test. The numbers in the second test do not describe it. [The third test](#third-test) compared it with the setup before it.
 
 - The prompt has more rules. Its six examples go to Gemma as earlier turns of the conversation.
 - The second try uses `top_k` 64, `top_p` 0.95, and temperature 0.5, with a fixed seed. The first try always takes the most likely word.
@@ -94,6 +94,25 @@ The app's code gave these results with the current setup, on one M1 Pro Mac:
 An accepted translation can still be wrong. New mistakes in these files include "no se bañé" (a wrong verb form) for "do not soak", "durante 1 semanas", and an inhaler to use "con sibilancias" (with wheezing) instead of for wheezing.
 
 Ten other segments took 10.8 s each with the processor only, and 8 were accepted.
+
+## Third test
+
+This blind test compared Gemma with the old and the current setup. One LLM agent wrote 100 sentences and 20 bullet lists without seeing the prompt, and did not change them after it saw an answer. A second agent graded every accepted translation without knowing which setup wrote it. Both agents were Claude Opus 5.6.
+
+| Text | Setup | Accepted | OK | Minor | Wrong | Harmful |
+|---|---|---|---|---|---|---|
+| Sentences | Old | 74 of 100 | 52 | 20 | 1 | 1 |
+| Sentences | Current | 74 of 100 | 53 | 19 | 2 | 0 |
+| Lists | Old | 7 of 20 | 4 | 3 | 0 | 0 |
+| Lists | Current | 15 of 20 | 10 | 5 | 0 | 0 |
+
+**The current setup stays.** It handles lists much better, partly because the model now gets one line for each item. For sentences, the two are about equal. 52 of the translations were the same.
+
+- **Harmful, old setup:** numbing medicine that "should wear off" became "debería hacer efecto" (should take effect).
+- **Wrong, both setups:** "cannot catch your breath" became "no puede respirar" (cannot breathe).
+- **Wrong, current setup:** `mIU/L` became `UI/L`, which is 1,000 times larger. Code does not lock this unit yet. It must, because values and units may never change.
+
+The counts of wrong and harmful translations are too small to compare the setups. No person has checked the grades.
 
 ## First test
 
