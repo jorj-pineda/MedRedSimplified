@@ -9,10 +9,12 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use extraction::{Page, PageImage, PdfError, PdfReader, UNKNOWN_CHARACTER};
+use extraction::{PageImage, PdfError, PdfReader};
 use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 use tauri::{DragDropEvent, State, WebviewWindow};
+
+use crate::page_view::{PageView, page_views};
 
 pub fn library_name() -> String {
     format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")
@@ -52,34 +54,6 @@ pub struct DocumentView {
     id: u32,
     name: String,
     pages: Vec<PageView>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct PageView {
-    /// Text that the page shows. `UNKNOWN_CHARACTER` stands where hidden text was, because hidden
-    /// text can split a value: without a mark, "10 mg" could become "1 0 mg".
-    lines: Vec<String>,
-    /// The PDF contains text that the page does not show, and `lines` leaves it out.
-    has_hidden_text: bool,
-}
-
-impl From<Page> for PageView {
-    fn from(mut page: Page) -> Self {
-        let mut hidden = page.lines.iter().flat_map(|line| &line.tokens);
-        let has_hidden_text = hidden.any(|token| token.hidden);
-        page.lines
-            .retain(|line| line.tokens.iter().any(|token| !token.hidden));
-        for token in page.lines.iter_mut().flat_map(|line| &mut line.tokens) {
-            if token.hidden {
-                token.text = UNKNOWN_CHARACTER.to_string();
-            }
-        }
-        PageView {
-            lines: page.lines.iter().map(|line| line.text()).collect(),
-            has_hidden_text,
-        }
-    }
 }
 
 /// What the interface learns when someone drags files over the window. It never includes a path,
@@ -150,7 +124,7 @@ impl Documents {
         self.close();
         let reader = self.reader.as_ref().ok_or(OpenError::ReaderUnavailable)?;
         let pdf = read_file(path)?;
-        let pages = reader.read(&pdf)?;
+        let pages = page_views(&pdf, reader.read(&pdf)?);
 
         let mut last_id = self.last_id.lock().unwrap();
         *last_id += 1;
@@ -165,7 +139,7 @@ impl Documents {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
-            pages: pages.into_iter().map(PageView::from).collect(),
+            pages,
         })
     }
 
@@ -262,7 +236,7 @@ pub fn close_document(documents: State<Documents>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use extraction::{Bounds, Line, Token};
+    use crate::page_view::{ImageBox, Value};
     use std::sync::LazyLock;
 
     static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
@@ -287,10 +261,14 @@ mod tests {
             let view = documents.open(&fixture(&format!("{name}.pdf"))).unwrap();
             let json = serde_json::to_value(&view).unwrap();
             let pages = json["pages"].as_array().unwrap();
-            let found: Vec<&str> = pages
+            let joined = |line: &serde_json::Value| -> String {
+                let parts = line.as_array().unwrap().iter();
+                parts.map(|part| part["text"].as_str().unwrap()).collect()
+            };
+            let found: Vec<String> = pages
                 .iter()
                 .flat_map(|page| page["lines"].as_array().unwrap())
-                .map(|line| line.as_str().unwrap())
+                .map(joined)
                 .collect();
             let text = std::fs::read_to_string(fixture(&format!("{name}.txt"))).unwrap();
             let expected: Vec<String> = text
@@ -303,32 +281,166 @@ mod tests {
         }
     }
 
-    #[test]
-    fn marks_where_hidden_text_was_instead_of_joining_the_rest() {
-        let token = |text: &str, hidden| Token {
-            text: text.to_string(),
-            bounds: Bounds {
-                left: 0.0,
-                bottom: 0.0,
-                right: 1.0,
-                top: 1.0,
-            },
-            hidden,
-        };
-        let view = PageView::from(Page {
-            width: 612.0,
-            height: 792.0,
-            lines: vec![
-                Line {
-                    tokens: vec![token("5", false), token("0", true), token("mg", false)],
-                },
-                Line {
-                    tokens: vec![token("secret", true)],
-                },
-            ],
+    /// Every value on every page, with its text and its page number.
+    fn values(view: &DocumentView) -> Vec<(usize, &str, &Value)> {
+        let pages = view.pages.iter().enumerate();
+        let parts = pages.flat_map(|(number, page)| {
+            let parts = page.lines.iter().flatten();
+            parts.map(move |part| (number, part))
         });
-        assert_eq!(view.lines, [format!("5 {UNKNOWN_CHARACTER} mg")]);
-        assert!(view.has_hidden_text);
+        let values = parts.filter_map(|(number, part)| {
+            let value = part.value.as_ref()?;
+            Some((number, part.text.as_str(), value))
+        });
+        values.collect()
+    }
+
+    #[test]
+    fn explains_the_values_of_both_fixtures_in_both_languages() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let explained = |view: &DocumentView, text: &str| {
+            let values = values(view);
+            let (_, _, value) = values.iter().find(|(_, found, _)| *found == text).unwrap();
+            let explanation = value.explanation.as_ref().unwrap();
+            (explanation.en.clone(), explanation.es.clone())
+        };
+        let view = documents.open(&fixture("discharge-summary.pdf")).unwrap();
+        for (text, english, spanish) in [
+            (
+                "PO TID",
+                "by mouth, three times a day",
+                "por la boca, tres veces al día",
+            ),
+            (
+                "PO BID",
+                "by mouth, twice a day",
+                "por la boca, dos veces al día",
+            ),
+            ("once daily", "", "una vez al día"),
+            (
+                "every 6 hours as needed",
+                "",
+                "cada 6 horas, solo si lo necesita",
+            ),
+            ("more than 3,000 mg", "", "más de 3,000 mg"),
+            ("0.125 mg", "", ""),
+            ("03/04/2026", "", "mes/día/año"),
+        ] {
+            let expected = (english.to_string(), spanish.to_string());
+            assert_eq!(explained(&view, text), expected, "{text}");
+        }
+        assert!(
+            values(&view)
+                .iter()
+                .all(|(_, _, v)| v.explanation.is_some())
+        );
+
+        let view = documents.open(&fixture("lab-report.pdf")).unwrap();
+        let unclear = (
+            "it is not clear which number is the month".to_string(),
+            "no está claro qué número es el mes".to_string(),
+        );
+        assert_eq!(explained(&view, "03/04/2026"), unclear);
+        for text in ["11.6", "3.4", "<0.01 ng/mL", "0.90 mg/dL"] {
+            assert_eq!(explained(&view, text), Default::default(), "{text}");
+        }
+    }
+
+    /// Whether the page has dark ink in the box, and none in a thin frame around it.
+    fn holds_the_ink(image: &PageImage, place: &ImageBox) -> bool {
+        let (width, height) = (image.width as f32, image.height as f32);
+        let is_dark = |x: f32, y: f32| {
+            let (x, y) = (x.round() as usize, y.round() as usize);
+            let pixel = (y * image.width as usize + x) * 4;
+            image.rgba.get(pixel).is_some_and(|red| *red < 128)
+        };
+        let (left, top) = (place.left * width, place.top * height);
+        let (right, bottom) = (left + place.width * width, top + place.height * height);
+        let steps =
+            |from: f32, to: f32| (0..=100).map(move |i| from + (to - from) * i as f32 / 100.0);
+        let has_ink = steps(top, bottom).any(|y| steps(left, right).any(|x| is_dark(x, y)));
+        // Two pixels outside. The space between words is about seven pixels wide.
+        let has_clean_sides =
+            !steps(top, bottom).any(|y| is_dark(left - 2.0, y) || is_dark(right + 2.0, y));
+        has_ink && has_clean_sides
+    }
+
+    #[test]
+    fn puts_the_box_of_every_fixture_value_on_its_ink() {
+        let documents = DOCUMENTS.lock().unwrap();
+        for name in ["discharge-summary.pdf", "lab-report.pdf"] {
+            let pdf = std::fs::read(fixture(name)).unwrap();
+            let view = documents.open(&fixture(name)).unwrap();
+            let reader = documents.reader.as_ref().unwrap();
+            let images: Vec<PageImage> = (0..view.pages.len())
+                .map(|page| reader.draw(&pdf, page).unwrap())
+                .collect();
+            for (page, text, value) in values(&view) {
+                assert!(!value.boxes.is_empty(), "{text}");
+                for place in &value.boxes {
+                    assert!(holds_the_ink(&images[page], place), "{text}");
+                }
+            }
+        }
+    }
+
+    /// One page with "BID" near its top-left corner, and `settings` in the page object.
+    fn small_pdf(settings: &str) -> Vec<u8> {
+        let commands = "BT /F1 20 Tf 100 600 Td (BID) Tj ET";
+        let length = commands.len();
+        format!(
+            "%PDF-1.4
+1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R {settings} /Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>> endobj
+4 0 obj <</Length {length}>> stream
+{commands}
+endstream endobj
+5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj
+trailer <</Root 1 0 R>>
+"
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn has_no_box_on_a_page_that_is_rotated_or_cropped() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let reader = documents.reader.as_ref().unwrap();
+        for (settings, has_box) in [
+            ("/MediaBox[0 0 612 792]", true),
+            ("/MediaBox[0 0 612 792]/Rotate 0", true),
+            ("/MediaBox[0 0 612 792]/CropBox[0 0 500 700]", true),
+            ("/MediaBox[0 0 612 792]/Rotate 90", false),
+            ("/MediaBox[0 0 612 792]/Rotate 180", false),
+            ("/MediaBox[0 0 612 792]/Rotate 270", false),
+            ("/MediaBox[0 0 612 792]/CropBox[50 50 562 742]", false),
+            ("/MediaBox[50 50 662 842]", false),
+            ("/MediaBox[-50 -50 562 742]", false),
+        ] {
+            let pdf = small_pdf(settings);
+            let pages = reader.read(&pdf).unwrap();
+            let bounds = pages[0].lines[0].tokens[0].bounds;
+            let (width, height) = (pages[0].width, pages[0].height);
+            let plain_math = ImageBox {
+                left: bounds.left / width,
+                top: 1.0 - bounds.top / height,
+                width: (bounds.right - bounds.left) / width,
+                height: (bounds.top - bounds.bottom) / height,
+            };
+            let image = reader.draw(&pdf, 0).unwrap();
+            // This is why the app needs to know: `Bounds` ignores these settings.
+            assert_eq!(holds_the_ink(&image, &plain_math), has_box, "{settings}");
+
+            let views = page_views(&pdf, pages);
+            let value = views[0].lines[0][0].value.as_ref().unwrap();
+            let expected = if has_box {
+                vec![plain_math]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(value.boxes, expected, "{settings}");
+        }
     }
 
     #[test]

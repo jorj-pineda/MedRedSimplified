@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod document;
+mod page_view;
 
 use document::Documents;
 use extraction::PdfReader;
