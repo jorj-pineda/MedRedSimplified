@@ -712,7 +712,7 @@ fn sloped(commands: &str, degrees: f32, in_groups: bool) -> Vec<u8> {
     }
     let group = |id: u32, commands: &str| {
         format!(
-            "{id} 0 obj <</Type/XObject/Subtype/Form/BBox[-2000 -2000 2000 2000]/Resources<</Font<</F1 5 0 R>>/XObject<</Inner 21 0 R>>>>/Length {}>> stream\n{commands}\nendstream endobj\n",
+            "{id} 0 obj <</Type/XObject/Subtype/Form/BBox[-2000 -2000 2000 2000]/Resources<</Font<</F1 5 0 R>>/ExtGState<</Clear 10 0 R>>/XObject<</Inner 21 0 R>>>>/Length {}>> stream\n{commands}\nendstream endobj\n",
             commands.len()
         )
     };
@@ -720,7 +720,7 @@ fn sloped(commands: &str, degrees: f32, in_groups: bool) -> Vec<u8> {
     let inner = group(21, &commands);
     String::from_utf8(small_pdf("q 0 -.5 .5 0 0 400 cm /Outer Do Q"))
         .unwrap()
-        .replace("/ExtGState", "/XObject<</Outer 20 0 R>>/ExtGState")
+        .replace("/ExtGState<<", "/XObject<</Outer 20 0 R>>/ExtGState<<")
         .replace("trailer", &format!("{outer}{inner}trailer"))
         .into_bytes()
 }
@@ -921,6 +921,279 @@ fn does_not_guess_when_a_dose_fits_two_rows() {
             ["Aspirin", "Metformin", "81 mg", "500 mg"],
             "{degrees}"
         );
+    }
+}
+
+#[test]
+fn marks_no_word_of_the_test_documents() {
+    for name in [
+        "discharge-summary",
+        "lab-report",
+        "lab-columns",
+        "raised-fractions",
+        "form-fields",
+    ] {
+        for page in read(&fixture(&format!("{name}.pdf"))) {
+            for line in page.lines {
+                let is_marked = line.tokens.iter().any(|token| token.may_be_apart);
+                assert!(!is_marked, "{name}: {}", line.text());
+            }
+        }
+    }
+}
+
+/// Reads two pieces of text on the same line, with drawn lines around them. Checks that the text
+/// stays the same, and whether the first word of the second piece is marked.
+fn check_mark(name: &str, lines: &str, pieces: [&str; 2], is_marked: bool) {
+    let commands = format!("{lines} 0 g {} {}", pieces[0], pieces[1]);
+    for degrees in [-3.0, -1.0, 0.0, 2.0, 5.0] {
+        for in_groups in [false, true] {
+            let pages = read(&sloped(&commands, degrees, in_groups));
+            let line = &pages[0].lines[0];
+            let marked: Vec<&str> = line
+                .tokens
+                .iter()
+                .filter(|token| token.may_be_apart)
+                .map(|token| token.text.as_str())
+                .collect();
+            let name = format!("{name} {degrees} {in_groups}");
+            let (text, second) = match pieces == MEDICINE_AND_DOSE {
+                true => ("Aspirin 500 mg", "500"),
+                false => ("Do not take Aspirin 500 mg", "Aspirin"),
+            };
+            assert_eq!(line.text(), text, "{name}");
+            assert_eq!(
+                marked,
+                if is_marked { vec![second] } else { vec![] },
+                "{name}"
+            );
+        }
+    }
+}
+
+const MEDICINE_AND_DOSE: [&str; 2] = [
+    "BT /F1 10 Tf (Aspirin) Tj ET",
+    "BT /F1 10 Tf 240 0 Td (500 mg) Tj ET",
+];
+
+/// The limit is for the whole document, because each of its pages can be slow.
+#[test]
+fn reads_many_pages_with_many_lines_and_many_wide_gaps_quickly() {
+    let lines = format!("1 5 m {} S ", "1 25 l 1 5 l ".repeat(25_000));
+    let words = "A  ".repeat(800);
+    let rows: String = (0..10)
+        .map(|i| format!("BT /F1 .5 Tf 10 {} Td ({words}) Tj ET ", 10 + i))
+        .collect();
+    let pdf = String::from_utf8(small_pdf(&(lines + &rows))).unwrap();
+    let pdf = pdf.replace(
+        "/Kids[3 0 R]/Count 1",
+        &format!("/Kids[{}]/Count 20", "3 0 R ".repeat(20)),
+    );
+    let start = std::time::Instant::now();
+    let pages = read(pdf.as_bytes());
+    assert!(start.elapsed().as_secs() < 30);
+    assert_eq!(pages.len(), 20);
+    assert!(!pages[0].lines[0].tokens[1].may_be_apart);
+    assert!(pages[19].lines[9].tokens[1].may_be_apart);
+}
+
+#[test]
+fn marks_a_word_with_letters_in_two_boxes() {
+    let pages = read(&small_pdf(
+        "20 270 180 65 re S 220 270 180 65 re S
+        BT /F1 10 Tf 30 300 Td 210 Tc (AB) Tj ET",
+    ));
+    let tokens = &pages[0].lines[0].tokens;
+    assert_eq!(tokens[0].text, "AB");
+    assert!(tokens[0].may_be_apart);
+}
+
+/// Checks that drawn lines around "Aspirin" and "500 mg" mark the dose, or leave it unmarked.
+fn check_drawn_lines(name: &str, lines: &str, is_marked: bool) {
+    check_mark(name, lines, MEDICINE_AND_DOSE, is_marked);
+}
+
+#[test]
+fn marks_a_dose_that_stands_in_another_box_than_the_medicine() {
+    for (name, lines) in [
+        ("boxes", "-10 -35 195 50 re S 230 -50 100 75 re S"),
+        (
+            "shaded boxes",
+            ".9 g -10 -35 195 50 re f 230 -50 100 75 re f",
+        ),
+        (
+            "boxes in a box",
+            "-30 -80 420 130 re S -10 -35 195 50 re S 230 -35 100 50 re S",
+        ),
+        (
+            "boxes under a line",
+            "-30 40 m 400 40 l S -10 -35 195 50 re S 230 -35 100 50 re S",
+        ),
+        (
+            "round corners",
+            "-4 -35 m 179 -35 l 185 -29 l 185 9 l 179 15 l -4 15 l -10 9 l -10 -29 l h S
+            236 -35 m 324 -35 l 330 -29 l 330 9 l 324 15 l 236 15 l 230 9 l 230 -29 l h S",
+        ),
+        (
+            "a box that closes on its right side",
+            "185 -35 m -10 -35 l -10 15 l 185 15 l h S 230 -50 100 75 re S",
+        ),
+        (
+            "shapes that only the fill closes",
+            ".9 g 185 -35 m -10 -35 l -10 15 l 185 15 l f
+            230 15 m 330 15 l 330 -35 l 230 -35 l 185 -60 m 190 -60 l 190 -70 l f",
+        ),
+        ("a line between rows", "-5 6 m 330 -2 l S"),
+        (
+            "a short line on the side of a box",
+            "185 -1 m 185 10 l S -10 -35 195 50 re S 230 -4 100 16 re S",
+        ),
+        (
+            "a short line on the side of a box, drawn last",
+            "-10 -35 195 50 re S 230 -4 100 16 re S 185 -1 m 185 10 l S",
+        ),
+        (
+            "boxes with shaded headings",
+            "-10 -35 195 50 re S .9 g -10 -3 195 18 re f 230 -3 100 18 re f 230 -35 100 50 re S",
+        ),
+    ] {
+        check_drawn_lines(name, lines, true);
+    }
+}
+
+/// Finding out which of the lines are boxes would take minutes. After a limit, the app marks the
+/// doses without a check.
+#[test]
+fn marks_the_doses_quickly_if_thousands_of_boxes_stand_between_the_words() {
+    let boxes: String = (0..10_000)
+        .map(|i| format!("{} 10 .02 790 re S ", 40.0 + 0.05 * i as f32))
+        .collect();
+    let rows: String = (0..250)
+        .map(|i| {
+            let y = 250 + i;
+            format!("BT /F1 .8 Tf 20 {y} Td (Aspirin) Tj 540 0 Td (500 mg) Tj ET ")
+        })
+        .collect();
+    let start = std::time::Instant::now();
+    let pages = read(&small_pdf(&(boxes + &rows)));
+    assert!(start.elapsed().as_secs() < 20);
+    assert_eq!(pages[0].lines.len(), 250);
+    assert!(pages[0].lines[249].tokens[1].may_be_apart);
+}
+
+#[test]
+fn keeps_do_not_take_with_the_medicine_in_the_next_cell() {
+    let pieces =
+        |x: u32, y: i32, size: u32| format!("BT /F1 {size} Tf {x} {y} Td (Aspirin 500 mg) Tj ET");
+    let first = "BT /F1 10 Tf (Do not take) Tj ET";
+    let row_lines = "-10 -10 m 325 -10 l S";
+    for (name, lines, second, is_marked) in [
+        (
+            "white cells",
+            "1 g -5 -5 110 18 re f 115 -5 205 18 re f".into(),
+            pieces(240, 0, 10),
+            false,
+        ),
+        (
+            "shaded cells between lines",
+            format!(
+                ".9 g -5 -5 183 18 re f 192 -5 128 18 re f -5 -33 183 18 re f 192 -33 128 18 re f
+                {row_lines} 185 -38 m 185 18 l S"
+            ),
+            pieces(200, 0, 10),
+            false,
+        ),
+        (
+            "a check box after a line",
+            format!("{row_lines} 100 -38 m 100 18 l S 110 -2 10 10 re S"),
+            pieces(130, 0, 10),
+            false,
+        ),
+        (
+            "struck out",
+            "-5 2.7 m 300 2.7 l S".into(),
+            pieces(100, 0, 12),
+            false,
+        ),
+        (
+            "struck out, uneven",
+            "-5 3 m 300 3 l S".into(),
+            pieces(100, 1, 10),
+            false,
+        ),
+        (
+            "a line to write on",
+            "0 -1 m 300 -1 l S".into(),
+            pieces(100, -4, 10),
+            false,
+        ),
+        (
+            "struck out low",
+            "-5 1.5 m 300 1.5 l S".into(),
+            pieces(100, -4, 10),
+            false,
+        ),
+        // These cells look the same as two boxes.
+        (
+            "tall cells",
+            "1 g -5 -18 185 30 re f 186 -18 134 30 re f".into(),
+            pieces(200, 0, 10),
+            true,
+        ),
+    ] {
+        check_mark(name, &lines, [first, &second], is_marked);
+    }
+}
+
+#[test]
+fn does_not_mark_the_row_of_a_table_with_drawn_lines() {
+    for (name, lines) in [
+        (
+            "cells",
+            "-5 -5 105 17 re S 100 -5 130 17 re S 230 -5 100 17 re S",
+        ),
+        (
+            "empty cell",
+            "-5 -20 m -5 12 l S 100 -20 m 100 12 l S 230 -20 m 230 12 l S 330 -20 m 330 12 l S
+            -5 -20 m 330 -20 l S -5 -5 m 330 -5 l S -5 12 m 330 12 l S",
+        ),
+        ("row lines", "-5 -5 m 330 -5 l S -5 12 m 330 12 l S"),
+        ("column lines", "100 -20 m 100 12 l S 230 -20 m 230 12 l S"),
+        (
+            "shaded cells",
+            ".9 g -5 -5 103 15 re f 100 -5 128 15 re f 230 -5 100 15 re f",
+        ),
+        (
+            "shaded cells with spaces",
+            ".9 g -5 -5 185 18 re f 186 -5 134 18 re f -5 -25 185 18 re f 186 -25 134 18 re f",
+        ),
+        (
+            "shaded cells in a table with lines",
+            ".9 g -5 -5 183 18 re f 192 -5 128 18 re f -5 -33 183 18 re f 192 -33 128 18 re f
+            -10 -38 335 56 re S -10 -10 m 325 -10 l S 185 -38 m 185 18 l S",
+        ),
+        (
+            "tall cells close together",
+            "-10 -35 195 50 re S 188 -35 142 50 re S",
+        ),
+        ("check boxes", "65 -2 10 10 re S 120 -2 10 10 re S"),
+        ("a curve above the text", "40 12 m 50 1 210 4 220 12 c S"),
+        (
+            "transparent boxes",
+            "/Clear gs -10 -35 195 50 re f 230 -50 100 75 re f",
+        ),
+        ("a slash", "150 -4 m 156 12 l S"),
+        ("medicine in a box", "-4 -4 60 14 re S 230 -20 m 230 12 l S"),
+        (
+            "dose in a box after a line",
+            "100 -20 m 100 12 l S 235 -4 60 14 re S",
+        ),
+        ("dose in a box", "235 -4 60 14 re S"),
+        ("medicine and dose in a box", "-10 -35 360 60 re S"),
+        ("a line to write on", "45 -2 m 235 -2 l S"),
+        ("invisible boxes", "-10 -35 195 50 re n 230 -50 100 75 re n"),
+    ] {
+        check_drawn_lines(name, lines, false);
     }
 }
 

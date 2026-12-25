@@ -3,6 +3,7 @@
 //! PDFium returns text in the order that the PDF draws it. These steps join pieces only when their
 //! positions leave little doubt. Otherwise the pieces stay on separate lines.
 
+use crate::rules::{self, Rules};
 use crate::{Bounds, Line, Token};
 
 /// One character that the page draws.
@@ -469,6 +470,25 @@ fn is_exponent_after(glyph: &Glyph, last: &Glyph) -> bool {
     is_superscript && (glyph.area.left - last.area.right).abs() < 0.3 * last.size
 }
 
+/// Whether drawn lines may keep two characters apart. Only a wide gap has room for them.
+pub fn may_be_apart(last: &Glyph, next: &Glyph, rules: &mut Rules) -> bool {
+    let gap = next.area.left - last.area.right;
+    if gap < 0.5 * last.size.max(next.size) {
+        return false;
+    }
+    let end = |glyph: &Glyph, x: f32| {
+        let height = 0.25 * glyph.size;
+        let baseline = glyph.baseline + (x - glyph.origin_x) * glyph.slope;
+        rules::End {
+            point: (x, baseline + height),
+            height,
+            text_size: glyph.size,
+        }
+    };
+    let (last, next) = (end(last, last.area.right), end(next, next.origin_x));
+    rules::may_be_apart(rules, &last, &next)
+}
+
 /// Adds the digits and returns the place of the next item.
 fn keep_joined(kept: &mut Vec<Item>, items: &[Item], joined: Joined) -> usize {
     let (area, end) = (joined.area, joined.end);
@@ -588,6 +608,7 @@ fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {
         text: word.to_string(),
         bounds: area,
         hidden: false,
+        may_be_apart: false,
     };
     text.split(['\r', '\n'])
         .map(|line| Line {
