@@ -46,18 +46,29 @@ fn month_date() -> String {
 }
 pub static MONTH_DATE: Pattern = LazyLock::new(|| pattern(&month_date()));
 
-const UNIT: &str = r"(?:mg|mcg|µg|μg|ug|ng|pg|g|gm|kg|mL|dL|uL|µL|μL|L|cc|mEq|(?:mc|[mnpuµμ])mol|mOsm|[mkuµμ]?IU|[mkuµμ]?U|mm ?Hg|bpm|lbs?|oz|cm|mm|fL|sec|msec|ms)";
+const UNIT: &str = r"(?:mg|mcg|µg|μg|ug|ng|pg|g|gm|kg|mL|dL|uL|µL|μL|L|cc|mEq|(?:mc|[mnpuµμ])mol|mOsm|[mkuµμ]?IU|[mkuµμ]?U|mm ?Hg|bpm|lbs?|oz|cm|mm|fL|sec|msec|(?-i:ms))";
 
-/// What a lab unit can divide by, as in mIU/L, K/uL, copies/mL, and mg/m2. Not a time such as "hr",
-/// because "2 tabs/hr" is how often, and Spanish must never show that without an explanation.
+/// What a lab unit can divide by: the "L" in mIU/L, the "uL" in K/uL, the "hpf" in 5/hpf, the "m2" in
+/// kg/m2, and the "1.73 m2" in mL/min/1.73 m2. Not a time such as "hr", because "2 tabs/hr" is how
+/// often, and Spanish must never show that without an explanation.
 const DIVISOR: &str = r"(?:(?:(?:mc|[dmcnpfuµμ])?L|cc|cu ?mm|cmm|(?:mc|[kmnuµμ])?g|m?mol|[hl]pf|cm|CO|(?:1\.73 ?)?m\^?2|[cm]m\^?[23])\b|(?:1\.73 ?)?m²|[cm]m[²³])";
 
-/// Any short unit with a slash, so that a unit does not need to be in a list. The letters before the
-/// slash cannot have an "x", because "2x" is how often.
+/// What can come before the slash: the "mIU" in mIU/L, or the "million cells" in million cells/mcL.
+/// The short form cannot have an "x", because "2x" is how often.
+const UNIT_TOP: &str = r"(?:(?:log(?:10)?|thousand|million) )?(?:[a-wyzµμ]{1,4}|mcmol|units?|cells?|copies|copy|thousand|million)";
+
+/// More after a slash, as in 5 mg/5 mL, mL/min/1.73, and mcg/kg/min.
+fn per() -> String {
+    format!(r"(?: ?/ ?(?:[\d.]+ ?)?(?:{UNIT}|min|kg|hr|h)\b| ?/ ?[\d.]+)")
+}
+
+/// Any short unit with a slash, so that a unit does not need to be in a list. It matches "mIU/L",
+/// "copies/mL", "/hpf", "mL/min/1.73 m2", and "ng/mL FEU", but not "and/or", "w/food", "tablet/day",
+/// or "tabs/hr".
 fn slash_unit() -> String {
-    let top = "(?:log(?:10)? )?(?:[a-wyzµμ]{1,4}|mcmol|units?|cells?|copies|copy|thousand|million)";
+    let per = per();
     format!(
-        r"(?:(?:{top})?/ ?{DIVISOR}(?:/(?:{DIVISOR}|(?:min|hr|h|sec|s)\b))*|units?/(?:min|hr|h)\b|m?L/min/{DIVISOR})(?: (?:FEU|DDU)\b)?"
+        r"(?:(?:{UNIT_TOP})?/ ?{DIVISOR}(?: ?/ ?{DIVISOR}|{per})*|m?L/min ?/ ?{DIVISOR})(?: (?:FEU|DDU)\b)?"
     )
 }
 
@@ -65,13 +76,27 @@ fn slash_unit() -> String {
 const POWER_OF_TEN: &str =
     r"(?:(?:[x×] ?10|\b10)(?:(?:\^|\*|E)\d{1,2}\b|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)|[x×] ?10\(\d{1,2}\))";
 
-/// A unit that `lock` left in the text after a value. One short word can come between them, such as
-/// the "H" in "104 H mg/dL". It also finds an unknown short unit with a small letter before a
-/// capital one, such as "kPa".
-pub static UNIT_AFTER_VALUE: Pattern = LazyLock::new(|| {
+/// A unit with a slash that `lock` left in the text, before or after its value: the "mIU/L" in
+/// "TSH (mIU/L): 6.8", the "mg/dL" in "104 Abnormal High mg/dL", and the "mg / dL" in "104 H mg / dL".
+/// Not "and/or" or "1 tablet/day".
+pub static VISIBLE_UNIT: Pattern = LazyLock::new(|| {
     pattern(&format!(
-        r"^ ?(?:[^ /]{{1,8}} )?\(?(?P<slash>[^ /()]*/{DIVISOR}(?:/{DIVISOR})*)|^ (?P<short>(?-i:[a-zµμ]{{1,2}}[A-Z][A-Za-z]?))\b"
+        r"\b(?:(?:log|million) )?(?:(?:{UNIT}|K|M|cells?|copies) ?/ ?|[^ ,;:/()\[\]{{}}]+/ ?){DIVISOR}(?:/{DIVISOR})*|/ ?{DIVISOR}"
     ))
+});
+
+/// A unit without a slash that `lock` left in the text after a value: the "kPa" in "11.2 kPa" and in
+/// "11.2 H kPa", and the "mm Hg" in "88 (L) mm Hg". An unknown unit has a small letter before a
+/// capital one.
+pub static UNIT_AFTER_VALUE: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^ (?:\(?(?:HH?|LL?|A|High|Low)\)? )?(?P<unit>mm ?Hg|(?-i:[a-zµμ]{1,2}[A-Z][A-Za-z]?))(?:[^\w/]|$)",
+    )
+});
+
+/// "Units/hr" and "U/kg/hr" are how often, in English words. The glossary does not explain them.
+pub static UNITS_PER_TIME: Pattern = LazyLock::new(|| {
+    pattern(r"(?:\b|\d)(?:units?|U)(?: ?/ ?[a-z]+)? ?/ ?(?:\d+ ?)?(?:min(?:ute)?|hr|h|hour)s?\b")
 });
 
 /// "May" and "march" are also verbs, as in "Take 1 May repeat" and "DAY 3 MAY SHOWER". Beside a
@@ -114,8 +139,7 @@ fn number() -> String {
     let one = format!(
         r"(?:\d+ (?:and )?\d ?/ ?\d{{1,2}}\b|\d+ ?{fraction}|{fraction}|\.?\d+(?:,\d{{3}})*(?:\.\d+)?)"
     );
-    // Units after a slash, as in 5 mg/5 mL and mL/min/1.73.
-    let per = format!(r"(?: ?/ ?(?:[\d.]+ ?)?(?:{UNIT}|min|kg|hr|h)\b| ?/ ?[\d.]+)");
+    let per = per();
     let slash_unit = slash_unit();
     // A table can have the unit "x10^3/uL" alone, after a flag such as "H".
     let power = format!("{POWER_OF_TEN}(?: ?{slash_unit})?");

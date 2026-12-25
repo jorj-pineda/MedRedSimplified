@@ -20,9 +20,9 @@ use patterns::{
     FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE,
     MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, NOT_BLEEDING,
     NOT_ONE_AMOUNT, ORDINAL, OTHER_FLUIDS, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
-    SOAKED_PAD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNKNOWN_AMOUNT,
-    UNKNOWN_FREQUENCY, VALUE, compares_with_the_past, is_amount_before, is_clear_month,
-    is_limit_changed_by, is_reading, is_word,
+    SOAKED_PAD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNITS_PER_TIME,
+    UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, compares_with_the_past, is_amount_before,
+    is_clear_month, is_limit_changed_by, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -168,6 +168,9 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
         return Err(LeaveOriginal::Braces);
     }
     let reworded = reword(&source)?;
+    if UNITS_PER_TIME.is_match(&reworded) {
+        return Err(LeaveOriginal::UnknownFrequency);
+    }
 
     let mut values: Vec<Value> = Vec::new();
     let mut problem = None;
