@@ -7,16 +7,17 @@ use std::ops::Range;
 use regex::Captures;
 
 use super::patterns::{
-    AMOUNT_NEXT, BARE_NUMBER_BEFORE, DURATION, HOW_OFTEN_AFTER, LOOSE_DATE, NUMBER_BEFORE,
-    NUMBER_NEXT, SAID_TWICE,
+    AMOUNT_NEXT, BARE_NUMBER_BEFORE, DATE_BEFORE, DATE_NEXT, DURATION, HOW_OFTEN_AFTER, LOOSE_DATE,
+    NUMBER_BEFORE, NUMBER_NEXT, SAID_TWICE, YEAR_DATE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
-use crate::glossary::{FOR_A_TIME, PERIODS, Period};
+use crate::glossary::{FOR_A_TIME, PERIODS, Period, UNCLEAR_DATE};
 use crate::patterns::{DATE_ORDER, VALUE};
 use crate::{DateOrder, Kind, explain, is_real_date, kind};
 
 pub fn extra_values(text: &str, dates: Option<DateOrder>) -> Vec<FoundValue> {
     let mut values = loose_dates(text, dates);
+    values.extend(year_dates(text));
     values.extend(durations(text));
     values.extend(counts_said_twice(text, dates));
     values.sort_by_key(|value| value.range.start);
@@ -48,16 +49,41 @@ pub fn plain_dates(text: &str) -> Cow<'_, str> {
 }
 
 fn plain_date(text: &str, range: Range<usize>) -> Option<String> {
-    let next = &text[range.end..];
-    let is_part_of_more = NUMBER_BEFORE.is_match(&text[..range.start])
-        || NUMBER_NEXT.is_match(next)
-        || AMOUNT_NEXT.is_match(next);
-    if is_part_of_more {
+    if is_part_of_more(text, &range) {
         return None;
     }
     let numbers = text[range].split(|c: char| !c.is_ascii_digit());
     let numbers: Vec<&str> = numbers.filter(|number| !number.is_empty()).collect();
     Some(numbers.join("/"))
+}
+
+/// "1.03.04.2026" and "5 / 10 / 20 mg" are not dates. A range of two dates is.
+fn is_part_of_more(text: &str, range: &Range<usize>) -> bool {
+    let (before, next) = (&text[..range.start], &text[range.end..]);
+    (NUMBER_BEFORE.is_match(before) && !DATE_BEFORE.is_match(before))
+        || (NUMBER_NEXT.is_match(next) && !DATE_NEXT.is_match(next))
+        || AMOUNT_NEXT.is_match(next)
+}
+
+/// "03/2026" needs no explanation. "2026/03/04" gets the same warning as "03/04/2026".
+fn year_dates(text: &str) -> Vec<FoundValue> {
+    let mut values = Vec::new();
+    for date in YEAR_DATE.captures_iter(text) {
+        let range = date.get_match().range();
+        if is_part_of_more(text, &range) {
+            continue;
+        }
+        let (english, spanish) = match date.name("year_first") {
+            Some(_) => UNCLEAR_DATE,
+            None => ("", ""),
+        };
+        let explanation = Explanation::Known {
+            english: english.to_string(),
+            spanish: spanish.to_string(),
+        };
+        values.push(found(range, ValueKind::Date, explanation));
+    }
+    values
 }
 
 fn loose_dates(text: &str, dates: Option<DateOrder>) -> Vec<FoundValue> {

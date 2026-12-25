@@ -9,6 +9,7 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use regex::Captures;
@@ -18,7 +19,7 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER,
     STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
 };
 
@@ -78,7 +79,7 @@ pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
         cell.values = find_in(cell.text, dates);
     }
 
-    let mut doubts = Vec::new();
+    let mut doubts = terms_below_open_columns(&cells);
     let mut results = Vec::new();
     for (first, second) in neighbors(&cells) {
         match compare(&cells[first], &cells[second], dates) {
@@ -152,6 +153,33 @@ fn neighbors(cells: &[Cell]) -> Vec<(usize, usize)> {
         }
     }
     pairs
+}
+
+/// "Twice" can end the middle column of one line, and "daily" can be the only text of the next line.
+/// Nothing shows which column "daily" belongs to, so it is unclear at the start of any column.
+fn terms_below_open_columns(cells: &[Cell]) -> Vec<(usize, Place)> {
+    let open = cells.iter().filter(|cell| needs_more(cell));
+    let open_lines: HashSet<usize> = open.map(|cell| cell.line).collect();
+    let mut doubts = Vec::new();
+    for (index, cell) in cells.iter().enumerate() {
+        let is_below = cell.line > 0 && open_lines.contains(&(cell.line - 1));
+        let Some(first) = cell.values.first().filter(|_| is_below) else {
+            continue;
+        };
+        if first.kind == ValueKind::Term && first.range.start == 0 {
+            doubts.push((index, (first.range.clone(), first.kind)));
+        }
+    }
+    doubts
+}
+
+fn needs_more(cell: &Cell) -> bool {
+    let end = cell.text.trim_end_matches(['-', '–', '—']).len();
+    cell.values.last().is_some_and(|value| {
+        value.explanation == Explanation::Unclear
+            && value.range.end >= end
+            && NEEDS_MORE.is_match(&cell.text[..end])
+    })
 }
 
 /// What two neighboring cells show when they are read as one text.

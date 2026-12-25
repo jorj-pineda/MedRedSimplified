@@ -9,8 +9,8 @@ use std::ops::Range;
 use regex::{Captures, Regex};
 
 use super::patterns::{
-    ABOUT_A_LINE, COUNT_BEFORE_TERM, NOT_HOW_OFTEN, ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON,
-    SENTENCE_BREAK, SL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
+    ABOUT_A_LINE, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, NOT_HOW_OFTEN, ONCE_AS_WHEN, Q_WORD, RATE,
+    RUN_ON, SENTENCE_BREAK, SL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::patterns::{
@@ -40,6 +40,7 @@ pub fn doubts(reading: &Reading) -> Vec<Doubt> {
         unknown_frequencies(reading),
         run_on_words(reading),
         counts_before_terms(reading),
+        not_every_day(reading),
         rates_of_values(reading),
         saline_locks(reading),
     ];
@@ -120,6 +121,19 @@ fn counts_before_terms(reading: &Reading) -> Vec<Range<usize>> {
     // Not the "5 weekly" in "2.5 weekly".
     let whole = ranges.filter(|range| !reading.text[..range.start].ends_with(['.', ',']));
     whole.collect()
+}
+
+/// The "daily" in "daily 5 days a week", which is not "todos los días".
+fn not_every_day(reading: &Reading) -> Vec<Range<usize>> {
+    let says_every_day = |value: &&FoundValue| {
+        matches!(&value.explanation, Explanation::Known { spanish, .. }
+            if spanish.contains("todos los días"))
+    };
+    let values = reading.values.iter().filter(says_every_day);
+    let ranges = values.map(|value| value.range.clone());
+    ranges
+        .filter(|range| DAYS_A_WEEK_NEXT.is_match(&reading.text[range.end..]))
+        .collect()
 }
 
 /// "5 mL/hr" and "2 L/min", which are one value for `lock`.

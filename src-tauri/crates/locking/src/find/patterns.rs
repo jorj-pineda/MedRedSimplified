@@ -125,23 +125,59 @@ pub static NEW_ITEM: Pattern = LazyLock::new(|| pattern(r"^(?:•|[-–—*] \D)
 
 /// The start of a line that goes on with the sentence of the line before it.
 pub static CONTINUES: Pattern = LazyLock::new(|| {
-    pattern(r"^(?:(?-i:[a-z])|(?:or|and|to|of|before|after|if|except|other|than|ago)\b)")
+    pattern(&format!(
+        r"^(?:(?-i:[a-z])|(?:or|and|to|of|before|after|if|except|other|than|ago)\b|{})",
+        days_a_week()
+    ))
 });
 
-/// "03 / 04 / 2026", "03.04.2026", "03.04.26", and "03\04\2026", which `VALUE` splits into numbers.
-pub static LOOSE_DATE: Pattern = LazyLock::new(|| {
+fn days_a_week() -> String {
+    let count = format!(r"(?:\d|{})(?: ?\(\w+\))?", number_words());
+    format!(
+        r"{count}(?:(?: ?[-–—] ?| to | or ){count})?[ -]days? ?(?:(?:an?|per|each|every|/) ?(?:week|wk)|weekly)\b"
+    )
+}
+
+/// After "daily", shows that it is not every day, as in "daily 5 days a week".
+pub static DAYS_A_WEEK_NEXT: Pattern = LazyLock::new(|| {
+    pattern(&format!(
+        r"^[ ,;:(]{{1,3}}(?:(?:for|on|only|x) ?)?{}",
+        days_a_week()
+    ))
+});
+
+/// The end of a column that needs more, such as "twice", "every 12", and "3 times".
+pub static NEEDS_MORE: Pattern = LazyLock::new(|| {
+    pattern(r"\b(?:once|twice|thrice|times?|each|per|q|every(?: \w+)?(?: ?\(\w+\))?)$|\d ?x$")
+});
+
+fn loose_date() -> String {
     let with = |mark: &str| format!(r"\b\d{{1,2}} ?{mark} ?\d{{1,2}} ?{mark} ?\d{{4}}\b");
-    pattern(&either(
+    either(
         [
             with("/").as_str(),
             &with("[-–—]"),
             &with(r"\\"),
             &with(r"\."),
-            r"\b\d{2}\.\d{2}\.\d{2}\b",
+            r"\b\d{1,2} ?/ ?\d{1,2} ?/ ?\d{2}\b",
+            r"\b\d{1,2}\.\d{1,2}\.\d{2}\b",
         ]
         .into_iter(),
-    ))
-});
+    )
+}
+
+/// "2026/03/04" and "03/2026".
+const YEAR_AND_MONTH: &str =
+    r"\b(?P<year_first>(?:19|20)\d{2}/\d{1,2}/\d{1,2})\b|\b(?:0[1-9]|1[0-2])/(?:19|20)\d{2}\b";
+
+/// "03 / 04 / 2026", "3.4.26", and "03\04\2026", which `VALUE` splits into numbers.
+pub static LOOSE_DATE: Pattern = LazyLock::new(|| pattern(&loose_date()));
+pub static YEAR_DATE: Pattern = LazyLock::new(|| pattern(YEAR_AND_MONTH));
+/// The other date of a range, as in "03.04.2026 - 07.04.2026".
+pub static DATE_BEFORE: Pattern =
+    LazyLock::new(|| pattern(&format!("(?:{}|{YEAR_AND_MONTH}) ?[-–—] ?$", loose_date())));
+pub static DATE_NEXT: Pattern =
+    LazyLock::new(|| pattern(&format!("^ ?[-–—] ?(?:{}|{YEAR_AND_MONTH})", loose_date())));
 /// A longer chain of numbers is not a date.
 pub static NUMBER_BEFORE: Pattern = LazyLock::new(|| pattern(r"\d ?[-–—./\\] ?$"));
 pub static NUMBER_NEXT: Pattern = LazyLock::new(|| pattern(r"^ ?[-–—./\\] ?\d"));
