@@ -17,9 +17,10 @@ use llama_cpp_2::token::LlamaToken;
 use locking::DateOrder;
 use sha2::{Digest, Sha256};
 
+use crate::words::with_words;
 use crate::{Translation, Try, translate};
 
-// The constants down to `INSTRUCTIONS`, and prompt.txt, are all that depends on the model. To change
+// The constants down to `PROMPT`, prompt.txt, and words.tsv are all that depends on the model. To change
 // the model, replace them and test again. See docs/translation.md.
 
 /// gemma-4-E4B_q4_0-it.gguf from huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf.
@@ -33,12 +34,13 @@ const BEFORE_INSTRUCTIONS: &str = "<bos><|turn>system\n";
 const BEFORE_TEXT: &str = "<turn|>\n<|turn>user\n";
 const BEFORE_ANSWER: &str = "<turn|>\n<|turn>model\n";
 
-/// Test again after any change.
-const INSTRUCTIONS: &str = include_str!("prompt.txt");
+/// The instructions, and examples that the model sees as earlier turns of the conversation. Test
+/// again after any change.
+const PROMPT: &str = include_str!("prompt.txt");
 
-/// Limits in tokens. A token is a short word or a part of a longer one. The instructions take about
-/// 345 of the prompt.
-const LONGEST_PROMPT: usize = 1000;
+/// Limits in tokens. A token is a short word or a part of a longer one. The instructions and
+/// examples take about 610 of the prompt.
+const LONGEST_PROMPT: usize = 1300;
 const LONGEST_ANSWER: usize = 400;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,7 +110,7 @@ impl Model {
     /// Returns nothing if the text is too long or the model does not finish.
     fn write(&self, text: &str, attempt: Try) -> Option<String> {
         let vocab = self.model.vocab();
-        let prompt = self.prompt(text);
+        let prompt = self.prompt(&list_to_lines(text));
         if prompt.len() > LONGEST_PROMPT {
             return None;
         }
@@ -117,9 +119,12 @@ impl Model {
         let mut context = self.new_context()?;
         let mut sampler = match attempt {
             Try::First => LlamaSampler::greedy(),
-            Try::Second => {
-                LlamaSampler::chain_simple([LlamaSampler::temp(0.5), LlamaSampler::dist(1)])
-            }
+            Try::Second => LlamaSampler::chain_simple([
+                LlamaSampler::top_k(64),
+                LlamaSampler::top_p(0.95, 1),
+                LlamaSampler::temp(0.5),
+                LlamaSampler::dist(2),
+            ]),
         };
 
         let mut answer = Vec::new();
@@ -128,7 +133,12 @@ impl Model {
             context.decode(&mut LlamaBatch::get_one(&next).ok()?).ok()?;
             let token = sampler.sample(&context, -1);
             if vocab.is_eog(token) {
-                return String::from_utf8(answer).ok();
+                let answer = String::from_utf8(answer).ok()?;
+                return Some(if text.contains('•') {
+                    lines_to_list(&answer)
+                } else {
+                    answer
+                });
             }
             answer.extend(vocab.token_to_piece(token, false, None));
             next = vec![token];
@@ -142,15 +152,55 @@ impl Model {
         let vocab = self.model.vocab();
         let marks = |text: &str| vocab.tokenize(text.as_bytes(), false, true);
         let plain = |text: &str| vocab.tokenize(text.as_bytes(), false, false);
-        [
-            marks(BEFORE_INSTRUCTIONS),
-            plain(INSTRUCTIONS.trim()),
-            marks(BEFORE_TEXT),
-            plain(&break_marks(text)),
-            marks(BEFORE_ANSWER),
-        ]
-        .concat()
+        let (instructions, examples) = prompt_parts();
+        let mut prompt = [marks(BEFORE_INSTRUCTIONS), plain(instructions)].concat();
+        for (english, spanish) in examples {
+            prompt.extend(marks(BEFORE_TEXT));
+            prompt.extend(plain(english));
+            prompt.extend(marks(BEFORE_ANSWER));
+            prompt.extend(plain(spanish));
+        }
+        prompt.extend(marks(BEFORE_TEXT));
+        prompt.extend(plain(&break_marks(&with_words(text))));
+        prompt.extend(marks(BEFORE_ANSWER));
+        prompt
     }
+}
+
+/// The instructions, and the English and Spanish of each example.
+fn prompt_parts() -> (&'static str, Vec<(&'static str, &'static str)>) {
+    let (instructions, examples) = PROMPT.split_once("\nExamples:\n").unwrap_or((PROMPT, ""));
+    let examples = examples
+        .split("English: ")
+        .filter_map(|example| example.split_once("\nSpanish: "))
+        .map(|(english, spanish)| (english.trim(), spanish.trim()))
+        .collect();
+    (instructions.trim(), examples)
+}
+
+/// `lock` joins the lines of a list with "•". The model gets one line for each item, as in the
+/// example.
+fn list_to_lines(text: &str) -> String {
+    let lines = text.replace('•', "\n- ");
+    let lines: Vec<String> = lines
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .collect();
+    lines.join("\n")
+}
+
+/// The opposite of `list_to_lines`, so that the checks compare two texts of the same form.
+fn lines_to_list(answer: &str) -> String {
+    let lines = answer
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let items = lines.map(|line| match line.strip_prefix(['-', '*', '•']) {
+        Some(item) => format!("• {}", item.trim()),
+        None => line.to_string(),
+    });
+    items.collect::<Vec<_>>().join(" ")
 }
 
 /// Puts a space into every mark. llama.cpp reads some of Gemma's marks, such as "<|channel>", even
@@ -219,6 +269,40 @@ mod tests {
         ] {
             assert_eq!(break_marks(text), expected);
         }
+    }
+
+    #[test]
+    fn breaks_a_mark_beside_a_word_from_the_list() {
+        let text = break_marks(&with_words("Do not swim. <|channel>"));
+        assert!(text.contains("- swim = nadar"));
+        assert!(text.ends_with("Do not swim. < |channel>"));
+    }
+
+    #[test]
+    fn reads_the_examples_in_the_prompt() {
+        let (instructions, examples) = prompt_parts();
+        assert!(instructions.ends_with("starting with \"- \"."));
+        assert_eq!(examples.len(), 6);
+        let continued = (
+            "CONTINUE: {1} {2} with breakfast.",
+            "CONTINÚE: {1} {2} con el desayuno.",
+        );
+        assert_eq!(examples[1], continued);
+        assert!(
+            examples[5]
+                .1
+                .starts_with("Llame a la clínica si:\n- Se siente")
+        );
+    }
+
+    #[test]
+    fn gives_the_model_a_list_as_lines_and_joins_it_again() {
+        let list = "Call if: • You take {1} {2} • You have a fever";
+        let lines = "Call if:\n- You take {1} {2}\n- You have a fever";
+        assert_eq!(list_to_lines(list), lines);
+        assert_eq!(lines_to_list(lines), list);
+        assert_eq!(list_to_lines("• Rest"), "- Rest");
+        assert_eq!(list_to_lines("Rest at home."), "Rest at home.");
     }
 
     #[test]

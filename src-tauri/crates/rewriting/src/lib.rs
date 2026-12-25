@@ -6,6 +6,7 @@
 //! Types that hold text do not implement `Debug`, so that it cannot reach a log by accident.
 
 mod model;
+mod words;
 
 pub use locking::{DateOrder, LeaveOriginal, Part, Rejection, VerifiedRewrite};
 use locking::{Language, lock};

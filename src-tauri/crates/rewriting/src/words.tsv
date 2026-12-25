@@ -1,0 +1,33 @@
+# Spanish words that Gemma gets wrong without help. Code gives the model only the ones in the segment.
+# JORGE MUST APPROVE EVERY SPANISH ENTRY BEFORE RELEASE. None is approved yet.
+#
+# Columns, with a tab between them: English | Spanish | the word counts only in one of these phrases.
+# "|" separates choices. The third column is for words that also mean something else, such as "cast".
+sanitary pad|sanitary pads	toalla sanitaria
+heating pad	almohadilla térmica
+gauze	gasa
+hug	sostener firmemente	hug a pillow|hug the pillow|hug your pillow
+swim	nadar
+tub bath	baño de tina
+hot tub	jacuzzi
+sponge bath	baño de esponja
+cast	yeso	a cast|the cast|your cast
+splint	férula
+flag	indicador	flag H|flag L
+stool softener	ablandador de heces
+water pill	diurético
+blood thinner	anticoagulante
+sharps container	contenedor para objetos punzocortantes
+bulb syringe	perilla de goma
+incentive spirometer	espirómetro de incentivo
+peri bottle	botella de lavado perineal
+ear canal	conducto auditivo
+cotton swabs|cotton swab	hisopos de algodón
+skin glue	pegamento quirúrgico para la piel
+breech	en presentación de nalgas
+croup	crup
+floaters	moscas volantes
+pass out	desmayarse	pass out.|pass out,|pass out •|pass out or|pass out when|pass out while|pass out after
+flare-up	brote
+walker	andador	a walker|the walker|your walker
+leafy greens	verduras de hoja verde

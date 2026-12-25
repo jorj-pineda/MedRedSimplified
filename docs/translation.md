@@ -10,7 +10,7 @@ Use **Gemma 4 E4B** as the default model, and keep **Qwen3.5 4B** as the backup.
 
 **The translations are not good enough to release.** About 1 in 17 accepted Gemma translations was wrong or harmful. The release bar is in [roadmap.md](../roadmap.md#phase-6-evaluation-on-synthetic-data): on new text, no harmful translation and at most 1 in 50 wrong.
 
-Keep the model replaceable. The file, chat marks, and prompt are in one place, `model.rs` and `prompt.txt` in the `rewriting` crate.
+Keep the model replaceable. The file, chat marks, prompt, and word list are in one place, in `model.rs`, `prompt.txt`, and `words.tsv` in the `rewriting` crate.
 
 ## Second test
 
@@ -51,6 +51,8 @@ These memory figures include the model file, which macOS maps into memory and ca
 
 ### Check of the app's own code
 
+This check used the prompt from the second test. The app now uses [the current setup](#current-setup).
+
 The app's code then translated 25 of 32 lines of the synthetic discharge summary, 27 of 28 lines of the lab report, and 71 of 81 other invented sentences. The rest stay in English. The agent that made the change read the Spanish. Two problems led to new checks:
 
 - For "Synthetic test document. The patient and all details are invented.", Gemma answered in English: "Please provide the English text you would like me to translate." The app now refuses most answers in English and common remarks about the task. A short English answer can still pass. These two checks refused none of 678 different answers that the earlier checks had accepted, after one more good answer in this run led to a longer word list.
@@ -64,9 +66,34 @@ No check catches these problems:
 
 ### Limits of the second test
 
+These limits are about the table above, not the current setup.
+
 - It is one test, with one AI judge, on one Mac, with invented text. No person has checked the judge's verdicts.
 - With 84 accepted translations, the counts of wrong and harmful ones are small and could differ on new text.
 - The three rewordings were written after seeing these mistakes, so this test cannot show how much they help.
+
+## Current setup
+
+Another LLM agent (Gemini) wrote this setup after the second test. **The numbers in the second test do not describe it.** Nobody has shown that it translates better. An independent blind test will compare the two.
+
+- The prompt has more rules. Its six examples go to Gemma as earlier turns of the conversation.
+- The second try uses `top_k` 64, `top_p` 0.95, and temperature 0.5, with a fixed seed. The first try always takes the most likely word.
+- A list goes to Gemma with one line for each item, as in that agent's tests.
+- `words.tsv` has Spanish for 28 difficult words. Gemma sees only the ones in the segment. **Jorge has not approved the Spanish yet.**
+
+That agent wrote 60 new segments and did not change them while it worked. The checks accepted 44 with the old setup and 44 with the new one. Its own reading found improvements and new mistakes, such as "No se sude la nariz" (do not sweat your nose) for "Do not blow your nose".
+
+The app's code gave these results with the current setup, on one M1 Pro Mac:
+
+| Text | Accepted, old setup | Accepted, current setup | Time for one segment, GPU |
+|---|---|---|---|
+| Discharge summary | 25 of 32 | 30 of 32 | 2.2 s |
+| Lab report | 27 of 28 | 28 of 28 | 1.9 s |
+| Other sentences | 71 of 81 | 77 of 81 | 2.2 s |
+
+An accepted translation can still be wrong. New mistakes in these files include "no se bañé" (a wrong verb form) for "do not soak", "durante 1 semanas", and an inhaler to use "con sibilancias" (with wheezing) instead of for wheezing.
+
+Ten other segments took 10.8 s each with the processor only, and 8 were accepted.
 
 ## First test
 
