@@ -23,7 +23,9 @@ Check a box only when the work lands on the default branch. Link the evidence fo
 - [x] macOS and Windows CI checks builds, tests, licenses and networking dependencies. Windows automation checks the window title.
 - [x] Pick or drop a PDF, limit it to 100 MB and 200 pages, and render each page beside its extracted text.
 - [x] Read text and positions with PDFium. Warn about hidden characters, missing text and unreadable files. Compare both synthetic PDFs with expected text and values in [extraction tests](src-tauri/crates/extraction/tests/pdf.rs).
-- [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader does not expose those libraries yet.
+- [x] Mark values, dates, frequencies and known medicines in the text. Explain them in English or Spanish, or say that they are not clear. Select one to see its place on the page.
+- [x] Ask before an open document closes or is replaced, and before the window closes. Keep the old document when a new file does not open.
+- [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader uses only the search for values and its glossary.
 - [x] Compare [Spanish models](docs/translation.md), [OCR engines](docs/ocr.md) and [sandbox options](docs/network-blocking.md). These experiments cover individual components. Gemma 4 E4B replaced Qwen3.5 4B after a blind test. In [the latest one](docs/translation.md#third-test), 2 of 89 accepted translations were wrong and none was harmful.
 
 ## Phase 1: Prepare evaluation and test feasibility
@@ -50,9 +52,9 @@ Work in [extraction](src-tauri/crates/extraction), the [document backend](src-ta
 
 Build the reader on Phase 2. Start the worker from the Phase 1 prototype in parallel. Both must pass before public use.
 
-- [ ] Connect [locking](src-tauri/crates/locking) to the reader. Highlight instructions, dates and values. Select a segment to locate it on the page. Test unknown drug names and ambiguous numeric dates.
-- [ ] Build and review the bilingual glossary. Explain frequencies beside the exact original even in fallback text. Rates such as `5 mL/hr` have no Spanish explanation yet. Basic mode must say that full sentences remain in English.
-- [ ] Keep the disclaimer on every results screen. Test keyboard navigation, screen readers, large text, focus, cancellation, and warnings before close or replacement. Inspect both desktop apps visually.
+- [ ] Connect [locking](src-tauri/crates/locking) to the reader. The reader marks dates and values, and shows their place on the page. Left: highlight instructions, and test unknown drug names in the reader.
+- [ ] Build and review the bilingual glossary. Explain frequencies beside the exact original even in fallback text. Rates such as `5 mL/hr` have no Spanish explanation yet. The reader marks them as not clear. It already says that sentences stay in English. Left: explain rates, and finish the reviews.
+- [ ] Keep the disclaimer on every results screen. The warning before close or replacement works. On macOS, "Quit" in the Dock still closes the app without it. Left: test keyboard navigation, screen readers, large text, focus and cancellation, and inspect both desktop apps visually.
 - [ ] Move PDF parsing, OCR and inference behind a Rust worker interface. Pass data through pipes. Apply the [worker rules](docs/network-blocking.md#rules-for-the-worker) before sending document bytes. Fail closed if isolation fails.
 - [ ] Test macOS deny-by-default isolation and Windows 11 AppContainer without capabilities. Automate every route with controls, including browser handoff. Audit dependencies and keep model delivery separate.
 - [ ] Complete the next milestone above on both platforms with no model installed and the network disabled.
