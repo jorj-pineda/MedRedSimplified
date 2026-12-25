@@ -4,6 +4,10 @@
 //! The model loads at the first translation and stays in memory until the document closes.
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
+#[cfg(test)]
+mod context_tests;
+
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -15,7 +19,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::document::Documents;
 use crate::page_view::PageView;
-use crate::segments::Segment;
+use crate::segments::{Place, Segment};
 
 /// The interface has a message for each of these in `src/strings.ts`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -37,6 +41,8 @@ struct Source {
     text: String,
     /// If this is false, the text must stay in the original.
     can_translate: bool,
+    /// The line above that can change the meaning of this text.
+    introduction: Option<Place>,
 }
 
 impl EnglishText {
@@ -52,6 +58,7 @@ impl EnglishText {
             let source = |segment: &Segment| Source {
                 text: lines[segment.start..segment.end].join(" "),
                 can_translate: segment.can_translate,
+                introduction: segment.introduction,
             };
             sources.push(page.segments.iter().map(source).collect());
             lines_of_document.extend(lines);
@@ -119,6 +126,8 @@ struct LoadedModel {
     model: Model,
     /// The document that it last worked on.
     document: u32,
+    /// The parts of this document that the reader got in Spanish, on any page.
+    in_spanish: HashSet<Place>,
 }
 
 pub struct Translator {
@@ -217,7 +226,13 @@ impl Translator {
             if sources.iter().any(|source| source.can_translate) {
                 send(Progress::LoadingModel);
                 match Model::load(&file, is_wanted) {
-                    Ok(model) => *loaded = Some(LoadedModel { model, document }),
+                    Ok(model) => {
+                        *loaded = Some(LoadedModel {
+                            model,
+                            document,
+                            in_spanish: HashSet::new(),
+                        });
+                    }
                     Err(error) => {
                         if let Some(problem) = problem(error) {
                             send(Progress::ModelFailed { problem });
@@ -227,14 +242,24 @@ impl Translator {
                 }
             }
         }
-        if let Some(loaded) = &mut *loaded {
-            loaded.document = document;
+        match &mut *loaded {
+            Some(loaded) => {
+                if loaded.document != document {
+                    loaded.document = document;
+                    loaded.in_spanish.clear();
+                }
+                let model = &loaded.model;
+                let translate = |source: &str| model.translate(source, english.dates, is_wanted);
+                let in_spanish = &mut loaded.in_spanish;
+                translate_segments(page, sources, in_spanish, is_wanted, translate, send);
+            }
+            // Every part of this page stays in English.
+            None => {
+                let translate = |_: &str| Translation::Original(Reason::NoAnswer);
+                let in_spanish = &mut HashSet::new();
+                translate_segments(page, sources, in_spanish, is_wanted, translate, send);
+            }
         }
-        let translate = |source: &str| match &*loaded {
-            Some(loaded) => loaded.model.translate(source, english.dates, is_wanted),
-            None => Translation::Original(Reason::NoAnswer),
-        };
-        translate_segments(sources, is_wanted, translate, send);
     }
 }
 
@@ -249,8 +274,13 @@ fn problem(error: ModelError) -> Option<ModelProblem> {
 }
 
 /// `translate` stands for the model, so that tests can run without one.
+///
+/// A part can mean something else without the line that introduces it. So it stays in English if the
+/// reader did not get that line in Spanish, also when the line is on a page that nobody opened yet.
 fn translate_segments(
+    page: usize,
     sources: &[Source],
+    in_spanish: &mut HashSet<Place>,
     is_wanted: impl Fn() -> bool,
     translate: impl Fn(&str) -> Translation,
     send: impl Fn(Progress),
@@ -262,14 +292,25 @@ fn translate_segments(
         if !is_wanted() {
             return;
         }
-        let translation = source.can_translate.then(|| translate(&source.text));
+        let has_context = source
+            .introduction
+            .is_none_or(|place| in_spanish.contains(&place));
+        let can_translate = source.can_translate && has_context;
+        let translation = can_translate.then(|| translate(&source.text));
         // The reader may have left the page in the meantime.
         if !is_wanted() {
             return;
         }
+        let place = Place { page, segment };
         send(match translation {
-            Some(Translation::Verified(spanish)) => Progress::Translated { segment, spanish },
-            Some(Translation::Original(_)) | None => Progress::KeptOriginal { segment },
+            Some(Translation::Verified(spanish)) => {
+                in_spanish.insert(place);
+                Progress::Translated { segment, spanish }
+            }
+            Some(Translation::Original(_)) | None => {
+                in_spanish.remove(&place);
+                Progress::KeptOriginal { segment }
+            }
         });
     }
 }
@@ -349,6 +390,7 @@ mod tests {
         Source {
             text: text.to_string(),
             can_translate,
+            introduction: None,
         }
     }
 
@@ -380,7 +422,7 @@ mod tests {
         };
         assert_eq!(rejected, Some(Reason::Rejected(Rejection::Negation)));
         let send = |progress| sent.borrow_mut().push(json(progress));
-        translate_segments(&segments, || true, fake, send);
+        translate_segments(0, &segments, &mut HashSet::new(), || true, fake, send);
 
         let text = |text: &str| json!({ "text": text, "isSource": false, "explanation": null });
         let value = |text: &str, explanation: Option<&str>| json!({ "text": text, "isSource": true, "explanation": explanation });
@@ -414,7 +456,16 @@ mod tests {
             answer(source, "Descanse.")
         };
         let count = |_| sent.set(sent.get() + 1);
-        translate_segments(&segments, || wanted.get(), leaves_during_the_first, count);
+        let is_wanted = || wanted.get();
+        let in_spanish = &mut HashSet::new();
+        translate_segments(
+            0,
+            &segments,
+            in_spanish,
+            is_wanted,
+            leaves_during_the_first,
+            count,
+        );
         assert_eq!(calls.get(), 1);
         // Only the news that the translation started.
         assert_eq!(sent.get(), 1);

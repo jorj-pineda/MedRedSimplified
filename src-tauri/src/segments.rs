@@ -3,6 +3,11 @@
 //! Half a sentence can say the opposite of the whole, as in "Do not take Advil or / Tylenol". The
 //! same is true for an item in a list that starts with "Do not:". So two lines are separate only if
 //! there is a clear sign that the first one is complete. Without one, both stay in the original.
+//! `introductions` finds the line that an item depends on.
+
+#[cfg(test)]
+mod introduction_tests;
+mod introductions;
 
 use extraction::{Line, Page, Token, UNKNOWN_CHARACTER};
 use serde::Serialize;
@@ -18,6 +23,17 @@ pub struct Segment {
     /// If this is false, the segment must stay in the original.
     #[serde(skip)]
     pub can_translate: bool,
+    /// The line above that can change the meaning of this segment. If the reader does not see that
+    /// one in Spanish, this one must stay in the original too.
+    #[serde(skip)]
+    pub introduction: Option<Place>,
+}
+
+/// Where a segment is, counted from zero.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub page: usize,
+    pub segment: usize,
 }
 
 /// How a line relates to the line below it.
@@ -37,44 +53,19 @@ const CONTINUES: &[&str] = &[
     "and", "but", "except", "nor", "only", "or", "unless", "until",
 ];
 
-/// A line with one of these can change the meaning of a list below it.
-const GUARDS: &[&str] = &[
-    "after",
-    "avoid",
-    "before",
-    "cannot",
-    "discontinue",
-    "during",
-    "except",
-    "if",
-    "instead",
-    "limit",
-    "neither",
-    "never",
-    "no",
-    "none",
-    "nor",
-    "not",
-    "nothing",
-    "only",
-    "refrain",
-    "skip",
-    "stop",
-    "stopped",
-    "stopping",
-    "unless",
-    "until",
-    "when",
-    "while",
-    "without",
-];
-
 /// These end with a period in the middle of a sentence.
 const ABBREVIATIONS: &[&str] = &[
-    "appt", "approx", "apt", "ave", "blvd", "dept", "dr", "drs", "etc", "ext", "fig", "hr", "hrs",
-    "inc", "jr", "max", "min", "mins", "mr", "mrs", "ms", "mt", "no", "pt", "pts", "rd", "sr",
-    "st", "ste", "tab", "tabs", "tbsp", "tel", "tsp", "vs", "wk", "wks",
+    "appt", "approx", "apr", "apt", "aug", "ave", "blvd", "cap", "caps", "cc", "cm", "dec", "dept",
+    "dr", "drs", "etc", "ext", "feb", "fig", "fl", "fri", "ft", "gal", "hr", "hrs", "inc", "inj",
+    "jan", "jr", "jul", "jun", "kg", "lb", "lbs", "mar", "max", "mcg", "med", "meds", "mg", "min",
+    "mins", "ml", "mm", "mo", "mon", "mos", "mr", "mrs", "ms", "mt", "no", "nov", "oct", "oz",
+    "pkg", "pt", "pts", "qt", "rd", "rx", "sep", "sept", "sq", "sr", "st", "ste", "supp", "susp",
+    "tab", "tabs", "tbsp", "tel", "temp", "thu", "thur", "thurs", "tsp", "tue", "tues", "vit",
+    "vol", "vs", "wed", "wk", "wks", "wt", "yr", "yrs",
 ];
+
+/// These are abbreviations only with a capital letter, because "the sun." can end a sentence.
+const DAYS: &[&str] = &["Sat", "Sun", "SAT", "SUN"];
 
 /// Returns the segments of each page. They follow each other and cover every line. All pages go
 /// together, because a sentence can continue on the next one.
@@ -82,32 +73,43 @@ pub fn split(pages: &[Page]) -> Vec<Vec<Segment>> {
     let pages: Vec<&[Line]> = pages.iter().map(|page| page.lines.as_slice()).collect();
     let pages = pages.as_slice();
     let body = body_height(pages);
-    let mut links = Vec::new();
-    let mut keep = Vec::new();
-    for page in pages {
-        let page_links = link_lines(page, body);
-        keep.push(unsure_lines(page, &page_links));
-        links.push(page_links);
+    let links: Vec<Vec<Link>> = pages.iter().map(|page| link_lines(page, body)).collect();
+    let is_out_of_order: Vec<Vec<bool>> = pages
+        .iter()
+        .map(|page| introductions::out_of_order(page))
+        .collect();
+    let section_starts = introductions::section_starts(pages, &is_out_of_order, body);
+    let mut keep = is_out_of_order;
+    for ((page, links), keep) in pages.iter().zip(&links).zip(&mut keep) {
+        for (keep, is_unsure) in keep.iter_mut().zip(unsure_lines(page, links)) {
+            *keep |= is_unsure;
+        }
     }
-    keep_sentences_across_pages(pages, &links, &mut keep);
-    keep_guarded_lists(pages, &links, body, &mut keep);
+    keep_sentences_across_pages(pages, &links, &section_starts, &mut keep);
 
-    let mut segments = Vec::new();
-    for page in 0..pages.len() {
-        let groups = groups(&links[page]).into_iter();
-        let segment = |(start, end): (usize, usize)| Segment {
-            start,
-            end: end + 1,
-            can_translate: !keep[page][start..=end].contains(&true),
-        };
-        segments.push(groups.map(segment).collect());
+    let mut segments: Vec<Vec<Segment>> = Vec::new();
+    let contexts = introductions::find(pages, &links, &section_starts, body);
+    for (page, contexts) in contexts.into_iter().enumerate() {
+        segments.push(Vec::new());
+        for ((start, end), context) in groups(&links[page]).into_iter().zip(contexts) {
+            let introduction = context.introduction;
+            let is_introduction_kept = introduction
+                .is_some_and(|place| !segments[place.page][place.segment].can_translate);
+            let is_kept = keep[page][start..=end].contains(&true);
+            segments[page].push(Segment {
+                start,
+                end: end + 1,
+                can_translate: !is_kept && !context.is_guard && !is_introduction_kept,
+                introduction,
+            });
+        }
     }
     segments
 }
 
 /// Returns one link for each line of a page. The last one has no line below it.
 fn link_lines(page: &[Line], body: f32) -> Vec<Link> {
-    let page_right = page.iter().map(right).fold(0.0, f32::max);
+    let page_right = page_right(page);
     let mut links: Vec<Link> = (0..page.len())
         .map(|line| match page.get(line + 1) {
             Some(_) => link(page, line, page_right, body),
@@ -128,8 +130,7 @@ fn link(page: &[Line], line: usize, page_right: f32, body: f32) -> Link {
     let (above, below) = (&page[line], &page[line + 1]);
     let below_continues = continues(below) && !has_bullet(below);
     if below_continues {
-        let is_long = right(above) - left(above) > (page_right - left(above)) * 2.0 / 3.0;
-        let is_joined = is_long
+        let is_joined = is_long(above, page_right)
             && !is_finished(above)
             && !above.text().ends_with(['-', '‐'])
             && !has_wide_gap(above)
@@ -191,7 +192,12 @@ fn unsure_lines(page: &[Line], links: &[Link]) -> Vec<bool> {
 }
 
 /// A sentence can continue on the next page, with headers and footers in the middle.
-fn keep_sentences_across_pages(pages: &[&[Line]], links: &[Vec<Link>], keep: &mut [Vec<bool>]) {
+fn keep_sentences_across_pages(
+    pages: &[&[Line]],
+    links: &[Vec<Link>],
+    section_starts: &[Vec<bool>],
+    keep: &mut [Vec<bool>],
+) {
     for next in 1..pages.len() {
         let (above, below) = (pages[next - 1], pages[next]);
         let edge = above.len().saturating_sub(EDGE);
@@ -214,47 +220,9 @@ fn keep_sentences_across_pages(pages: &[&[Line]], links: &[Vec<Link>], keep: &mu
         // The rest of the sentence may take more lines than the edge.
         let first_end = below.iter().skip(EDGE - 1).position(is_finished);
         let end = first_end.map_or(below.len(), |line| EDGE + line);
+        let section = section_starts[next].iter().position(|is_start| *is_start);
+        let end = section.map_or(end, |section| end.min(section));
         keep[next][..end].fill(true);
-    }
-}
-
-/// Keeps every list with a "not" or an "if" in the line that introduces it, because the items do
-/// not repeat it. Such a list ends at the next heading.
-fn keep_guarded_lists(pages: &[&[Line]], links: &[Vec<Link>], body: f32, keep: &mut [Vec<bool>]) {
-    let mut is_guarded = false;
-    for number in 0..pages.len() {
-        let page = pages[number];
-        for (start, end) in groups(&links[number]) {
-            // A header or footer can look like a heading.
-            let is_header = number > 0 && start < EDGE;
-            let is_footer = number + 1 < pages.len() && start + EDGE >= page.len();
-            if is_heading(page, start, body) && !is_header && !is_footer {
-                is_guarded = false;
-            }
-            let text = joined_text(&page[start..=end]);
-            // If the page ends here, the list can start on the next one.
-            let is_near_end = end + EDGE >= page.len();
-            let next_page = pages.get(number + 1).filter(|_| is_near_end);
-            let next_lines = next_page
-                .into_iter()
-                .flat_map(|page| page.iter().take(EDGE));
-            let mut lines_below = page.iter().skip(end + 1).take(1).chain(next_lines);
-            let is_item = starts_item(&page[start]);
-            let introduces = if is_finished(&page[end]) && !text.ends_with(':') {
-                !is_item && lines_below.any(starts_item)
-                    || words(&text).any(|word| ["below", "following", "these"].contains(&&*word))
-            } else {
-                // The next item of the same list does not belong to this one.
-                let next = page.get(end + 1);
-                text.ends_with(':') || !next.is_some_and(|next| is_next_item(&page[start], next))
-            };
-            if introduces && has_guard(&text) {
-                is_guarded = true;
-            }
-            if is_guarded {
-                keep[number][start..=end].fill(true);
-            }
-        }
     }
 }
 
@@ -265,16 +233,9 @@ fn joined_text(lines: &[Line]) -> String {
 
 /// The words of a text in small letters, without the punctuation around them.
 fn words(text: &str) -> impl Iterator<Item = String> {
-    text.split([' ', '/']).map(|word| {
+    text.split([' ', '/', '-', '‐', '‑', '–', '—']).map(|word| {
         word.trim_matches(|c: char| !c.is_alphanumeric())
             .to_lowercase()
-    })
-}
-
-fn has_guard(text: &str) -> bool {
-    words(text).any(|word| {
-        // "Don't" can have either kind of apostrophe.
-        GUARDS.contains(&word.as_str()) || word.contains("n't") || word.contains("n’t")
     })
 }
 
@@ -289,7 +250,8 @@ fn is_finished(line: &Line) -> bool {
     let is_letter = last.chars().count() == 1 && last.chars().all(char::is_alphabetic);
     // "p.m." has a period inside, and so does "3.5".
     let is_short_form = last.contains('.') && last.contains(char::is_alphabetic);
-    let is_abbreviation = ABBREVIATIONS.contains(&last.to_lowercase().as_str());
+    let is_abbreviation =
+        ABBREVIATIONS.contains(&last.to_lowercase().as_str()) || DAYS.contains(&last);
     !is_letter && !is_short_form && !is_abbreviation
 }
 
@@ -313,15 +275,29 @@ fn cannot_stand_alone(line: &Line) -> bool {
             .any(|mark| text.contains(mark))
 }
 
-/// A bullet that cannot be anything else. A dash can be part of a sentence.
+/// The line starts with a symbol that is not a letter, a number, a dash, a quote, or a part of a
+/// value. A dash can be part of a sentence.
 fn has_bullet(line: &Line) -> bool {
-    let first = first_word(line);
-    !first.is_empty() && first.chars().all(|c| "•●○◦▪■□☐·".contains(c))
+    let is_symbol = |c: char| {
+        !c.is_ascii()
+            && !c.is_alphanumeric()
+            && c != UNKNOWN_CHARACTER
+            && !"‐‑‒–—−“”‘’„…¿¡≤≥±≈≠×÷°µ€£§©®™†‡".contains(c)
+    };
+    first_word(line).starts_with(is_symbol)
 }
 
-/// Finds a bullet, a dash, or a label such as "2." or "(b)" at the start of a line.
+/// Finds a bullet, a dash, or a label such as "2." or "(b)" at the start of a line. There may be no
+/// space after it.
 fn starts_item(line: &Line) -> bool {
-    has_bullet(line) || ["-", "–", "—", "*"].contains(&&*first_word(line)) || label(line).is_some()
+    let first = first_word(line);
+    let rest = first.trim_start_matches(|c: char| c.is_ascii_digit() || "(-‐‑–—−*+>.)".contains(c));
+    let has_mark = rest.len() < first.len();
+    let is_joined = rest.starts_with(char::is_uppercase) && !first.starts_with('(');
+    has_bullet(line)
+        || label(line).is_some()
+        || has_mark && is_joined
+        || has_mark && rest.is_empty() && !first.contains(|c: char| c.is_ascii_digit() || c == '.')
 }
 
 /// The two lines are items of the same list: "• a" and "• b", or "1. a" and "2. b".
@@ -329,16 +305,25 @@ fn is_next_item(above: &Line, below: &Line) -> bool {
     let is_same_level = (left(above) - left(below)).abs() < height(below) / 2.0;
     let is_next = match (label(above), label(below)) {
         (Some(above), Some(below)) => above + 1 == below,
-        (None, None) => starts_item(above) && first_word(above) == first_word(below),
+        (None, None) => {
+            let mark = |line: &Line| first_word(line).chars().next();
+            starts_item(above) && starts_item(below) && mark(above) == mark(below)
+        }
         _ => false,
     };
     is_same_level && is_next
 }
 
-/// "2." and "(2)" are 2, and "b." is the code of the letter b.
+/// "2." and "(2)" are 2, "iv." is 4, and "b." is the code of the letter b.
 fn label(line: &Line) -> Option<u32> {
     let first = first_word(line);
     let label = first.trim_start_matches('(').strip_suffix(['.', ')'])?;
+    // The place in this list is the number.
+    let roman = ["", "", "ii", "iii", "iv", "", "vi", "vii", "viii", "ix"];
+    let is_same = |number: &&str| !label.is_empty() && number.eq_ignore_ascii_case(label);
+    if let Some(number) = roman.iter().position(is_same) {
+        return u32::try_from(number).ok();
+    }
     let mut characters = label.chars();
     match (characters.next(), characters.next()) {
         (Some(letter), None) if letter.is_alphabetic() => Some(letter.into()),
@@ -476,24 +461,44 @@ fn right(line: &Line) -> f32 {
     rights.fold(0.0, f32::max)
 }
 
+fn page_right(page: &[Line]) -> f32 {
+    page.iter().map(right).fold(0.0, f32::max)
+}
+
+/// The line goes on almost to the right edge, so its sentence probably wraps.
+fn is_long(line: &Line, page_right: f32) -> bool {
+    right(line) - left(line) > (page_right - left(line)) * 2.0 / 3.0
+}
+
 fn bottom(line: &Line) -> f32 {
     let bottoms = line.tokens.iter().map(|token| token.bounds.bottom);
     bottoms.fold(f32::MAX, f32::min)
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use extraction::Bounds;
 
     /// Lays out one page. Every character is 5 points wide, and lines are 15 points apart.
-    /// "#" starts a line of large text, "^" makes one word large, "|" leaves a wide gap,
-    /// spaces at the start indent the line, and "" leaves an empty space above the next line.
+    /// "#" starts a line of large text, and "##" is larger. "^" makes one word large, "|" leaves a
+    /// wide gap, spaces at the start indent the line, and "" leaves an empty space above the next
+    /// line. "@500 " puts the line at that height.
     fn page(rows: &[&str]) -> Vec<Line> {
         let mut lines = Vec::new();
         let mut bottom = 700.0;
         for row in rows {
             bottom -= if row.is_empty() { 60.0 } else { 15.0 };
+            let mut row = *row;
+            if let Some((place, rest)) = row.strip_prefix('@').and_then(|r| r.split_once(' ')) {
+                bottom = place.parse().unwrap();
+                row = rest;
+            }
+            let size = match row.chars().take_while(|c| *c == '#').count() {
+                0 => 10.0,
+                1 => 14.0,
+                _ => 18.0,
+            };
             let text = row.trim_start_matches([' ', '#']);
             let mut left = 50.0 + 10.0 * row.chars().take_while(|c| *c == ' ').count() as f32;
             let mut tokens = Vec::new();
@@ -502,14 +507,14 @@ mod tests {
                     left += 60.0;
                     continue;
                 }
-                let is_large = row.starts_with('#') || word.starts_with('^');
+                let size = if word.starts_with('^') { 14.0 } else { size };
                 let text = word.trim_start_matches('^').to_string();
                 let right = left + 5.0 * text.chars().count() as f32;
                 let bounds = Bounds {
                     left,
                     bottom,
                     right,
-                    top: bottom + if is_large { 14.0 } else { 10.0 },
+                    top: bottom + size,
                 };
                 left = right + 3.0;
                 tokens.push(Token {
@@ -525,14 +530,18 @@ mod tests {
         lines
     }
 
-    /// The segments of every page that the model may see.
-    fn sent(pages: &[&[&str]]) -> Vec<String> {
+    pub fn layout(pages: &[&[&str]]) -> Vec<Page> {
         let page = |rows: &&[&str]| Page {
             width: 612.0,
             height: 792.0,
             lines: page(rows),
         };
-        let pages: Vec<Page> = pages.iter().map(page).collect();
+        pages.iter().map(page).collect()
+    }
+
+    /// The segments of every page that the model may see.
+    pub fn sent(pages: &[&[&str]]) -> Vec<String> {
+        let pages = layout(pages);
         let mut sent = Vec::new();
         for (page, segments) in pages.iter().zip(split(&pages)) {
             let mut next = 0;
@@ -910,11 +919,7 @@ mod tests {
             assert!(sent(&[&first, &second]).is_empty(), "{intro} on two pages");
             assert!(sent(&[&[intro], &second]).is_empty(), "{intro} at the end");
             let no_bullets = [intro, "Drink alcohol.", "Drive."];
-            let has_plain_intro = intro.starts_with("For two weeks");
-            assert!(
-                has_plain_intro || sent(&[&no_bullets]).is_empty(),
-                "{intro} without bullets"
-            );
+            assert!(sent(&[&no_bullets]).is_empty(), "{intro} without bullets");
         }
         let nested = [
             "• For one week, do not",
