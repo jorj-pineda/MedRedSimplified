@@ -129,7 +129,7 @@ These commands work on an Apple Silicon Mac. CI runs the checks and the release 
 Install these tools first:
 
 - Node.js 24.15 or later in the 24 series, 22.22.2 or later in the 22 series, or 26 or later
-- Rust 1.92 or later, with `rustfmt` and `clippy`
+- Rust 1.95 or later, with `rustfmt` and `clippy`
 - The [Tauri system dependencies](https://v2.tauri.app/start/prerequisites/) for your platform. On macOS, install the Xcode Command Line Tools.
 - [CMake](https://cmake.org/download/), to build `llama.cpp`. On Windows, also install [LLVM](https://github.com/llvm/llvm-project/releases). The first build takes a few minutes.
 

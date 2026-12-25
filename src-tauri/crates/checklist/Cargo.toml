@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Finds follow-up checklist items in English discharge papers with rules"
 license = "Apache-2.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 publish = false
 
 [dependencies]
