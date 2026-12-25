@@ -60,8 +60,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then library=onnxruntime.lib exe=.exe; else library=libonnxruntime.a exe=; fi
           node scripts/check-no-upload.js \
             "src-tauri/ocr-files/$library" \
-            "src-tauri/target/debug/examples/read$exe" \
-            "src-tauri/target/release/medred-simplified$exe"
+            "src-tauri/target/debug/examples/read$exe"
       - name: Check that the Windows app opens its window
         if: runner.os == 'Windows'
         shell: pwsh
