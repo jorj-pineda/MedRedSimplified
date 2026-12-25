@@ -9,6 +9,7 @@ Every name, date, and result in this folder is invented. Never add a real docume
 | `*.pdf` | The document, with a text layer |
 | `*.txt` | The expected text, one line for each printed line |
 | `*.json` | The expected values, checklist items, and lab results |
+| `scans/*.png` | Each page as a fake scan at 150 dots per inch: clean, tilted by 3 degrees, and with noise. `blank.png` has no text. |
 
 In the JSON files:
 
