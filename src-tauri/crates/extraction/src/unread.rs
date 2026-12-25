@@ -1,0 +1,740 @@
+//! Finds places where the page shows something that its text does not tell.
+//!
+//! A scan, a picture, handwriting, or a drawn check box can hold instructions that the PDF does not
+//! store as text. The other way around, the PDF can store text that the page covers or strikes out.
+
+use std::collections::{HashMap, HashSet};
+
+use pdfium_render::prelude::*;
+
+use crate::rules::{Rule, Rules, spend};
+use crate::{Bounds, Line, Token, UNKNOWN_CHARACTER};
+
+/// Pixels for each point, on pages up to this many pixels wide and high.
+const SCALE: f32 = 2.0;
+const MOST_PIXELS: f32 = 2400.0;
+
+/// Neighboring pixels with a larger difference show ink. The largest possible one is 255. Text
+/// needs more of it, because pale text is hard to read.
+const INK: u8 = 5;
+const READABLE_INK: u8 = 15;
+
+/// Longer straight lines are borders or lines to write on. In points. A picture has no lines that
+/// the PDF names, and its letters can have long strokes.
+const LONG_LINE: f32 = 25.0;
+const LONG_LINE_IN_PICTURE: f32 = 36.0;
+
+/// A line that is wider on each side can be a picture. In points.
+const MOST_WIDTH: f32 = 6.0;
+
+/// Text of at least this size is a title or a watermark if it is also this many times as large as
+/// the small text of the page. The lines on it belong to other text. Large print for people who see
+/// badly is smaller, and it can stand above a very small footer.
+const WATERMARK_SIZE: f32 = 24.0;
+const WATERMARK_RATIO: f32 = 3.0;
+
+/// The page is searched in squares of this many pixels.
+const CELL: usize = 6;
+
+/// A page with more areas counts as one unread area.
+const MOST_AREAS: usize = 100;
+
+/// The page as a person sees it. This keeps only the edges of what is drawn.
+pub struct Drawing {
+    width: usize,
+    height: usize,
+    /// Pixels for each point.
+    scale: f32,
+    page: Bounds,
+    /// Red, green and blue.
+    colors: Vec<[u8; 3]>,
+    /// The difference between each pixel and the ones before it.
+    ink: Vec<u8>,
+}
+
+impl Drawing {
+    pub fn new(page: &PdfPage) -> Result<Self, PdfiumError> {
+        let (page_width, page_height) = (page.width().value, page.height().value);
+        let scale = SCALE.min(MOST_PIXELS / page_width.max(page_height));
+        let pixels = |length: f32| (length * scale).round().max(1.0) as i32;
+        let size = PdfRenderConfig::new()
+            .set_fixed_size(pixels(page_width), pixels(page_height))
+            // Notes that a reader program adds are listed on their own.
+            .render_annotations(false);
+        let bitmap = page.render_with_config(&size)?;
+        let (width, height) = (bitmap.width() as usize, bitmap.height() as usize);
+        let bytes = bitmap.as_rgba_bytes();
+        let colors: Vec<[u8; 3]> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| [pixel[0], pixel[1], pixel[2]])
+            .collect();
+        let difference = |a: usize, b: usize| difference(colors[a], colors[b]);
+        let mut ink = vec![0; width * height];
+        for y in 1..height {
+            for x in 1..width {
+                let at = y * width + x;
+                ink[at] = difference(at, at - 1).max(difference(at, at - width));
+            }
+        }
+        Ok(Self {
+            width,
+            height,
+            scale,
+            page: whole(page_width, page_height),
+            colors,
+            ink,
+        })
+    }
+
+    /// The pixels of an area, as columns and rows from the top.
+    fn pixels(&self, area: Bounds, margin: f32) -> [std::ops::Range<usize>; 2] {
+        let pixel = |length: f32, most: usize| (length * self.scale).clamp(0.0, most as f32);
+        let column = |x: f32| pixel(x, self.width);
+        let row = |y: f32| pixel(self.page.top - y, self.height);
+        [
+            column(area.left - margin) as usize..column(area.right + margin).ceil() as usize,
+            row(area.top + margin) as usize..row(area.bottom - margin).ceil() as usize,
+        ]
+    }
+
+    /// How much work it is to look at an area, or to erase it. A file can hold many huge letters.
+    fn work(&self, area: Bounds, margin: f32) -> usize {
+        let [columns, rows] = self.pixels(area, margin);
+        columns.len() * rows.len() / 16 + 1
+    }
+
+    /// Whether a person can see this character. The areas of its neighbors can reach over its own.
+    fn shows(&self, letter: &Letter) -> bool {
+        let area = letter.area.turned_upright(letter.quarter_turns);
+        let side = 0.2 * (area.right - area.left);
+        let inner = Bounds {
+            left: area.left + side,
+            right: area.right - side,
+            // Underscores stand at the very bottom.
+            bottom: area.bottom - 0.5 / self.scale,
+            ..area
+        };
+        let [columns, mut rows] = self.pixels(turned_back(inner, letter.quarter_turns), 0.0);
+        rows.any(|y| {
+            let row = &self.ink[y * self.width..][columns.clone()];
+            row.iter().any(|ink| *ink > READABLE_INK)
+        })
+    }
+
+    fn color_at(&self, (x, y): (f32, f32)) -> Option<[u8; 3]> {
+        let (column, row) = (x * self.scale, (self.page.top - y) * self.scale);
+        let is_on_page =
+            (0.0..self.width as f32).contains(&column) && (0.0..self.height as f32).contains(&row);
+        is_on_page.then(|| self.colors[row as usize * self.width + column as usize])
+    }
+
+    /// How many pixels a line of this length has.
+    fn steps(&self, length: f32) -> usize {
+        (length * self.scale).ceil().clamp(1.0, 4.0 * MOST_PIXELS) as usize
+    }
+
+    fn erase(&mut self, area: Bounds, margin: f32) {
+        let [columns, rows] = self.pixels(area, margin);
+        for y in rows {
+            self.ink[y * self.width..][columns.clone()].fill(0);
+        }
+    }
+
+    /// Erases straight lines that run along the rows or columns of the image.
+    fn erase_long_lines(&mut self) {
+        let longest = (LONG_LINE_IN_PICTURE * self.scale) as usize;
+        let mut is_line = vec![false; self.ink.len()];
+        let mut find = |count: usize, place: &dyn Fn(usize) -> usize| {
+            let mut start = 0;
+            for end in 0..=count {
+                if end < count && self.ink[place(end)] > INK {
+                    continue;
+                }
+                if end - start >= longest {
+                    (start..end).for_each(|at| is_line[place(at)] = true);
+                }
+                start = end + 1;
+            }
+        };
+        for y in 0..self.height {
+            find(self.width, &|x| y * self.width + x);
+        }
+        for x in 0..self.width {
+            find(self.height, &|y| y * self.width + x);
+        }
+        for (ink, is_line) in self.ink.iter_mut().zip(is_line) {
+            if is_line {
+                *ink = 0;
+            }
+        }
+    }
+
+    /// Boxes around the ink that is left, except for small dots and thin lines.
+    fn areas(&self) -> Vec<Bounds> {
+        let (columns, rows) = (self.width.div_ceil(CELL), self.height.div_ceil(CELL));
+        // The pixels with ink in each cell: how many, and the box around them.
+        let mut cells = vec![(0, Pixels::NONE); columns * rows];
+        for (at, _) in self.ink.iter().enumerate().filter(|(_, ink)| **ink > INK) {
+            let (x, y) = (at % self.width, at / self.width);
+            let (count, pixels) = &mut cells[y / CELL * columns + x / CELL];
+            *count += 1;
+            *pixels = pixels.union(Pixels([x, y, x + 1, y + 1]));
+        }
+        let mut areas = Vec::new();
+        for first in 0..cells.len() {
+            let mut pixels = Pixels::NONE;
+            let mut open = vec![first];
+            while let Some(at) = open.pop() {
+                let (count, found) = std::mem::replace(&mut cells[at], (0, Pixels::NONE));
+                if count < 2 {
+                    continue;
+                }
+                pixels = pixels.union(found);
+                // Words of the same line join more easily than two lines do.
+                let (x, y) = (at % columns, at / columns);
+                for near_y in y.saturating_sub(1)..=(y + 1).min(rows - 1) {
+                    for near_x in x.saturating_sub(2)..=(x + 2).min(columns - 1) {
+                        open.push(near_y * columns + near_x);
+                    }
+                }
+            }
+            let [left, top, right, bottom] = pixels.0.map(|pixel| pixel as f32 / self.scale);
+            let (width, height) = (right - left, bottom - top);
+            if pixels != Pixels::NONE && width.min(height) >= 4.0 && width + height > 11.0 {
+                areas.push(Bounds {
+                    left,
+                    bottom: self.page.top - bottom,
+                    right,
+                    top: self.page.top - top,
+                });
+            }
+        }
+        areas
+    }
+}
+
+/// A box of pixels: left, top, right and bottom.
+#[derive(Clone, Copy, PartialEq)]
+struct Pixels([usize; 4]);
+
+impl Pixels {
+    const NONE: Self = Self([usize::MAX, usize::MAX, 0, 0]);
+
+    fn union(self, other: Self) -> Self {
+        let ([a, b, c, d], [e, f, g, h]) = (self.0, other.0);
+        Self([a.min(e), b.min(f), c.max(g), d.max(h)])
+    }
+}
+
+fn difference(a: [u8; 3], b: [u8; 3]) -> u8 {
+    let differences = a.into_iter().zip(b).map(|(a, b)| a.abs_diff(b));
+    differences.max().unwrap_or(0)
+}
+
+fn most_common(colors: impl IntoIterator<Item = [u8; 3]>) -> Option<[u8; 3]> {
+    let mut counts = HashMap::new();
+    for color in colors {
+        *counts.entry(color).or_insert(0) += 1;
+    }
+    let most = counts
+        .into_iter()
+        .max_by_key(|(color, count)| (*count, *color));
+    most.map(|(color, _)| color)
+}
+
+/// Which part of some colors is this one, from 0 to 1.
+fn share(colors: &[[u8; 3]], wanted: [u8; 3]) -> f32 {
+    let found = colors
+        .iter()
+        .filter(|color| difference(**color, wanted) <= INK);
+    found.count() as f32 / colors.len().max(1) as f32
+}
+
+fn turned_back(area: Bounds, quarter_turns: usize) -> Bounds {
+    area.turned_upright((4 - quarter_turns) % 4)
+}
+
+fn whole(width: f32, height: f32) -> Bounds {
+    Bounds {
+        left: 0.0,
+        bottom: 0.0,
+        right: width,
+        top: height,
+    }
+}
+
+/// A character that the page draws.
+pub struct Letter {
+    pub value: char,
+    pub area: Bounds,
+    /// Like in `Line`.
+    pub quarter_turns: usize,
+    /// How far the line that it stands on is above the bottom of its area.
+    pub base: f32,
+    pub slope: f32,
+    pub size: f32,
+}
+
+/// What the app found on a page. All places are on the drawn page.
+pub struct Shown<'a> {
+    pub drawing: Result<Drawing, PdfiumError>,
+    pub size: (f32, f32),
+    pub lines: &'a [Line],
+    /// The characters that are not hidden.
+    pub letters: &'a [Letter],
+    pub rules: Option<Vec<Rule>>,
+    pub notes: Result<Vec<Bounds>, PdfiumError>,
+    /// How much work the app may still do in this document.
+    pub checks_left: &'a mut usize,
+}
+
+/// The areas of a page that a person must read on the page itself. If the app cannot check the
+/// page, this is the whole page.
+pub fn unread_areas(shown: Shown) -> Vec<Bounds> {
+    let page = whole(shown.size.0, shown.size.1);
+    let areas = find_areas(shown).unwrap_or_else(|| vec![page]);
+    let on_page = areas.into_iter().map(|area| Bounds {
+        left: area.left.max(page.left),
+        bottom: area.bottom.max(page.bottom),
+        right: area.right.min(page.right),
+        top: area.top.min(page.top),
+    });
+    on_page
+        .filter(|area| area.left < area.right && area.bottom < area.top)
+        .collect()
+}
+
+fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
+    let (lines, letters) = (shown.lines, shown.letters);
+    let mut drawing = shown.drawing.ok()?;
+    let mut areas = shown.notes.ok()?;
+    let mut rules = shown.rules?;
+    let checks_left = shown.checks_left;
+    rules.retain(|rule| length(rule) > 3.0);
+    let tokens = || {
+        let all = lines.iter().flat_map(|line| &line.tokens);
+        all.filter(|token| !token.hidden)
+    };
+    let page = drawing.page;
+    let looked_at = letters.iter().map(|letter| letter.area);
+    let erased = tokens().map(|token| token.bounds);
+    let work = looked_at.chain(erased).map(|area| drawing.work(area, 1.5));
+    spend(checks_left, work.sum())?;
+    let missing: Vec<(f32, f32)> = letters
+        .iter()
+        .filter(|letter| {
+            !letter.value.is_whitespace()
+                && !letter.value.is_control()
+                && letter.value != UNKNOWN_CHARACTER
+                && letter.area.right - letter.area.left > 0.5
+                && !drawing.shows(letter)
+        })
+        .map(|letter| letter.area)
+        .map(center)
+        // Text can stand outside the visible part of the page.
+        .filter(|(x, y)| (0.0..page.right).contains(x) && (0.0..page.top).contains(y))
+        .collect();
+    spend(checks_left, missing.len() * tokens().count())?;
+    // The bar of a fraction runs through an unknown character.
+    let is_word = |token: &Token| token.text.chars().any(char::is_alphanumeric);
+    let is_missing = |token: &Token| {
+        let area = token.bounds;
+        missing.iter().any(|(x, y)| {
+            (area.left..area.right).contains(x) && (area.bottom..area.top).contains(y)
+        })
+    };
+    let letters_at = LettersByPlace::new(letters);
+    // A quarter of the letters is smaller. Those can be raised digits.
+    let mut sizes: Vec<f32> = letters.iter().map(|letter| letter.size).collect();
+    sizes.sort_by(f32::total_cmp);
+    let small_size = sizes.get(sizes.len() / 4).copied().unwrap_or_default();
+    let mut near = Rules::new(Some(rules.clone()), checks_left);
+    for line in lines {
+        let mut words: Option<Bounds> = None;
+        for token in &line.tokens {
+            let area = token.bounds;
+            let is_wrong = !token.hidden
+                && (is_missing(token)
+                    || is_word(token) && {
+                        is_struck_out(
+                            token,
+                            line.quarter_turns,
+                            &letters_at,
+                            small_size,
+                            &mut near,
+                            &drawing,
+                        )?
+                    });
+            // Words next to each other become one area.
+            if is_wrong {
+                words = Some(words.map_or(area, |words| words.union(area)));
+            } else {
+                areas.extend(words.take());
+            }
+        }
+        areas.extend(words);
+    }
+
+    drawing.erase_long_lines();
+    for rule in borders(&rules, letters, lines, checks_left)? {
+        for piece in level_pieces(rule, drawing.scale) {
+            let margin = 1.5 + (rule.width / 2.0).min(MOST_WIDTH);
+            spend(checks_left, drawing.work(piece, margin))?;
+            drawing.erase(piece, margin);
+        }
+    }
+    for token in tokens() {
+        drawing.erase(token.bounds, 1.5);
+    }
+    let unexplained = drawing.areas();
+    // Without any text that a person can read, the whole page is unread.
+    spend(checks_left, missing.len() * tokens().count())?;
+    let is_readable = |token: &Token| {
+        token.text.chars().any(|value| value != UNKNOWN_CHARACTER) && !is_missing(token)
+    };
+    let shows_something = tokens().next().is_some() || !unexplained.is_empty();
+    if shows_something && !tokens().any(is_readable) {
+        return None;
+    }
+    areas.extend(unexplained);
+    (areas.len() <= MOST_AREAS).then_some(areas)
+}
+
+/// The borders of boxes and tables, and lines to write on. They run along the text, which can be
+/// crooked. Other lines can cross out a part of the page.
+/// Nothing if that takes too much work.
+fn borders<'a>(
+    rules: &'a [Rule],
+    letters: &[Letter],
+    lines: &[Line],
+    checks_left: &mut usize,
+) -> Option<Vec<&'a Rule>> {
+    let step = |slope: f32| (200.0 * slope).round() as i32;
+    let slopes: HashSet<i32> = letters.iter().map(|letter| step(letter.slope)).collect();
+    let is_along = |rule: &Rule| {
+        let (across, up) = (rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
+        let slope = step(if across.abs() > up.abs() {
+            up / across
+        } else {
+            -across / up
+        });
+        (slope - 1..=slope + 1).any(|slope| slopes.contains(&slope))
+    };
+    // The end of a box can be round.
+    let can_be_side = |rule: &Rule| {
+        if rule.is_curve {
+            length(rule) < 3.0 * LONG_LINE
+        } else {
+            is_along(rule)
+        }
+    };
+    let sides: Vec<&Rule> = rules.iter().filter(|rule| can_be_side(rule)).collect();
+    // Ends in the same place can differ by the last bit. Positions on a page rarely fall between
+    // two of these numbers.
+    let place = |length: f32| (3.7 * length).round() as i32;
+    let ends = |rule: &Rule| [rule.from, rule.to].map(|end| (place(end.0), place(end.1)));
+    let mut at_corner: HashMap<_, Vec<usize>> = HashMap::new();
+    for (index, rule) in sides.iter().enumerate() {
+        for end in ends(rule) {
+            at_corner.entry(end).or_default().push(index);
+        }
+    }
+    // Lines that share their ends form boxes. A check box has only short sides and no text.
+    let mut borders = Vec::new();
+    let mut is_open = vec![true; sides.len()];
+    for first in 0..sides.len() {
+        let mut group = Vec::new();
+        let mut open = vec![first];
+        while let Some(index) = open.pop() {
+            if std::mem::replace(&mut is_open[index], false) {
+                group.push(sides[index]);
+                for end in ends(sides[index]) {
+                    open.extend(at_corner.remove(&end).unwrap_or_default());
+                }
+            }
+        }
+        if group.is_empty() {
+            continue;
+        }
+        let is_long = |rule: &&Rule| !rule.is_curve && length(rule) >= LONG_LINE;
+        let area = group.iter().map(|rule| box_of(rule)).reduce(Bounds::union);
+        // Small boxes beside each other, for each digit of a date.
+        let is_row = !group.iter().any(|rule| rule.is_curve) && is_grid(&group);
+        if group.iter().any(is_long) || is_row {
+            borders.extend(group);
+            continue;
+        }
+        let tokens = || lines.iter().flat_map(|line| &line.tokens);
+        spend(checks_left, tokens().count())?;
+        let has_text = |area: Bounds| {
+            tokens().any(|token| {
+                let (x, y) = center(token.bounds);
+                let is_inside =
+                    (area.left..area.right).contains(&x) && (area.bottom..area.top).contains(&y);
+                !token.hidden && is_inside
+            })
+        };
+        if area.is_some_and(has_text) {
+            borders.extend(group);
+        }
+    }
+    Some(borders)
+}
+
+fn center(area: Bounds) -> (f32, f32) {
+    let (x, y) = (area.left + area.right, area.bottom + area.top);
+    (x / 2.0, y / 2.0)
+}
+
+/// Whether some lines form more than one box, in rows and columns. Then each row has a corner in each
+/// column. The outline of a plus sign has not.
+fn is_grid(sides: &[&Rule]) -> bool {
+    let first = sides[0];
+    let (across, up) = (first.to.0 - first.from.0, first.to.1 - first.from.1);
+    let length = length(first);
+    let corners = sides.iter().flat_map(|side| [side.from, side.to]);
+    // The page can be crooked, so this measures along the first side.
+    let corners: Vec<[f32; 2]> = corners
+        .map(|(x, y)| {
+            [
+                (x * across + y * up) / length,
+                (y * across - x * up) / length,
+            ]
+        })
+        .collect();
+    let [columns, rows] = [0, 1].map(|axis| {
+        let mut places: Vec<f32> = corners.iter().map(|corner| corner[axis]).collect();
+        places.sort_by(f32::total_cmp);
+        places.dedup_by(|b, a| *b - *a < 1.0);
+        places
+    });
+    let index = |places: &[f32], place: f32| places.partition_point(|other| *other <= place);
+    let filled: HashSet<_> = corners
+        .iter()
+        .map(|corner| (index(&columns, corner[0]), index(&rows, corner[1])))
+        .collect();
+    filled.len() > 4 && filled.len() == columns.len() * rows.len()
+}
+
+/// Boxes along a line. A sloping line needs more of them, because each one rises by at most a pixel.
+/// A round corner is one box.
+fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
+    let (from, across, up) = (rule.from, rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
+    let rise = if rule.is_curve {
+        0.0
+    } else {
+        across.abs().min(up.abs())
+    };
+    let count = (rise * scale).ceil().clamp(1.0, MOST_PIXELS) as usize;
+    let at = move |step: usize| {
+        let part = step as f32 / count as f32;
+        (from.0 + part * across, from.1 + part * up)
+    };
+    (0..count).map(move |step| {
+        box_of(&Rule {
+            from: at(step),
+            to: at(step + 1),
+            is_curve: false,
+            width: 0.0,
+        })
+    })
+}
+
+fn length(rule: &Rule) -> f32 {
+    (rule.to.0 - rule.from.0).hypot(rule.to.1 - rule.from.1)
+}
+
+fn box_of(rule: &Rule) -> Bounds {
+    Bounds {
+        left: rule.from.0.min(rule.to.0),
+        bottom: rule.from.1.min(rule.to.1),
+        right: rule.from.0.max(rule.to.0),
+        top: rule.from.1.max(rule.to.1),
+    }
+}
+
+fn point(at: (f32, f32)) -> Rule {
+    Rule {
+        from: at,
+        to: at,
+        is_curve: false,
+        width: 0.0,
+    }
+}
+
+/// The letters in each square of the page.
+struct LettersByPlace<'a>(HashMap<(i32, i32), Vec<&'a Letter>>);
+
+impl<'a> LettersByPlace<'a> {
+    /// The side of a square, in points.
+    const SIDE: f32 = 16.0;
+
+    fn new(letters: &'a [Letter]) -> Self {
+        let mut squares: HashMap<_, Vec<_>> = HashMap::new();
+        for letter in letters {
+            let (x, y) = center(letter.area);
+            let square = (Self::square(x), Self::square(y));
+            squares.entry(square).or_default().push(letter);
+        }
+        Self(squares)
+    }
+
+    fn square(length: f32) -> i32 {
+        (length / Self::SIDE).floor() as i32
+    }
+
+    /// The letters in an area of the page, also those of other words. Nothing if that takes too much
+    /// work.
+    fn inside(&self, area: Bounds, page: Bounds, rules: &mut Rules) -> Option<Vec<&Letter>> {
+        let mut found = Vec::new();
+        for column in
+            Self::square(area.left.max(page.left))..=Self::square(area.right.min(page.right))
+        {
+            for row in
+                Self::square(area.bottom.max(page.bottom))..=Self::square(area.top.min(page.top))
+            {
+                let letters = self.0.get(&(column, row)).map_or(&[][..], |found| found);
+                rules.spend(1 + letters.len())?;
+                found.extend(letters.iter().filter(|letter| {
+                    let (x, y) = center(letter.area);
+                    (area.left..area.right).contains(&x) && (area.bottom..area.top).contains(&y)
+                }));
+            }
+        }
+        Some(found)
+    }
+}
+
+/// Whether the page shows a line through a word. Nothing if that takes too much work.
+fn is_struck_out(
+    token: &Token,
+    quarter_turns: usize,
+    letters: &LettersByPlace,
+    small_size: f32,
+    rules: &mut Rules,
+    drawing: &Drawing,
+) -> Option<bool> {
+    let area = token.bounds.turned_upright(quarter_turns);
+    let (width, height) = (area.right - area.left, area.top - area.bottom);
+    let near = rules.between(token.bounds.bottom, token.bounds.top)?;
+    if near.is_empty() {
+        return Some(false);
+    }
+    let found = letters.inside(token.bounds, drawing.page, rules)?;
+    // The first letter can be a raised digit, and a letter that reaches out of the word belongs to
+    // a watermark behind it.
+    let is_of_word = |letter: &&&Letter| {
+        let all = letter.area.union(token.bounds);
+        let bounds = token.bounds;
+        all.top - all.bottom < bounds.top - bounds.bottom + 0.1
+            && all.right - all.left < bounds.right - bounds.left + 0.1
+    };
+    let of_word = found.iter().filter(is_of_word);
+    let letter = of_word.max_by(|a, b| a.size.total_cmp(&b.size));
+    let watermark_size = WATERMARK_SIZE.max(WATERMARK_RATIO * small_size);
+    if letter.is_some_and(|letter| letter.size >= watermark_size) {
+        return Some(false);
+    }
+    let middle = (area.left + area.right) / 2.0;
+    let text_slope = letter.map_or(0.0, |letter| letter.slope);
+    // The line that the word stands on, at the middle of the word. A form field has no letters.
+    let (base, size) = letter.map_or((area.bottom, height), |letter| {
+        let place = letter.area.turned_upright(quarter_turns);
+        let rise = letter.slope * (middle - place.left);
+        (place.bottom + letter.base + rise, letter.size)
+    });
+    for rule in near {
+        let upright = |at: (f32, f32)| {
+            let at = box_of(&point(at)).turned_upright(quarter_turns);
+            (at.left, at.bottom)
+        };
+        let (mut a, mut b) = (upright(rule.from), upright(rule.to));
+        if a.0 > b.0 {
+            (a, b) = (b, a);
+        }
+        let slope = (b.1 - a.1) / (b.0 - a.0);
+        let covered = b.0.min(area.right) - a.0.max(area.left);
+        let line_at = |x: f32| a.1 + slope * (x - a.0);
+        // Above the line of the text, in sizes of the font.
+        let place = (line_at(middle) - base) / size;
+        let is_near = (slope - text_slope).abs() < 0.3
+            && covered > 0.5 * width
+            && (-0.3..1.2).contains(&place);
+        if !is_near {
+            continue;
+        }
+        // The line also shows in the gaps beside the word, where letters leave no ink.
+        let gap = 0.2 * size;
+        let (left, right) = (a.0.max(area.left - gap), b.0.min(area.right + gap));
+        let steps = drawing.steps(width + 2.0 * gap);
+        rules.spend(2 * steps)?;
+        // The colors at a distance above the line.
+        let colors = |left: f32, right: f32, above: f32| -> Vec<[u8; 3]> {
+            let points = (0..steps).map(|step| {
+                let x = left + (step as f32 + 0.5) / steps as f32 * (right - left);
+                let at = box_of(&point((x, line_at(x) + above)));
+                let at = turned_back(at, quarter_turns);
+                (at.left, at.bottom)
+            });
+            points.filter_map(|at| drawing.color_at(at)).collect()
+        };
+
+        // A thick line gives one color where each letter has ink. The letters on a highlight or in
+        // a dark box interrupt it.
+        let across = |height: f32| {
+            let (left, right) = (left.min(area.left), right.max(area.right));
+            colors(left, right, (height - place) * size)
+        };
+        let solid: Vec<[u8; 3]> = [0.25, 0.4]
+            .into_iter()
+            .filter_map(|height| {
+                let through = across(height);
+                let color = most_common(through.iter().copied())?;
+                // The thinnest letters are one pixel wide.
+                (share(&through, color) == 1.0).then_some(color)
+            })
+            .collect();
+        if letter.is_some() && !solid.is_empty() {
+            // Raised digits have no ink there, so the line must also end above and below.
+            rules.spend(2 * steps)?;
+            let around = [-0.28, 0.85].map(|height| most_common(across(height)));
+            let ends = |color: &[u8; 3]| {
+                let mut others = around.iter().flatten();
+                others.all(|other| difference(*other, *color) > INK)
+            };
+            if solid.iter().any(ends) {
+                return Some(true);
+            }
+        }
+
+        // A thin line has the same background above and below. The side of a highlight does not.
+        if !(0.12..0.62).contains(&place) {
+            continue;
+        }
+        rules.spend(9 * steps)?;
+        let on_line = [-0.5, 0.0, 0.5].map(|above| colors(left, right, above));
+        let is_thin = [0.1, 0.2, 0.3].into_iter().any(|distance| {
+            let distance = (distance * size).max(1.0);
+            let beside = [distance, -distance].map(|above| colors(left, right, above));
+            // The background shows between the letters.
+            let in_gaps = |colors: &Vec<[u8; 3]>| {
+                let gap = (colors.len() as f32 * gap / (right - left)) as usize;
+                let last = colors.len().saturating_sub(gap.max(1));
+                [&colors[..gap.min(last)], &colors[last..]].concat()
+            };
+            let background = most_common(beside.iter().flat_map(in_gaps));
+            background.is_some_and(|background| {
+                let is_covered =
+                    |line: &Vec<_>| !line.is_empty() && share(line, background) <= 0.05;
+                beside.iter().all(|side| share(side, background) >= 0.1)
+                    && on_line.iter().any(is_covered)
+            })
+        });
+        if is_thin {
+            return Some(true);
+        }
+    }
+    Some(false)
+}

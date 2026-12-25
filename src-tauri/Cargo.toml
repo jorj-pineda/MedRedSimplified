@@ -33,6 +33,10 @@ opt-level = 3
 [profile.dev.package.memchr]
 opt-level = 3
 
+# Without this, checking every pixel of a page is slow in test builds.
+[profile.dev.package.extraction]
+opt-level = 3
+
 # Without this, the tests of the `ocr` crate need several seconds for each page.
 [profile.dev.package.oar-ocr]
 opt-level = 3

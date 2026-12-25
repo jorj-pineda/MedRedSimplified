@@ -6,6 +6,7 @@ mod layout;
 mod order;
 mod repeats;
 mod rules;
+mod unread;
 
 use std::fmt;
 use std::path::Path;
@@ -13,6 +14,7 @@ use std::path::Path;
 use layout::{Field, FieldValue, Glyph, Item};
 use pdfium_render::prelude::*;
 use rules::{Rule, Rules};
+use unread::{Drawing, Letter, Shown};
 
 /// Stands in for a character that the PDF draws but does not identify.
 pub const UNKNOWN_CHARACTER: char = '\u{FFFD}';
@@ -35,6 +37,11 @@ pub struct Page {
     /// text cannot show which cells belong together: one test with results in two units looks the
     /// same as two tests.
     pub lines: Vec<Line>,
+    /// Areas that a person must read on the page itself: scans, pictures, handwriting, drawn check
+    /// boxes, comments, and text that is covered, too pale, or struck out. This is one box for the whole page
+    /// if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
+    /// and other drawings count too. An area can miss small marks, and marks on top of text.
+    pub unread: Vec<Bounds>,
 }
 
 pub struct Line {
@@ -211,6 +218,8 @@ fn open_error(error: PdfiumError) -> PdfError {
 fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, PdfiumError> {
     let (width, height) = (page.width().value, page.height().value);
     let drawn = Placement::on_drawn_page(page)?;
+    // The steps below change the copy of the page in memory.
+    let drawing = Drawing::new(page);
     let page_turns = match page.rotation()? {
         PdfPageRenderRotation::None => 0,
         PdfPageRenderRotation::Degrees90 => 1,
@@ -221,6 +230,7 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
     order::number_text(page)?;
     let rules = rules::read_rules(page, checks_left)?;
     let mut lines = Vec::new();
+    let mut letters = Vec::new();
     // The fields go with the first text only.
     let mut fields = Some(read_fields(page, page_turns != 0)?);
     for turns in directions(page, page_turns)? {
@@ -236,28 +246,60 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
         let turn = |rule: &Rule| Rule {
             from: upright.point(rule.from.0, rule.from.1),
             to: upright.point(rule.to.0, rule.to.1),
+            ..*rule
         };
         let list = rules.as_ref().map(|rules| rules.iter().map(turn).collect());
-        let mut found = read_lines(read_items(page, turns)?, Rules::new(list, checks_left));
+        let items = read_items(page, turns)?;
+        let stored = Placement::turned(4 - turns);
+        let line_turns = (turns + 4 - page_turns) % 4;
+        letters.extend(items.iter().filter_map(|item| match item {
+            Item::Glyph(glyph) if !glyph.hidden => Some(Letter {
+                value: glyph.value,
+                area: drawn.area(stored.area(glyph.area)),
+                quarter_turns: line_turns,
+                base: glyph.baseline - glyph.area.bottom,
+                slope: glyph.slope,
+                size: glyph.size,
+            }),
+            _ => None,
+        }));
+        let mut found = read_lines(items, Rules::new(list, checks_left));
         if let Some(mut fields) = fields.take() {
             for field in &mut fields {
                 field.area = field.area.map(|area| area.turned_upright(turns));
             }
             found = layout::add_fields(found, fields);
         }
-        let stored = Placement::turned(4 - turns);
         for line in &mut found {
-            line.quarter_turns = (turns + 4 - page_turns) % 4;
+            line.quarter_turns = line_turns;
             for token in &mut line.tokens {
                 token.bounds = drawn.area(stored.area(token.bounds));
             }
         }
         lines.extend(found);
     }
+    let place = |rule: &Rule| Rule {
+        from: drawn.point(rule.from.0, rule.from.1),
+        to: drawn.point(rule.to.0, rule.to.1),
+        ..*rule
+    };
+    let rules: Option<Vec<Rule>> = rules.map(|rules| rules.iter().map(place).collect());
+    let notes = read_notes(page, page_turns != 0)
+        .map(|notes| notes.iter().map(|area| drawn.area(*area)).collect());
+    let unread = unread::unread_areas(Shown {
+        drawing,
+        size: (width, height),
+        lines: &lines,
+        letters: &letters,
+        rules,
+        notes,
+        checks_left,
+    });
     Ok(Page {
         width,
         height,
         lines,
+        unread,
     })
 }
 
@@ -530,6 +572,32 @@ fn read_fields(page: &PdfPage, is_turned: bool) -> Result<Vec<Field>, PdfiumErro
         fields.push(Field { value, area });
     }
     Ok(fields)
+}
+
+/// Places where a reader program drew or wrote something on the page, such as a line through a
+/// word. Fields, typed notes and stamps are part of the text already.
+fn read_notes(page: &PdfPage, is_turned: bool) -> Result<Vec<Bounds>, PdfiumError> {
+    use PdfPageAnnotationType::*;
+    let mut notes = Vec::new();
+    for annotation in page.annotations().iter() {
+        let has_comment = annotation.contents().is_some_and(|text| !text.is_empty());
+        let is_known = match annotation.annotation_type() {
+            Link | Popup | Widget | FreeText | Stamp => true,
+            Highlight | Underline => !has_comment,
+            _ => false,
+        };
+        if is_known || annotation.is_hidden() || annotation.is_printable_but_not_viewable() {
+            continue;
+        }
+        // A note can stay upright when its page turns, and then it is drawn somewhere else.
+        if is_turned && !annotation.is_rotatable() {
+            return Err(PdfiumError::PdfiumLibraryInternalError(
+                PdfiumInternalError::Unknown,
+            ));
+        }
+        notes.push(annotation.bounds()?.into());
+    }
+    Ok(notes)
 }
 
 fn join_halves(first: &PdfPageTextChar, second: &PdfPageTextChar) -> Option<char> {

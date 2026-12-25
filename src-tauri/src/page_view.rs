@@ -254,6 +254,7 @@ mod tests {
             width: 612.0,
             height: 792.0,
             lines,
+            unread: Vec::new(),
         }
     }
 

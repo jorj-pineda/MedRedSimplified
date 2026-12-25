@@ -69,7 +69,7 @@ impl<'a> Rules<'a> {
     }
 
     /// The lines that can touch this range of heights. Nothing if too much work is done already.
-    fn between(&mut self, bottom: f32, top: f32) -> Option<Vec<Rule>> {
+    pub fn between(&mut self, bottom: f32, top: f32) -> Option<Vec<Rule>> {
         let first = self.strip_at(bottom);
         // Damaged positions can put the top below the bottom.
         let last = self.strip_at(top).max(first);
@@ -88,10 +88,14 @@ impl<'a> Rules<'a> {
         }
         Some(found)
     }
+
+    pub fn spend(&mut self, checks: usize) -> Option<()> {
+        spend(self.checks_left, checks)
+    }
 }
 
 /// Uses up this much work. Nothing if less is left.
-fn spend(checks_left: &mut usize, checks: usize) -> Option<()> {
+pub fn spend(checks_left: &mut usize, checks: usize) -> Option<()> {
     *checks_left = checks_left.checked_sub(checks)?;
     Some(())
 }
@@ -101,6 +105,10 @@ fn spend(checks_left: &mut usize, checks: usize) -> Option<()> {
 pub struct Rule {
     pub from: (f32, f32),
     pub to: (f32, f32),
+    /// The line joins the ends of a curve.
+    pub is_curve: bool,
+    /// How wide the page draws it. The sides of a filled shape have no width.
+    pub width: f32,
 }
 
 impl Rule {
@@ -296,13 +304,25 @@ fn read_group(
             if spend(checks_left, checks).is_none() {
                 return Ok(false);
             }
-            read_path(path, is_filled, path.matrix()?.multiply(to_page), rules);
+            let to_page = path.matrix()?.multiply(to_page);
+            let width = if is_stroked {
+                path.stroke_width()?.value * to_page.a().hypot(to_page.b())
+            } else {
+                0.0
+            };
+            read_path(path, is_filled, width, to_page, rules);
         }
     }
     Ok(true)
 }
 
-fn read_path(path: &PdfPagePathObject, is_filled: bool, to_page: PdfMatrix, rules: &mut Vec<Rule>) {
+fn read_path(
+    path: &PdfPagePathObject,
+    is_filled: bool,
+    width: f32,
+    to_page: PdfMatrix,
+    rules: &mut Vec<Rule>,
+) {
     let mut start = (0.0, 0.0);
     let mut last = start;
     let mut curve_points = 0;
@@ -321,6 +341,8 @@ fn read_path(path: &PdfPagePathObject, is_filled: bool, to_page: PdfMatrix, rule
                 rules.push(Rule {
                     from: last,
                     to: start,
+                    is_curve: false,
+                    width,
                 });
             }
             start = point;
@@ -328,6 +350,8 @@ fn read_path(path: &PdfPagePathObject, is_filled: bool, to_page: PdfMatrix, rule
             rules.push(Rule {
                 from: last,
                 to: point,
+                is_curve: segment.segment_type() == PdfPathSegmentType::BezierTo,
+                width,
             });
         }
         last = point;
@@ -336,6 +360,8 @@ fn read_path(path: &PdfPagePathObject, is_filled: bool, to_page: PdfMatrix, rule
         rules.push(Rule {
             from: last,
             to: start,
+            is_curve: false,
+            width,
         });
     }
 }
