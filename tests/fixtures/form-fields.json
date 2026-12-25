@@ -1,0 +1,56 @@
+{
+  "date_order": "month_first",
+  "values": [
+    {
+      "kind": "drug",
+      "text": "Lisinopril",
+      "page": 1,
+      "line": 3,
+      "start": 10
+    },
+    {
+      "kind": "dose",
+      "text": "10 mg",
+      "page": 1,
+      "line": 4,
+      "start": 10
+    },
+    {
+      "kind": "frequency",
+      "text": "once daily",
+      "page": 1,
+      "line": 5,
+      "start": 11
+    },
+    {
+      "kind": "date",
+      "text": "04/15/2026",
+      "page": 1,
+      "line": 6,
+      "start": 12
+    },
+    {
+      "kind": "negation",
+      "text": "Do not",
+      "page": 1,
+      "line": 8,
+      "start": 2
+    },
+    {
+      "kind": "duration",
+      "text": "48 hours",
+      "page": 1,
+      "line": 8,
+      "start": 19
+    },
+    {
+      "kind": "duration",
+      "text": "3 days",
+      "page": 1,
+      "line": 9,
+      "start": 18
+    }
+  ],
+  "checklist": [],
+  "lab_results": []
+}

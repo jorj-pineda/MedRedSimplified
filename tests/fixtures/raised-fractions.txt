@@ -1,0 +1,7 @@
+Synthetic test document. The patient and all details are invented.
+Example Valley Hospital: Medicine Changes
+Metoprolol tartrate 25 mg: take 1/2 tablet twice a day.
+Warfarin 5 mg: take 1 1/2 tablets every evening.
+Furosemide 40 mg: take 1/2 tablet every morning.
+Levothyroxine 50 mcg: take 1½ tablets every morning.
+Call the clinic if you have questions.
