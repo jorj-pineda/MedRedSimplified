@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod closing;
+#[cfg(test)]
+mod development;
 mod document;
 mod doses;
 mod page_view;
