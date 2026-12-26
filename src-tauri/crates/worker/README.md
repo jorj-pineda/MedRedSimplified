@@ -112,10 +112,10 @@ The app starts the worker in an AppContainer without capabilities, and puts it i
 
 **What needs care:**
 
-- **Nobody has run this on Windows 11**, on a slow computer, with an installer, or as a user without administrator rights. GitHub's machine uses an administrator.
+- **Nobody has run this on Windows 11**, on a slow computer, or with an installer. CI uses an administrator. By hand, on GitHub's machine, the app's document tests also passed as a new user without administrator rights, with the app copied to "Program Files" and to that user's `AppData\Local`.
 - **Windows keeps a folder and settings for the container** in `AppData\Local\Packages` and the registry. They hold no document text, but an uninstaller should delete them.
 - **The tests try selected routes,** like on macOS. They do not prove that no other route exists.
-- **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files. If it may not do that, it opens no PDF.
+- **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files. It opens no PDF where that is impossible, such as on many USB sticks, network drives, and read-only disks.
 - **There is no test for DNS**, because Windows answers for the computer's own name even in the sandbox. A real lookup was blocked in [the earlier experiment](../../../docs/network-blocking.md#windows-server-2025).
 - **No test asks Windows to open a link.** The shell test starts `curl` through the same function.
 - **An AppContainer can still read system files** and talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.

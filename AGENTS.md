@@ -90,7 +90,7 @@ Items marked "planned" do not exist yet.
 .
 ├── src-tauri/
 │   ├── src/              App entry point, document.rs, which opens files and answers the frontend, reader.rs, which reads PDFs
-│   │                     in a separate process without access to files or the network, page_view.rs, which places
+│   │                     in a separate process without access to the user's files or the network, page_view.rs, which places
 │   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together
 │   │                     and the line that each part depends on, doses.rs, which finds the lines about a medicine that do not
 │   │                     say if the reader still takes it, translation.rs, which loads the model and sends each verified
