@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use extraction::{Line, MAX_PAGES, Page, PdfError, PdfReader, UNKNOWN_CHARACTER};
+use extraction::{Line, MAX_PAGES, Page, PdfError, PdfReader, Token, UNKNOWN_CHARACTER};
 use serde_json::Value;
 
 static READER: LazyLock<PdfReader> = LazyLock::new(|| {
@@ -2521,5 +2521,118 @@ fn finds_the_bold_headings_of_the_test_documents() {
     for (name, expected) in headings {
         let found = bold_words(&fixture(&format!("{name}.pdf"))).join(" ");
         assert_eq!(found, expected, "{name}");
+    }
+}
+
+/// Four medicines, 14 points apart. The rows are from 647 to 709 points high.
+const MEDICINES: &str = "BT 0 g /F1 10 Tf 14 TL 60 700 Td (Take Zorvexa 5 mg BID) Tj T*
+    (Take Aspirin 81 mg BID) Tj T* (Take Lisinopril 10 mg BID) Tj T* (Stop Metoprolol 25 mg BID) Tj ET ";
+
+/// The first word of each medicine that has an unread area over some of its words.
+fn marked_medicines(drawn: &str) -> Vec<String> {
+    let page = &read(&small_pdf(&format!("{MEDICINES}{drawn}")))[0];
+    let is_marked = |token: &Token| {
+        let word = token.bounds;
+        page.unread.iter().any(|area| {
+            area.left < word.right
+                && area.right > word.left
+                && area.bottom < word.top
+                && area.top > word.bottom
+        })
+    };
+    let marked = page.lines.iter();
+    let marked = marked.filter(|line| line.tokens.iter().any(is_marked));
+    marked.map(|line| line.tokens[1].text.clone()).collect()
+}
+
+#[test]
+fn finds_medicines_that_are_crossed_out() {
+    let all = ["Zorvexa", "Aspirin", "Lisinopril", "Metoprolol"];
+    for (name, drawn, expected) in [
+        (
+            "an X",
+            "55 652 m 190 712 l S 55 712 m 190 652 l S",
+            &all[..],
+        ),
+        ("a slash", "55 652 m 190 712 l S", &all),
+        (
+            "two lines side by side",
+            "100 712 m 150 690 l S 110 694 m 180 652 l S",
+            &all,
+        ),
+        ("a thin slash", "0 w 55 652 m 190 712 l S", &all),
+        ("a steep line", "100 652 m 108 712 l S", &all),
+        ("a dashed slash", "[3 2] 0 d 55 652 m 190 712 l S", &all),
+        ("a slash through a dose", "128 696 m 146 710 l S", &all[..1]),
+        (
+            "a zigzag",
+            "100 700 m 104 709 l 108 699 l 112 709 l 116 699 l 120 709 l S",
+            &all[..1],
+        ),
+        (
+            "a scribble",
+            "90 684 m 92 695 94 682 97 692 c 99 695 101 682 104 684 c 106 695 108 682 111 692 c S",
+            &all[1..2],
+        ),
+        (
+            "one curve",
+            "60 700 m 90 712 130 694 180 706 c S",
+            &all[..1],
+        ),
+        (
+            "a tight circle",
+            "125 703.5 m 125 710 160 710 160 703.5 c 160 697 125 697 125 703.5 c S",
+            &all[..1],
+        ),
+    ] {
+        assert_eq!(marked_medicines(drawn), expected, "{name}");
+    }
+}
+
+#[test]
+fn makes_one_area_of_an_x_and_the_text_under_it() {
+    let x = "55 652 m 190 712 l S 55 712 m 190 652 l S";
+    let page = &read(&small_pdf(&format!("{MEDICINES}{x}")))[0];
+    let [area] = page.unread[..] else {
+        panic!("{} areas", page.unread.len());
+    };
+    let found = [area.left, area.bottom, area.right, area.top];
+    for (found, expected) in found.into_iter().zip([55.0, 652.0, 190.0, 712.0]) {
+        assert!((found - expected).abs() < 3.0, "{found} {expected}");
+    }
+}
+
+#[test]
+fn finds_a_short_line_through_any_letter() {
+    for x in 85..118 {
+        let line = format!("{x} 700 m {}.5 706 l S", x);
+        assert_eq!(marked_medicines(&line), ["Zorvexa"], "{x}");
+    }
+}
+
+#[test]
+fn does_not_take_other_lines_for_a_mark() {
+    for (name, drawn) in [
+        ("a line beside the text", "200 652 m 300 712 l S"),
+        ("a line under a word", "60 698 m 83 698.6 l S"),
+        (
+            "the side of a color",
+            ".9 g 0 792 m 612 792 l 612 715 l 0 640 l h f",
+        ),
+        ("a round box", "50 698 m 50 712 200 712 200 698 c S"),
+        (
+            "a table",
+            "55 712 m 190 712 l S 55 698 m 190 698 l S 100 712 m 100 652 l S",
+        ),
+    ] {
+        // The side of a color is drawn below the text.
+        let page = &read(&small_pdf(&format!("q {drawn} Q {MEDICINES}")))[0];
+        for area in &page.unread {
+            let height = area.top - area.bottom;
+            assert!(height < 75.0, "{name}");
+        }
+        if name != "the side of a color" {
+            assert_eq!(marked_medicines(drawn), [""; 0], "{name}");
+        }
     }
 }
