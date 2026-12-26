@@ -328,6 +328,7 @@ fn read_page(
             pages,
             index,
             rotation,
+            drawn: &drawn,
         },
         rules,
         notes,

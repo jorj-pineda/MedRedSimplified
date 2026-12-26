@@ -49,7 +49,7 @@ Of the 45 values that are mixed, lost, or split, the app marks 4 for the person 
 ## Fixed
 
 - **An old dose under a white box was shown as if it were current** (`mixed-pages`, page 1). The page says `Warfarin 2 mg tablet. Take 1 tablet every evening.`, printed over `7.5 mg tablet. Take 2 tablets every evening.` The app now shows `CONTINUE: Warfarin � � � � � � � �`, and a note that explains the symbol and says to check the original page. The right dose still comes last, after the page number, without the name of the medicine.
-- **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `patient may take ibuprofen 800 mg TID`.
+- **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
 
 ## Problems, worst first
 
