@@ -5,12 +5,14 @@
 //! this takes the text out of a copy of the page and draws it again. If nothing changes where a letter
 //! stands, nobody can see that letter.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::ptr;
 
 use pdfium_render::prelude::*;
 
 use crate::order;
-use crate::repeats::Piece;
+use crate::removal::{Covering, find_gone};
+use crate::repeats::{NEIGHBORS, Piece};
 use crate::rules::{Rules, spend};
 use crate::unread::{Drawing, Letter, LettersByPlace, center};
 use crate::{Bounds, Glyph, Placement, UNKNOWN_CHARACTER, quarter_turns_of, read_glyph};
@@ -22,11 +24,18 @@ const MOST_DRAWINGS: usize = 12;
 const MOST_LETTERS: usize = 100;
 
 /// How far the hidden text moves, in points. The page does not reach there.
-const FAR_AWAY: f32 = 100_000.0;
+pub const FAR_AWAY: f32 = 100_000.0;
 
 /// How far apart the same letter in two pieces of text can start to count as one, compared with its
 /// size.
 const SAME_LETTER: f32 = 0.2;
+
+/// The letters of a word stand closer to each other, compared with their size. The narrowest space is
+/// a little wider.
+const WORD_GAP: f32 = 0.2;
+
+/// A number this close to the rest of a word can belong to it, also in a font with wide spaces.
+const NUMBER_GAP: f32 = 0.7;
 
 /// A page of the PDF, to open a new copy of it.
 #[derive(Clone, Copy)]
@@ -38,8 +47,10 @@ pub struct Source<'a> {
     pub drawn: &'a Placement,
 }
 
-/// The places in the list of the letters that other text stands on and that nobody can see, and those
-/// of the letters of text that PDFium does not read as a whole. Nothing if that takes too much work.
+/// The places in the list of the letters that nobody may trust. Those are letters that other text
+/// stands on and that nobody can see, letters of text that PDFium does not read as a whole, different
+/// letters that the page shows on each other, and the text at all of these. Nothing if that takes too
+/// much work.
 /// `letters_of` has the places of the letters of each token, and `read` the number of each piece of
 /// text that PDFium reads.
 pub fn covered_letters(
@@ -59,6 +70,8 @@ pub fn covered_letters(
     let mut shared: Vec<(usize, HashSet<u32>)> = Vec::new();
     // Pieces of text that no other piece repeats as a whole.
     let mut unique = HashSet::new();
+    let mut covered = Vec::new();
+    let Covering { gone, on_text } = find_gone(drawing, source, checks_left)?;
     let mut work = Rules::new(None, checks_left);
     for (at, letter) in letters.iter().enumerate() {
         if !can_check(letter) {
@@ -79,7 +92,10 @@ pub fn covered_letters(
         {
             unique.insert(letter.order);
         }
-        if !on_it.is_empty() {
+        if on_it.iter().any(|other| are_mixed(letter, other)) {
+            covered.push(at);
+        }
+        if !on_it.is_empty() || on_text.contains(&letter.order) {
             shared.push((at, on_it.iter().map(|other| other.order).collect()));
         }
     }
@@ -101,7 +117,7 @@ pub fn covered_letters(
     pieces.dedup();
     let mut drawings: Vec<HashSet<u32>> = Vec::new();
     for piece in pieces {
-        let others = &apart[&piece];
+        let others = apart.entry(piece).or_default();
         spend(checks_left, others.len() * (drawings.len() + 1))?;
         match drawings
             .iter_mut()
@@ -117,12 +133,10 @@ pub fn covered_letters(
 
     let known = KnownLetters::new(letters, letters_of);
     let mut incomplete: HashSet<u32> = HashSet::new();
-    let mut covered = Vec::new();
+    let mut unseen = Vec::new();
     for hidden in drawings {
         spend(checks_left, drawing.work(drawing.page, 0.0))?;
-        let mut page = source.pages.get(source.index).ok()?;
-        page.set_rotation(source.rotation);
-        page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
+        let mut page = source.page_without(&HashSet::new())?;
         let mut copies = HashSet::new();
         find_copies(page.objects().iter(), &hidden, read, &mut 0, &mut copies);
         let all = hidden.union(&copies).copied().collect();
@@ -166,12 +180,62 @@ pub fn covered_letters(
                 }
             }
         }
-        covered.extend(shared.iter().map(|(at, _)| *at).filter(|at| {
+        unseen.extend(shared.iter().map(|(at, _)| *at).filter(|at| {
             let letter = &letters[*at];
             hidden.contains(&letter.order) && !drawing.has_ink(letter, &changes)
         }));
     }
-    covered.extend((0..letters.len()).filter(|at| incomplete.contains(&letters[*at].order)));
+    let nobody_sees: HashSet<_> = unseen
+        .iter()
+        .map(|at| ptr::from_ref(&letters[*at]))
+        .collect();
+    let is_seen = |letter: &Letter| {
+        !gone.contains(&letter.order) && !nobody_sees.contains(&ptr::from_ref(letter))
+    };
+    // The new dose on an old one can lack a digit, or belong to a part of the old word that the page
+    // still shows. So nobody may trust the text at a letter that nobody sees.
+    let tokens = letters.iter().map(ptr::from_ref).zip(&known.token_of);
+    let tokens: HashMap<*const Letter, &Option<usize>> = tokens.collect();
+    let token_of = |letter: &Letter| tokens.get(&ptr::from_ref(letter));
+    let page = source.page_without(&HashSet::new())?;
+    let mut repeated = HashSet::new();
+    let mut around: HashSet<*const Letter> = HashSet::new();
+    find_repeated(page.objects().iter(), &gone, read, &mut 0, &mut repeated);
+    let mut work = Rules::new(None, checks_left);
+    for letter in letters {
+        let is_incomplete = incomplete.contains(&letter.order);
+        if is_seen(letter) && !is_incomplete {
+            continue;
+        }
+        let near = by_place.inside(
+            grown(letter.area, 2.0 * letter.size),
+            drawing.page,
+            &mut work,
+        )?;
+        let is_copy = |other: &&Letter| is_seen(other) && is_repeat(letter, other);
+        if repeated.contains(&letter.order) || !is_incomplete && near.iter().any(is_copy) {
+            // If "50" covers "5", the "5" is a copy, but the "0" does not get into the same word.
+            let is_apart = |other: &&Letter| {
+                other.value.is_numeric()
+                    && gap(letter, other).abs() < WORD_GAP
+                    && token_of(letter) != token_of(other)
+            };
+            let apart: Vec<_> = near.into_iter().filter(is_apart).collect();
+            if !apart.is_empty() {
+                around.insert(ptr::from_ref(letter));
+                around.extend(apart.into_iter().map(ptr::from_ref));
+            }
+            continue;
+        }
+        let is_at = |other: &&Letter| {
+            let is_word = other.value.is_alphabetic() || other.value == ':';
+            let most = if is_word { WORD_GAP } else { NUMBER_GAP };
+            gap(letter, other) < most
+        };
+        around.extend(near.into_iter().filter(is_at).map(ptr::from_ref));
+    }
+    covered.extend(unseen);
+    covered.extend((0..letters.len()).filter(|at| around.contains(&ptr::from_ref(&letters[*at]))));
     Some(covered)
 }
 
@@ -289,7 +353,7 @@ fn can_check(letter: &Letter) -> bool {
         && letter.area.right - letter.area.left > 0.5
 }
 
-fn grown(area: Bounds, margin: f32) -> Bounds {
+pub fn grown(area: Bounds, margin: f32) -> Bounds {
     Bounds {
         left: area.left - margin,
         bottom: area.bottom - margin,
@@ -298,7 +362,7 @@ fn grown(area: Bounds, margin: f32) -> Bounds {
     }
 }
 
-fn touch(a: Bounds, b: Bounds) -> bool {
+pub fn touch(a: Bounds, b: Bounds) -> bool {
     a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
 }
 
@@ -309,6 +373,78 @@ fn is_repeat(a: &Letter, b: &Letter) -> bool {
 fn is_near((x, y): (f32, f32), letter: &Letter) -> bool {
     let (letter_x, letter_y) = center(letter.area);
     (letter_x - x).hypot(letter_y - y) < SAME_LETTER * letter.size
+}
+
+/// Whether one of them is a letter of a watermark or a large title, and the other one is not. Many
+/// watermarks are only one and a half times as large as the text.
+fn is_much_larger(a: &Letter, b: &Letter) -> bool {
+    a.size.max(b.size) >= 1.5 * a.size.min(b.size)
+}
+
+/// How far apart two letters of a row are, compared with their size. It is negative if they overlap, and
+/// infinite in different rows and beside the large letters of a watermark.
+fn gap(a: &Letter, b: &Letter) -> f32 {
+    let [a_area, b_area] = [a, b].map(|letter| letter.area.turned_upright(a.quarter_turns));
+    let shared = a_area.top.min(b_area.top) - a_area.bottom.max(b_area.bottom);
+    let height = (a_area.top - a_area.bottom).min(b_area.top - b_area.bottom);
+    if shared < 0.5 * height || is_much_larger(a, b) {
+        return f32::INFINITY;
+    }
+    (a_area.left.max(b_area.left) - a_area.right.min(b_area.right)) / a.size.min(b.size)
+}
+
+/// Whether nobody could read this number if the page shows both letters. Bold text has the same letter
+/// twice, and a watermark has much larger letters. In narrow slanted text, letters such as "il" are as
+/// close to each other, but digits are not.
+fn are_mixed(a: &Letter, b: &Letter) -> bool {
+    a.value != b.value
+        && (a.value.is_numeric() || b.value.is_numeric())
+        && !is_much_larger(a, b)
+        && is_near(center(b.area), a)
+}
+
+/// Finds the pieces that nobody can see but that someone drew again in the same place. PDFium leaves
+/// out the second piece, so the first one stands for both.
+fn find_repeated(
+    objects: PdfPageObjectsIterator,
+    gone: &HashSet<u32>,
+    read: &HashSet<u32>,
+    next: &mut u32,
+    repeated: &mut HashSet<u32>,
+) {
+    let mut before: VecDeque<(PdfRect, u32)> = VecDeque::new();
+    for object in objects {
+        if let Some(group) = object.as_x_object_form_object() {
+            find_repeated(group.iter(), gone, read, next, repeated);
+        } else if object.as_text_object().is_some() {
+            let number = *next;
+            *next += 1;
+            let Ok(area) = object.bounds() else {
+                continue;
+            };
+            let area = area.to_rect();
+            if !gone.contains(&number) && !read.contains(&number) {
+                // PDFium also leaves out a piece that only repeats the start, or that stands beside it.
+                let same = before
+                    .iter()
+                    .filter(|(other, _)| is_same_place(&area, other));
+                repeated.extend(same.map(|(_, number)| *number));
+            }
+            if before.len() == NEIGHBORS {
+                before.pop_front();
+            }
+            before.push_back((area, number));
+        }
+    }
+}
+
+fn is_same_place(a: &PdfRect, b: &PdfRect) -> bool {
+    let most = 0.1 * a.height().value.min(a.width().value);
+    let is_near = |a: PdfPoints, b: PdfPoints| (a.value - b.value).abs() < most;
+    is_near(a.left(), b.left())
+        && is_near(a.right(), b.right())
+        && is_near(a.bottom(), b.bottom())
+        && is_near(a.top(), b.top())
 }
 
 /// Finds the text that PDFium leaves out because it repeats one of the `hidden` pieces, such as for
@@ -340,7 +476,7 @@ fn find_copies(
 }
 
 /// Moves these pieces of text to the right.
-fn move_text(
+pub fn move_text(
     objects: PdfPageObjectsIterator,
     pieces: &HashSet<u32>,
     distance: f32,

@@ -153,7 +153,12 @@ impl Drawing {
             right: inner.right + below.right,
             top: inner.top + below.top,
         };
-        let [columns, mut rows] = self.pixels(inner, 0.0);
+        self.has_ink_in(inner, ink)
+    }
+
+    /// Whether some pixels in this area have such a difference.
+    pub fn has_ink_in(&self, area: Bounds, ink: &[u8]) -> bool {
+        let [columns, mut rows] = self.pixels(area, 0.0);
         rows.any(|y| {
             let row = &ink[y * self.width..][columns.clone()];
             row.iter().any(|ink| *ink > READABLE_INK)
@@ -983,7 +988,7 @@ impl<'a> LettersByPlace<'a> {
 
     /// The letters in an area of the page, also those of other words. Nothing if that takes too much
     /// work.
-    pub fn inside(&self, area: Bounds, page: Bounds, rules: &mut Rules) -> Option<Vec<&Letter>> {
+    pub fn inside(&self, area: Bounds, page: Bounds, rules: &mut Rules) -> Option<Vec<&'a Letter>> {
         let mut found = Vec::new();
         for column in
             Self::square(area.left.max(page.left))..=Self::square(area.right.min(page.right))

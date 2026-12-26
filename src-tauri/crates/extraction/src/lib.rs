@@ -5,6 +5,7 @@
 mod covered;
 mod layout;
 mod order;
+mod removal;
 mod repeats;
 mod rules;
 mod unread;
