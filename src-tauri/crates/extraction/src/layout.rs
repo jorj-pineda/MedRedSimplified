@@ -122,9 +122,8 @@ fn last_glyph(items: &[Item]) -> Option<&Glyph> {
 pub fn mark_close_words(items: &mut [Item]) {
     for line in items.split_inclusive_mut(|item| matches!(item, Item::LineEnd)) {
         let gaps: Vec<Option<f32>> = line.windows(2).map(gap_between).collect();
-        let mut sizes: Vec<f32> = gaps.iter().copied().flatten().collect();
-        sizes.sort_by(f32::total_cmp);
-        let usual = sizes.get(sizes.len() / 2).copied().unwrap_or_default();
+        let usual_on_line = usual_gap(&gaps).unwrap_or_default();
+        let usual_in_text = usual_gaps_in_text(line, &gaps, usual_on_line);
         // A label can have another size and places that are not rounded.
         let mut is_rounded = Vec::with_capacity(line.len());
         while is_rounded.len() < line.len() {
@@ -142,19 +141,56 @@ pub fn mark_close_words(items: &mut [Item]) {
         // A few letters say too little, so they follow the rest of the line.
         let is_line_rounded = is_rounded.contains(&Some(true));
         for (at, gap) in gaps.iter().enumerate() {
-            let is_wide = gap.is_some_and(|gap| gap - usual > CLOSE_SPACE);
             let before = at.checked_sub(1).and_then(|before| gaps[before]);
             let after = gaps.get(at + 1).copied().flatten();
-            let mut beside = [before, after].into_iter().flatten().peekable();
-            let stands_alone = beside.peek().is_none();
-            let is_beside_usual = beside.any(|gap| (gap - usual).abs() < 0.02);
+            let is_apart = |usual: f32| {
+                let is_wide = gap.is_some_and(|gap| gap - usual > CLOSE_SPACE);
+                let mut beside = [before, after].into_iter().flatten().peekable();
+                let stands_alone = beside.peek().is_none();
+                is_wide && (stands_alone || beside.any(|gap| (gap - usual).abs() < 0.02))
+            };
             if let Item::Glyph(next) = &mut line[at + 1] {
-                next.may_be_apart = is_wide
-                    && !is_rounded[at].unwrap_or(is_line_rounded)
-                    && (stands_alone || is_beside_usual);
+                next.may_be_apart = !is_rounded[at].unwrap_or(is_line_rounded)
+                    && (is_apart(usual_on_line) || usual_in_text[at].is_some_and(is_apart));
             }
         }
     }
+}
+
+/// For each gap, the usual one in the text that the PDF draws at once, if the line has much wider ones.
+/// A heading with extra room after every letter can share the line with a dose, and then the usual gap
+/// of the line would hide that two words of the dose stand close together.
+fn usual_gaps_in_text(line: &[Item], gaps: &[Option<f32>], on_line: f32) -> Vec<Option<f32>> {
+    // A space has no number, so it belongs to the text before it.
+    let mut order = None;
+    let orders: Vec<Option<u32>> = line
+        .iter()
+        .map(|item| {
+            if let Item::Glyph(glyph) = item {
+                order = Some(glyph.order);
+            }
+            order
+        })
+        .collect();
+    let mut usual = Vec::with_capacity(gaps.len());
+    for text in orders.chunk_by(|a, b| a == b) {
+        let start = usual.len();
+        // The gap after the last letter leads to other text.
+        let inside = &gaps[start..start + text.len() - 1];
+        let has_enough = inside.iter().flatten().count() >= 5;
+        let found = has_enough.then(|| usual_gap(inside)).flatten();
+        let found = found.filter(|usual| on_line - usual.max(0.0) > 0.05);
+        usual.extend(vec![found; text.len() - 1]);
+        usual.push(None);
+    }
+    usual
+}
+
+/// The gap in the middle, if they are sorted.
+fn usual_gap(gaps: &[Option<f32>]) -> Option<f32> {
+    let mut sizes: Vec<f32> = gaps.iter().copied().flatten().collect();
+    sizes.sort_by(f32::total_cmp);
+    sizes.get(sizes.len() / 2).copied()
 }
 
 /// How much wider the space between two words is than the gaps inside them, compared to the text
