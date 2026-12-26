@@ -120,15 +120,15 @@ export const strings: Record<Language, Strings> = {
     hiddenText:
       "This PDF has hidden text on this page. It is not included here, because it may not match what you see.",
     pagesWithUnreadAreas: (pages) =>
-      `Pages with something that the app could not read: ${pages}. It may be only a logo, but check each place on the original page.`,
+      `Pages with something that the app could not read: ${pages}. Check each place on the original page: it may be only a logo, or it may be an instruction.`,
     unreadPages: (pages) =>
-      `Pages that the app could not read or check: ${pages}. Read the original.`,
+      `Pages that the app could not read or check: ${pages}. Read the original, or ask your care team.`,
     unreadPage:
-      "The app could not check this page. The text here may be wrong or incomplete: read the original page.",
+      "The app could not check this page. The text here may be wrong or incomplete. Read the original page, or ask your care team.",
     unreadAreas:
       "The boxes with a dashed border show places with something that the app could not read.",
     unreadLine:
-      "The page shows something here that the app could not read. Read this line on the original page.",
+      "The page shows something here that the app could not read. Read this line on the original page, or ask your care team.",
     mixedLine:
       "Some words on this line may not belong together. Check the original page.",
     unknownCharacter:
@@ -193,15 +193,15 @@ export const strings: Record<Language, Strings> = {
     hiddenText:
       "Este PDF tiene texto oculto en esta página. No se incluye aquí porque puede no coincidir con lo que usted ve.",
     pagesWithUnreadAreas: (pages) =>
-      `Páginas con algo que la aplicación no pudo leer: ${pages}. Puede ser solo un logotipo, pero revise cada lugar en la página original.`,
+      `Páginas con algo que la aplicación no pudo leer: ${pages}. Revise cada lugar en la página original: puede ser solo un logotipo o puede ser una indicación.`,
     unreadPages: (pages) =>
-      `Páginas que la aplicación no pudo leer o revisar: ${pages}. Lea el original.`,
+      `Páginas que la aplicación no pudo leer o revisar: ${pages}. Lea el original o pregunte a su equipo de atención médica.`,
     unreadPage:
-      "La aplicación no pudo revisar esta página. Es posible que este texto tenga errores o esté incompleto: lea la página original.",
+      "La aplicación no pudo revisar esta página. Es posible que este texto tenga errores o esté incompleto. Lea la página original o pregunte a su equipo de atención médica.",
     unreadAreas:
       "Los cuadros con borde de rayas muestran lugares con algo que la aplicación no pudo leer.",
     unreadLine:
-      "Aquí la página muestra algo que la aplicación no pudo leer. Lea esta línea en la página original.",
+      "Aquí la página muestra algo que la aplicación no pudo leer. Lea esta línea en la página original o pregunte a su equipo de atención médica.",
     mixedLine:
       "Es posible que algunas palabras de esta línea no vayan juntas. Revise la página original.",
     unknownCharacter:
