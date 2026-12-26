@@ -170,6 +170,20 @@ pub fn dense_pdf() -> Vec<u8> {
     pdf(&objects)
 }
 
+/// A form field on a turned page, whose place is not known, and one with a control character.
+pub fn pdf_with_unusual_fields() -> Vec<u8> {
+    let field = |rest: &str| format!("<</Type /Annot /Subtype /Widget /FT /Tx /P 3 0 R {rest}>>");
+    pdf(&[
+        "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R 5 0 R] /NeedAppearances true>>>>"
+            .to_string(),
+        "<</Type /Pages /Kids [3 0 R] /Count 1>>".to_string(),
+        "<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate 90 /Annots [4 0 R 5 0 R]>>"
+            .to_string(),
+        field("/F 16 /T (a) /Rect [10 40 250 70] /V (Invented 5 mg)"),
+        field("/T (b) /Rect [10 140 250 170] /V (\\376\\377\\000a\\000\\037\\000b)"),
+    ])
+}
+
 /// Bold text, sideways text, a joined word, and a medicine that is crossed out.
 pub fn pdf_with_marks() -> Vec<u8> {
     let font = "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold>>".to_string();

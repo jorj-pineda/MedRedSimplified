@@ -30,8 +30,9 @@ const MAX_PAGES_ANSWER: u32 = (4
 
 /// The largest page in the PDF 1.7 standard, in points. This is 200 inches.
 const MAX_PAGE_SIZE: f32 = 14_400.0;
-/// Text can lie outside its page, but not this far.
-const MAX_COORDINATE: f32 = 1_000_000.0;
+/// Text can lie outside its page, but not this far. The reader puts a form field with an unknown
+/// place at about -10 million.
+const MAX_COORDINATE: f32 = 16_000_000.0;
 
 pub enum Request {
     /// Keeps the PDF in the worker and reads all its pages.
@@ -504,8 +505,8 @@ mod tests {
         for bounds in [
             [20.0, 10.0, 10.0, 20.0],
             [10.0, 20.0, 20.0, 10.0],
-            [-1e7, 10.0, 20.0, 20.0],
-            [10.0, 10.0, 1e7, 20.0],
+            [-1.7e7, 10.0, 20.0, 20.0],
+            [10.0, 10.0, 1.7e7, 20.0],
             [10.0, 10.0, 20.0, f32::NAN],
         ] {
             assert!(refuses(3, &page(letter, &[&[("5", bounds)]])), "{bounds:?}");

@@ -494,6 +494,13 @@ fn keeps_each_line_of_a_tall_form_field_apart() {
 }
 
 #[test]
+fn shows_a_control_character_in_a_form_field_as_unknown() {
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 300 712]/V<FEFF0035001F0030>";
+    let pages = read(&pdf_with_annotations(ONE_LABEL, &[field]));
+    assert_eq!(text_of(&pages), ["Notes:", "5\u{FFFD}0"]);
+}
+
+#[test]
 fn leaves_out_fields_that_the_page_does_not_show() {
     let empty = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 200 712]";
     let hidden = "/Subtype/Widget/FT/Tx/T(b)/F 2/Rect[100 696 200 712]/V(10 mg)";
