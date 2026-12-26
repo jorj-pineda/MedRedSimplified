@@ -10,8 +10,8 @@ use std::io::{Read, Seek, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::os::windows::io::AsRawHandle;
 use std::process::ExitStatus;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -22,10 +22,17 @@ use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyW};
 /// Long enough for a message that was sent on this computer to arrive.
 const ARRIVAL: Duration = Duration::from_secs(2);
 
+/// Starting a worker goes through the settings of the container. That can fail while a test deletes
+/// some of them.
+static SETTINGS: RwLock<()> = RwLock::new(());
+
 fn try_route(profile: &str, route: &str, target: &str) -> ExitStatus {
     let pdf = fixture("discharge-summary.pdf");
     if profile == SANDBOX {
-        let mut worker = start_probe(profile, route, target).unwrap();
+        let mut worker = {
+            let _unchanged = SETTINGS.read();
+            start_probe(profile, route, target).unwrap()
+        };
         assert!(!worker.open(pdf).unwrap()[0].lines.is_empty());
         worker.draw(0).unwrap();
         return worker.finish().unwrap();
@@ -150,6 +157,7 @@ fn own_storage() {
 
     let key = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Storage\io.github.jorj-pineda.medred-simplified.worker\test";
     is_blocked("own-settings", key);
+    let _changing = SETTINGS.write();
     works_without_sandbox("own-settings", key);
     let name: Vec<u16> = key.encode_utf16().chain([0]).collect();
     // SAFETY: the name ends in a zero.

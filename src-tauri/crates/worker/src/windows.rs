@@ -4,6 +4,7 @@
 use std::ffi::{OsStr, c_void};
 use std::fs::OpenOptions;
 use std::io::{self, ErrorKind, PipeReader, PipeWriter, Read, Write};
+use std::marker::PhantomData;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::ExitStatusExt;
@@ -13,7 +14,7 @@ use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
@@ -610,7 +611,8 @@ pub fn stop() -> ! {
 /// It fails if the user may not change the file.
 pub fn let_worker_read(file: &Path) -> io::Result<()> {
     let container = Container::new()?;
-    let mut everyone = [0u8; SECURITY_MAX_SID_SIZE as usize];
+    // Numbers, because Windows expects an identity at an address that is a multiple of 4.
+    let mut everyone = [0u32; SECURITY_MAX_SID_SIZE.div_ceil(4) as usize];
     let mut size = SECURITY_MAX_SID_SIZE;
     // SAFETY: the pointer and the size describe `everyone`.
     check(unsafe {
@@ -646,12 +648,25 @@ pub fn let_worker_read(file: &Path) -> io::Result<()> {
 pub struct Timed<'a, P> {
     pipe: &'a mut P,
     is_late: Arc<AtomicBool>,
-    /// Dropping this ends the thread.
-    _done: mpsc::Sender<()>,
+    /// Dropping this ends the watching thread.
+    done: Option<mpsc::Sender<()>>,
+    watcher: Option<JoinHandle<()>>,
+    /// Keeps this on the thread that created it, because the other thread watches only that one.
+    _same_thread: PhantomData<*const ()>,
+}
+
+/// Waits until the watching thread has ended. Otherwise, it could end a later, unrelated wait of
+/// this thread, or kill the worker after the answer arrived. It never blocks, so this is short.
+impl<P> Drop for Timed<'_, P> {
+    fn drop(&mut self) {
+        self.done.take();
+        if let Some(watcher) = self.watcher.take() {
+            let _ = watcher.join();
+        }
+    }
 }
 
 impl<'a, P> Timed<'a, P> {
-    /// Use the result only on the thread that calls this.
     pub fn new(pipe: &'a mut P, deadline: Instant, process: &Process) -> Self {
         let (done, wait) = mpsc::channel::<()>();
         let is_late = Arc::new(AtomicBool::new(false));
@@ -686,7 +701,9 @@ impl<'a, P> Timed<'a, P> {
         Self {
             pipe,
             is_late,
-            _done: done,
+            done: Some(done),
+            watcher: started.ok(),
+            _same_thread: PhantomData,
         }
     }
 
@@ -793,6 +810,8 @@ mod tests {
             let result = Timed::new(&mut output, start + wait, &worker).read(&mut [0]);
             let is_late = result.unwrap_err().kind() == ErrorKind::TimedOut;
             assert_eq!(is_late, !ends_early);
+            // The watching thread has its own copy, so it must be gone.
+            assert_eq!(Arc::strong_count(&worker.0), 1);
             assert!(start.elapsed() < Duration::from_secs(10));
             drop((copy, input));
         }
