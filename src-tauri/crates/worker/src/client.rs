@@ -19,29 +19,35 @@ pub enum WorkerError {
     CannotStart,
     /// The worker has no sandbox, or macOS did not confirm that it blocks every route.
     SandboxFailed,
-    /// The worker crashed, was cancelled, or sent a message that makes no sense.
+    /// The worker crashed, was cancelled, used too much memory, or sent a message that makes no sense.
     Stopped,
     TimedOut,
     Pdf(PdfError),
 }
 
-/// The longest time for each step, including sending the request and receiving the whole answer.
+/// The longest time for each step, including sending the request and receiving the whole answer, and
+/// the most memory in bytes.
 #[derive(Clone, Copy)]
-pub struct Timeouts {
+pub struct Limits {
     pub start: Duration,
     pub open: Duration,
     pub draw: Duration,
     pub finish: Duration,
+    pub memory: u64,
 }
 
-/// Guesses with a wide margin: 200 dense pages opened in 8 seconds on an M1 Pro, and the slowest
-/// invented document in about 18.
-pub const TIMEOUTS: Timeouts = Timeouts {
+/// Guesses with a wide margin: 200 dense pages opened in 8 seconds and 102 MB on an M1 Pro, and the
+/// slowest invented document in about 18 seconds.
+pub const LIMITS: Limits = Limits {
     start: Duration::from_secs(10),
     open: Duration::from_secs(180),
     draw: Duration::from_secs(20),
     finish: Duration::from_secs(2),
+    memory: 1_000_000_000,
 };
+
+/// A worker can go above the memory limit for this long.
+const MEMORY_CHECK: Duration = Duration::from_millis(100);
 
 /// One worker process for one document. Dropping it kills the process.
 pub struct Worker {
@@ -49,7 +55,7 @@ pub struct Worker {
     /// Empty once the pipe is closed.
     input: Option<ChildStdin>,
     output: ChildStdout,
-    timeouts: Timeouts,
+    limits: Limits,
     pub pid: u32,
 }
 
@@ -69,11 +75,11 @@ impl Worker {
     pub fn start(program: &Path, library: &Path) -> Result<Self, WorkerError> {
         let mut command = Command::new(program);
         command.arg(library);
-        Self::start_command(command, TIMEOUTS)
+        Self::start_command(command, LIMITS)
     }
 
     /// Returns once macOS confirms that the sandbox of the worker works.
-    pub fn start_command(mut command: Command, timeouts: Timeouts) -> Result<Self, WorkerError> {
+    pub fn start_command(mut command: Command, limits: Limits) -> Result<Self, WorkerError> {
         command
             .env_clear()
             .stdin(Stdio::piped())
@@ -93,10 +99,10 @@ impl Worker {
             pid: child.id(),
             child: Arc::new(Mutex::new(child)),
             input: None,
-            timeouts,
+            limits,
         };
         do_not_block(&input).map_err(|_| WorkerError::CannotStart)?;
-        match worker.receive(Instant::now() + timeouts.start)? {
+        match worker.receive(Instant::now() + limits.start)? {
             Response::Ready => {}
             Response::SandboxFailed => return Err(WorkerError::SandboxFailed),
             Response::Failed(error) => return Err(WorkerError::Pdf(error)),
@@ -107,6 +113,7 @@ impl Worker {
         if !sandbox::confines(worker.pid) || !has_no_children(worker.pid) {
             return Err(WorkerError::SandboxFailed);
         }
+        stop_above(limits.memory, worker.child.clone()).map_err(|_| WorkerError::CannotStart)?;
         // Without this pipe, nothing can send a document.
         worker.input = Some(input);
         Ok(worker)
@@ -117,14 +124,14 @@ impl Worker {
     }
 
     pub fn open(&mut self, pdf: Vec<u8>) -> Result<Vec<Page>, WorkerError> {
-        match self.ask(Request::Open(pdf), self.timeouts.open)? {
+        match self.ask(Request::Open(pdf), self.limits.open)? {
             Response::Pages(pages) => Ok(pages),
             other => Err(self.refuse(other)),
         }
     }
 
     pub fn draw(&mut self, page: u32) -> Result<PageImage, WorkerError> {
-        match self.ask(Request::Draw(page), self.timeouts.draw)? {
+        match self.ask(Request::Draw(page), self.limits.draw)? {
             Response::Image(image) => Ok(image),
             other => Err(self.refuse(other)),
         }
@@ -133,7 +140,7 @@ impl Worker {
     /// Closes the pipe and waits for the worker to end by itself. Kills it if that takes too long.
     pub fn finish(mut self) -> io::Result<ExitStatus> {
         self.input = None;
-        let deadline = Instant::now() + self.timeouts.finish;
+        let deadline = Instant::now() + self.limits.finish;
         while Instant::now() < deadline {
             // This does not hold the lock while it waits, so that `cancel` still works.
             if let Some(status) = self.child.lock().unwrap().try_wait()? {
@@ -186,6 +193,38 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         self.kill();
+    }
+}
+
+/// Watches the worker until it ends, and kills it above the limit. The app measures this itself, so
+/// that a harmful PDF cannot turn it off.
+fn stop_above(limit: u64, child: Arc<Mutex<Child>>) -> io::Result<()> {
+    let watch = move || {
+        loop {
+            thread::sleep(MEMORY_CHECK);
+            let mut child = child.lock().unwrap();
+            // While this says that the worker runs, its number cannot belong to another process.
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            if memory(child.id()).is_none_or(|used| used > limit) {
+                // This fails only when the process has already ended.
+                let _ = child.kill();
+                return;
+            }
+        }
+    };
+    thread::Builder::new().spawn(watch).map(|_| ())
+}
+
+/// The "Memory" that Activity Monitor shows, in bytes.
+fn memory(pid: u32) -> Option<u64> {
+    // SAFETY: the structure holds only numbers, and the pointer is valid during the call.
+    unsafe {
+        let mut usage: libc::rusage_info_v4 = std::mem::zeroed();
+        let pointer = (&raw mut usage).cast();
+        let result = libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V4, pointer);
+        (result == 0).then_some(usage.ri_phys_footprint)
     }
 }
 

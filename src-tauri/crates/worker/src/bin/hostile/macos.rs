@@ -47,6 +47,14 @@ pub fn main() {
             };
             Response::Image(image).write(&mut io::stdout()).unwrap();
         }
+        "fills its memory" => {
+            // It stops at 1 GB, so that a broken limit does not slow the computer down.
+            let mut blocks = Vec::new();
+            for _ in 0..100 {
+                blocks.push(std::hint::black_box(vec![1u8; 10_000_000]));
+            }
+            wait_forever();
+        }
         "writes to stderr" => {
             read_header();
             eprintln!("SYNTHETIC DOCUMENT TEXT");
