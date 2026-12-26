@@ -578,6 +578,7 @@ pub mod tests {
                     bounds,
                     hidden: false,
                     may_be_apart: false,
+                    is_bold: false,
                 });
             }
             if !tokens.is_empty() {
