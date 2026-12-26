@@ -1,0 +1,146 @@
+{
+  "refused": null,
+  "date_order": "ambiguous",
+  "pages": [
+    {
+      "parts": [
+        "Synthetic test document. The patient and all details are invented.",
+        "North Example Hospital: Transfer and Discharge Papers",
+        "Patient: John Doe. MRN: TEST-0006. Discharged: 08/07/2026.",
+        "Medicines",
+        "CONTINUE: Warfarin 2 mg tablet. Take 1 tablet every evening.",
+        "CONTINUE: Amlodipine 5 mg tablet. Take 1 tablet once daily.",
+        "NEW: Omeprazole 20 mg capsule. Take 1 capsule before breakfast.",
+        "The next 2 pages are copies from your other hospital.",
+        "Page 1 of 4"
+      ],
+      "unread": [
+        {
+          "what": "old dose under a white box",
+          "left": 157.3,
+          "bottom": 660.8,
+          "right": 360.9,
+          "top": 670.8
+        }
+      ]
+    },
+    {
+      "parts": [
+        "Synthetic test document. The patient and all details are invented.",
+        "West Example Hospital",
+        "Admitted: 08/01/2026",
+        "Digoxin 0.125 mg: take 1 tablet once daily.",
+        "Do not take digoxin if your pulse is below 60.",
+        "Page 2 of 4"
+      ],
+      "unread": [
+        {
+          "what": "scanned page without a text layer",
+          "left": 0,
+          "bottom": 0,
+          "right": 612.0,
+          "top": 792.0
+        }
+      ]
+    },
+    {
+      "parts": [
+        "Synthetic test document. The patient and all details are invented.",
+        "West Example Hospital: Results",
+        "INR 2.4 goal 2.0-3.0",
+        "Potassium 3.9 mmol/L",
+        "Do not change the dose of warfarin.",
+        "Page 3 of 4"
+      ],
+      "unread": [
+        {
+          "what": "scanned page with hidden text that is wrong",
+          "left": 0,
+          "bottom": 0,
+          "right": 612.0,
+          "top": 792.0
+        }
+      ]
+    },
+    {
+      "parts": [
+        "Synthetic test document. The patient and all details are invented.",
+        "Your follow-up",
+        "INR test: 08/10/2026 at 8:30 AM. Clinic visit: 08/12/2026 at 3:00 PM.",
+        "The pharmacy put this label on the bottle of omeprazole:",
+        "Do not crush or chew. Swallow the capsule whole.",
+        "Call the clinic at 555-0133 if you have questions.",
+        "Page 4 of 4"
+      ],
+      "unread": [
+        {
+          "what": "picture of a label",
+          "left": 54,
+          "bottom": 634.0,
+          "right": 304,
+          "top": 678.0
+        },
+        {
+          "what": "white text",
+          "left": 54,
+          "bottom": 588.0,
+          "right": 302.6,
+          "top": 598.0
+        }
+      ]
+    }
+  ],
+  "values": [
+    {"kind": "label", "text": "Patient:", "page": 1, "part": 3, "start": 0},
+    {"kind": "label", "text": "MRN:", "page": 1, "part": 3, "start": 19},
+    {"kind": "identifier", "text": "TEST-0006", "page": 1, "part": 3, "start": 24, "of": 1, "of_text": "MRN:"},
+    {"kind": "label", "text": "Discharged:", "page": 1, "part": 3, "start": 35},
+    {"kind": "date", "text": "08/07/2026", "page": 1, "part": 3, "start": 47, "of": 3, "of_text": "Discharged:"},
+    {"kind": "status", "text": "CONTINUE", "page": 1, "part": 5, "start": 0, "of": 6, "of_text": "Warfarin"},
+    {"kind": "medicine", "text": "Warfarin", "page": 1, "part": 5, "start": 10},
+    {"kind": "dose", "text": "2 mg", "page": 1, "part": 5, "start": 19, "of": 6, "of_text": "Warfarin"},
+    {"kind": "dose", "text": "1 tablet", "page": 1, "part": 5, "start": 37, "of": 6, "of_text": "Warfarin"},
+    {"kind": "frequency", "text": "every evening", "page": 1, "part": 5, "start": 46, "of": 6, "of_text": "Warfarin"},
+    {"kind": "status", "text": "CONTINUE", "page": 1, "part": 6, "start": 0, "of": 11, "of_text": "Amlodipine"},
+    {"kind": "medicine", "text": "Amlodipine", "page": 1, "part": 6, "start": 10},
+    {"kind": "dose", "text": "5 mg", "page": 1, "part": 6, "start": 21, "of": 11, "of_text": "Amlodipine"},
+    {"kind": "dose", "text": "1 tablet", "page": 1, "part": 6, "start": 39, "of": 11, "of_text": "Amlodipine"},
+    {"kind": "frequency", "text": "once daily", "page": 1, "part": 6, "start": 48, "of": 11, "of_text": "Amlodipine"},
+    {"kind": "status", "text": "NEW", "page": 1, "part": 7, "start": 0, "of": 16, "of_text": "Omeprazole"},
+    {"kind": "medicine", "text": "Omeprazole", "page": 1, "part": 7, "start": 5},
+    {"kind": "dose", "text": "20 mg", "page": 1, "part": 7, "start": 16, "of": 16, "of_text": "Omeprazole"},
+    {"kind": "dose", "text": "1 capsule", "page": 1, "part": 7, "start": 36, "of": 16, "of_text": "Omeprazole"},
+    {"kind": "frequency", "text": "before breakfast", "page": 1, "part": 7, "start": 46, "of": 16, "of_text": "Omeprazole"},
+    {"kind": "page_number", "text": "2 pages", "page": 1, "part": 8, "start": 9},
+    {"kind": "page_number", "text": "Page 1 of 4", "page": 1, "part": 9, "start": 0},
+    {"kind": "label", "text": "Admitted:", "page": 2, "part": 3, "start": 0, "region": 0},
+    {"kind": "date", "text": "08/01/2026", "page": 2, "part": 3, "start": 10, "region": 0, "of": 22, "of_text": "Admitted:"},
+    {"kind": "medicine", "text": "Digoxin", "page": 2, "part": 4, "start": 0, "region": 0},
+    {"kind": "dose", "text": "0.125 mg", "page": 2, "part": 4, "start": 8, "region": 0, "of": 24, "of_text": "Digoxin"},
+    {"kind": "dose", "text": "1 tablet", "page": 2, "part": 4, "start": 23, "region": 0, "of": 24, "of_text": "Digoxin"},
+    {"kind": "frequency", "text": "once daily", "page": 2, "part": 4, "start": 32, "region": 0, "of": 24, "of_text": "Digoxin"},
+    {"kind": "negation", "text": "Do not", "page": 2, "part": 5, "start": 0, "region": 0, "of": 29, "of_text": "digoxin"},
+    {"kind": "medicine", "text": "digoxin", "page": 2, "part": 5, "start": 12, "region": 0},
+    {"kind": "measurement", "text": "60", "page": 2, "part": 5, "start": 43, "region": 0, "of": 29, "of_text": "digoxin"},
+    {"kind": "page_number", "text": "Page 2 of 4", "page": 2, "part": 6, "start": 0, "region": 0},
+    {"kind": "test", "text": "INR", "page": 3, "part": 3, "start": 0, "region": 0},
+    {"kind": "result", "text": "2.4", "page": 3, "part": 3, "start": 4, "region": 0, "of": 32, "of_text": "INR"},
+    {"kind": "label", "text": "goal", "page": 3, "part": 3, "start": 8, "region": 0},
+    {"kind": "range", "text": "2.0-3.0", "page": 3, "part": 3, "start": 13, "region": 0, "of": 32, "of_text": "INR"},
+    {"kind": "test", "text": "Potassium", "page": 3, "part": 4, "start": 0, "region": 0},
+    {"kind": "result", "text": "3.9", "page": 3, "part": 4, "start": 10, "region": 0, "of": 36, "of_text": "Potassium"},
+    {"kind": "unit", "text": "mmol/L", "page": 3, "part": 4, "start": 14, "region": 0, "of": 36, "of_text": "Potassium"},
+    {"kind": "negation", "text": "Do not", "page": 3, "part": 5, "start": 0, "region": 0, "of": 40, "of_text": "warfarin"},
+    {"kind": "medicine", "text": "warfarin", "page": 3, "part": 5, "start": 26, "region": 0},
+    {"kind": "page_number", "text": "Page 3 of 4", "page": 3, "part": 6, "start": 0, "region": 0},
+    {"kind": "label", "text": "INR test", "page": 4, "part": 3, "start": 0},
+    {"kind": "date", "text": "08/10/2026", "page": 4, "part": 3, "start": 10, "of": 42, "of_text": "INR test"},
+    {"kind": "time", "text": "8:30 AM", "page": 4, "part": 3, "start": 24, "of": 42, "of_text": "INR test"},
+    {"kind": "label", "text": "Clinic visit", "page": 4, "part": 3, "start": 33},
+    {"kind": "date", "text": "08/12/2026", "page": 4, "part": 3, "start": 47, "of": 45, "of_text": "Clinic visit"},
+    {"kind": "time", "text": "3:00 PM", "page": 4, "part": 3, "start": 61, "of": 45, "of_text": "Clinic visit"},
+    {"kind": "negation", "text": "Do not", "page": 4, "part": 5, "start": 0, "region": 0},
+    {"kind": "phone", "text": "555-0133", "page": 4, "part": 6, "start": 19},
+    {"kind": "page_number", "text": "Page 4 of 4", "page": 4, "part": 7, "start": 0}
+  ]
+}

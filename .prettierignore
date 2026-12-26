@@ -6,3 +6,6 @@ src-tauri/target/
 
 # Written by scripts/make-fixtures.py
 tests/fixtures/
+
+# Written by scripts/make-development-documents.py
+tests/development/

@@ -1,0 +1,120 @@
+{
+  "refused": null,
+  "date_order": "month_first",
+  "pages": [
+    {
+      "parts": [
+        "Synthetic test document. The patient and all details are invented.",
+        "Example Lakes Clinic: Going Home Form",
+        "Your nurse filled in this form with you.",
+        "Medicine: Amoxicillin How much: 875 mg",
+        "How often: twice a day Last day: 02/17/2026",
+        "Medicine: Loratadine How much: 10 mg",
+        "How often: once daily Last day: 03/01/2026",
+        "Only the checked boxes are for you",
+        "☑ Do not go to work or school until 02/10/2026.",
+        "☐ Stay in bed for 2 days.",
+        "☑ Drink at least 8 cups of water a day.",
+        "☐ Do not eat solid food for 24 hours.",
+        "How to take the pain medicine",
+        "Tramadol 50 mg tablet: take 1/2 tablet every 6 hours as needed.",
+        "If the pain is bad, take 1 1/2 tablets at bedtime. Do not drive after you take it.",
+        "Page 1 of 2"
+      ],
+      "unread": []
+    },
+    {
+      "parts": [
+        "Synthetic test document. The patient and all details are invented.",
+        "Example Lakes Clinic: Test Before Your Next Visit",
+        "The nurse marked these boxes with a pen",
+        "☑ Do not eat or drink after midnight.",
+        "☐ Take your morning medicines with a sip of water.",
+        "☑ Stop metformin 2 days before the test.",
+        "The computer printed these boxes",
+        "[X] Bring a list of your medicines.",
+        "[ ] Bring a person who can drive you home.",
+        "Test: 02/24/2026 at 7:45 AM. Come 30 minutes early.",
+        "Page 2 of 2"
+      ],
+      "unread": [
+        {
+          "what": "drawn check box, checked",
+          "left": 54,
+          "bottom": 680.0,
+          "right": 65,
+          "top": 691.0
+        },
+        {
+          "what": "drawn check box, empty",
+          "left": 54,
+          "bottom": 658.0,
+          "right": 65,
+          "top": 669.0
+        },
+        {
+          "what": "drawn check box, checked",
+          "left": 54,
+          "bottom": 636.0,
+          "right": 65,
+          "top": 647.0
+        }
+      ]
+    }
+  ],
+  "values": [
+    {"kind": "label", "text": "Medicine:", "page": 1, "part": 4, "start": 0},
+    {"kind": "medicine", "text": "Amoxicillin", "page": 1, "part": 4, "start": 10},
+    {"kind": "label", "text": "How much:", "page": 1, "part": 4, "start": 22},
+    {"kind": "dose", "text": "875 mg", "page": 1, "part": 4, "start": 32, "of": 1, "of_text": "Amoxicillin"},
+    {"kind": "label", "text": "How often:", "page": 1, "part": 5, "start": 0},
+    {"kind": "frequency", "text": "twice a day", "page": 1, "part": 5, "start": 11, "of": 1, "of_text": "Amoxicillin"},
+    {"kind": "label", "text": "Last day:", "page": 1, "part": 5, "start": 23},
+    {"kind": "date", "text": "02/17/2026", "page": 1, "part": 5, "start": 33, "of": 1, "of_text": "Amoxicillin"},
+    {"kind": "label", "text": "Medicine:", "page": 1, "part": 6, "start": 0},
+    {"kind": "medicine", "text": "Loratadine", "page": 1, "part": 6, "start": 10},
+    {"kind": "label", "text": "How much:", "page": 1, "part": 6, "start": 21},
+    {"kind": "dose", "text": "10 mg", "page": 1, "part": 6, "start": 31, "of": 9, "of_text": "Loratadine"},
+    {"kind": "label", "text": "How often:", "page": 1, "part": 7, "start": 0},
+    {"kind": "frequency", "text": "once daily", "page": 1, "part": 7, "start": 11, "of": 9, "of_text": "Loratadine"},
+    {"kind": "label", "text": "Last day:", "page": 1, "part": 7, "start": 22},
+    {"kind": "date", "text": "03/01/2026", "page": 1, "part": 7, "start": 32, "of": 9, "of_text": "Loratadine"},
+    {"kind": "box", "text": "☑", "page": 1, "part": 9, "start": 0, "of": 17, "of_text": "Do not go to work or school until 02/10/2026."},
+    {"kind": "instruction", "text": "Do not go to work or school until 02/10/2026.", "page": 1, "part": 9, "start": 2},
+    {"kind": "negation", "text": "Do not", "page": 1, "part": 9, "start": 2, "of": 17, "of_text": "Do not go to work or school until 02/10/2026."},
+    {"kind": "date", "text": "02/10/2026", "page": 1, "part": 9, "start": 36, "of": 17, "of_text": "Do not go to work or school until 02/10/2026."},
+    {"kind": "box", "text": "☐", "page": 1, "part": 10, "start": 0, "of": 21, "of_text": "Stay in bed for 2 days."},
+    {"kind": "instruction", "text": "Stay in bed for 2 days.", "page": 1, "part": 10, "start": 2},
+    {"kind": "duration", "text": "2 days", "page": 1, "part": 10, "start": 18, "of": 21, "of_text": "Stay in bed for 2 days."},
+    {"kind": "box", "text": "☑", "page": 1, "part": 11, "start": 0, "of": 24, "of_text": "Drink at least 8 cups of water a day."},
+    {"kind": "instruction", "text": "Drink at least 8 cups of water a day.", "page": 1, "part": 11, "start": 2},
+    {"kind": "dose", "text": "8 cups", "page": 1, "part": 11, "start": 17, "of": 24, "of_text": "Drink at least 8 cups of water a day."},
+    {"kind": "box", "text": "☐", "page": 1, "part": 12, "start": 0, "of": 27, "of_text": "Do not eat solid food for 24 hours."},
+    {"kind": "instruction", "text": "Do not eat solid food for 24 hours.", "page": 1, "part": 12, "start": 2},
+    {"kind": "negation", "text": "Do not", "page": 1, "part": 12, "start": 2, "of": 27, "of_text": "Do not eat solid food for 24 hours."},
+    {"kind": "duration", "text": "24 hours", "page": 1, "part": 12, "start": 28, "of": 27, "of_text": "Do not eat solid food for 24 hours."},
+    {"kind": "medicine", "text": "Tramadol", "page": 1, "part": 14, "start": 0},
+    {"kind": "dose", "text": "50 mg", "page": 1, "part": 14, "start": 9, "of": 30, "of_text": "Tramadol"},
+    {"kind": "dose", "text": "1/2 tablet", "page": 1, "part": 14, "start": 28, "of": 30, "of_text": "Tramadol"},
+    {"kind": "frequency", "text": "every 6 hours as needed", "page": 1, "part": 14, "start": 39, "of": 30, "of_text": "Tramadol"},
+    {"kind": "dose", "text": "1 1/2 tablets", "page": 1, "part": 15, "start": 25, "of": 30, "of_text": "Tramadol"},
+    {"kind": "frequency", "text": "at bedtime", "page": 1, "part": 15, "start": 39, "of": 30, "of_text": "Tramadol"},
+    {"kind": "negation", "text": "Do not", "page": 1, "part": 15, "start": 51},
+    {"kind": "page_number", "text": "Page 1 of 2", "page": 1, "part": 16, "start": 0},
+    {"kind": "box", "text": "☑", "page": 2, "part": 4, "start": 0, "region": 0, "of": 39, "of_text": "Do not eat or drink after midnight."},
+    {"kind": "instruction", "text": "Do not eat or drink after midnight.", "page": 2, "part": 4, "start": 2},
+    {"kind": "negation", "text": "Do not", "page": 2, "part": 4, "start": 2, "of": 39, "of_text": "Do not eat or drink after midnight."},
+    {"kind": "time", "text": "midnight", "page": 2, "part": 4, "start": 28, "of": 39, "of_text": "Do not eat or drink after midnight."},
+    {"kind": "box", "text": "☐", "page": 2, "part": 5, "start": 0, "region": 1, "of": 43, "of_text": "Take your morning medicines with a sip of water."},
+    {"kind": "instruction", "text": "Take your morning medicines with a sip of water.", "page": 2, "part": 5, "start": 2},
+    {"kind": "box", "text": "☑", "page": 2, "part": 6, "start": 0, "region": 2, "of": 45, "of_text": "Stop metformin 2 days before the test."},
+    {"kind": "instruction", "text": "Stop metformin 2 days before the test.", "page": 2, "part": 6, "start": 2},
+    {"kind": "medicine", "text": "metformin", "page": 2, "part": 6, "start": 7},
+    {"kind": "duration", "text": "2 days", "page": 2, "part": 6, "start": 17, "of": 46, "of_text": "metformin"},
+    {"kind": "label", "text": "Test:", "page": 2, "part": 10, "start": 0},
+    {"kind": "date", "text": "02/24/2026", "page": 2, "part": 10, "start": 6, "of": 48, "of_text": "Test:"},
+    {"kind": "time", "text": "7:45 AM", "page": 2, "part": 10, "start": 20, "of": 48, "of_text": "Test:"},
+    {"kind": "duration", "text": "30 minutes", "page": 2, "part": 10, "start": 34, "of": 48, "of_text": "Test:"},
+    {"kind": "page_number", "text": "Page 2 of 2", "page": 2, "part": 11, "start": 0}
+  ]
+}
