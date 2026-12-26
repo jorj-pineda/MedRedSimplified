@@ -2,7 +2,7 @@
 
 This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **The app uses it on macOS.** Windows has no sandbox yet, so the app still reads PDFs in its own process there.
 
-The app does not ship a second program. It starts itself again with `--read-pdfs`, and [`reader.rs`](../../src/reader.rs) answers with the code of this crate before anything else runs. The programs in `src/bin/` are for tests and measurements. `medred-worker` does the same as the app with `--read-pdfs`, and only the others can choose another profile.
+The app does not ship a second program. It starts itself again with `--read-pdfs`, and [`reader.rs`](../../src/reader.rs) answers with the code of this crate before anything else in `main`. The programs in `src/bin/` are for tests and measurements. `medred-worker` does the same as the app with `--read-pdfs`, and only the others can choose another profile.
 
 CI runs these tests on macOS. The numbers below are from an M1 Pro with 16 GB of RAM.
 
@@ -15,7 +15,7 @@ A test in `tests/` covers each point, unless the point says otherwise.
 - **Every tested route is blocked** after the worker read a document: TCP, UDP, DNS, child processes, the services that open links, the clipboard, Darwin notifications, and reading or writing files. Each route worked without the sandbox. Under a profile that blocks only the network, the other routes stay open, as they should.
 - **Nothing waits forever.** Starting, opening, drawing, and finishing each have a time limit, which also covers sending the document. Cancelling works at any time after the start. After a time limit or a message that makes no sense, the worker is dead and refuses further requests.
 - **A worker that uses more than 1 GB of memory is killed.** The app measures this itself every 0.1 seconds, so the worker can go above the limit for a moment.
-- **The real app program works as the worker too.** A test starts it, and the app's check accepts its sandbox. By hand, it had the same open files as `medred-worker` before it got a document. The route tests use only the small programs.
+- **The real app program works as the worker too.** A test in [`reader_process.rs`](../../tests/reader_process.rs) starts it, and the app's check accepts its sandbox. By hand, it had the same open files as `medred-worker` before it got a document. The route tests use only the small programs.
 - **Failures stay in the worker.** The app gets an error for a killed worker and a damaged PDF. The worker stops by itself when the app dies, even while PDFium is busy.
 - **Nothing that the worker prints reaches the app's logs.** Its error output goes to `/dev/null`.
 
@@ -86,7 +86,7 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 
 ## What the app still needs
 
-- A button that cancels opening. Closing the window or the document already stops the worker.
+- A button that cancels opening. Closing the window already stops it. If the page reloads or crashes while a PDF opens, the PDF still opens in the background, and the user does not see it.
 - Its own messages for a PDF that takes too long, for one that is too large to read, and for a sandbox that does not work. Today they look like a damaged file or a missing part of the app.
 - After a worker stops while it draws a page, every other page of that document also has no image until the user opens it again.
 

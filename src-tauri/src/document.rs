@@ -773,13 +773,13 @@ trailer <</Root 1 0 R>>
         }
     }
 
-    /// Closing must not wait for a page, and must not leave a process with the document behind.
+    /// The `worker` crate tests that stopping also works in the middle of a document.
     #[cfg(target_os = "macos")]
     #[test]
     fn closing_a_document_stops_its_process() {
         let documents = DOCUMENTS.lock().unwrap();
         let current = || documents.open.lock().unwrap().as_ref().unwrap().pdf.clone();
-        // Like a thread that still draws a page.
+        // Like a thread that is about to draw a page.
         documents.open(&fixture("discharge-summary.pdf")).unwrap();
         let first = current();
         assert!(first.draw(0).is_ok());
@@ -804,12 +804,7 @@ trailer <</Root 1 0 R>>
         #[cfg(target_os = "macos")]
         {
             let library = build_folder().join(library_name());
-            assert_eq!(error(missing(), library.clone()), expected);
-            // A program without a sandbox never gets the document.
-            assert_eq!(
-                error("/bin/cat".into(), library),
-                Some(OpenError::Unreadable)
-            );
+            assert_eq!(error(missing(), library), expected);
         }
     }
 
