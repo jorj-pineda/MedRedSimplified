@@ -271,7 +271,9 @@ pub mod tests {
     pub static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
         // Cargo also builds the app for the test in the `tests` folder.
         let app = build_folder().join(PROGRAM);
-        let reader = Reader::new(app, build_folder().join(library_name()));
+        // Like Tauri, which gives the app a path that starts with `\\?\` on Windows.
+        let library = build_folder().join(library_name()).canonicalize().unwrap();
+        let reader = Reader::new(app, library);
         Mutex::new(Documents::new(reader))
     });
 

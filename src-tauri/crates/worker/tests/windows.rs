@@ -9,7 +9,8 @@ use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::os::windows::io::AsRawHandle;
-use std::process::ExitStatus;
+use std::path::Path;
+use std::process::{Command, ExitStatus};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
@@ -18,6 +19,7 @@ use std::time::Duration;
 use common::*;
 use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyW};
+use worker::client::Worker;
 
 /// Long enough for a message that was sent on this computer to arrive.
 const ARRIVAL: Duration = Duration::from_secs(2);
@@ -165,6 +167,29 @@ fn own_storage() {
         unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, name.as_ptr()) },
         0
     );
+}
+
+/// A rule for "Everyone" does not include containers.
+#[test]
+fn starts_from_a_folder_that_only_names_everyone() {
+    let folder = std::env::temp_dir().join(format!("medred-worker-folder-{}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    let copies = [Path::new(env!("CARGO_BIN_EXE_medred-worker")), &library()].map(|file| {
+        let copy = folder.join(file.file_name().unwrap());
+        std::fs::copy(file, &copy).unwrap();
+        let user = std::env::var("USERNAME").unwrap() + ":F";
+        let mut command = Command::new("icacls");
+        command
+            .arg(&copy)
+            .args(["/inheritance:r", "/grant", "*S-1-1-0:RX", &user]);
+        let result = command.output().unwrap();
+        assert!(result.status.success(), "{result:?}");
+        copy
+    });
+    let mut worker = Worker::start(&copies[0], &copies[1]).unwrap();
+    assert!(!worker.open(fixture("lab-report.pdf")).unwrap().is_empty());
+    worker.finish().unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

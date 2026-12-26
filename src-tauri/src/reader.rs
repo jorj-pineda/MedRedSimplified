@@ -1,7 +1,6 @@
 //! Reads and draws PDFs in a second process of this app, which has no access to the user's files or
 //! the network. The `worker` crate holds the details.
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -49,8 +48,13 @@ impl Reader {
     /// Starts a process for this document only, because PDFium remembers fonts between documents.
     /// Never reads the document in this process instead.
     pub fn open(&self, pdf: Vec<u8>) -> Result<(Vec<Page>, OpenPdf), OpenError> {
-        self.let_process_start()
-            .map_err(|_| OpenError::ReaderUnavailable)?;
+        // On Windows, the sandbox applies before the process reads its own program. This changes
+        // nothing in "Program Files", or after the first time.
+        #[cfg(windows)]
+        for file in [&self.program, &self.library] {
+            // If this fails and the process needed it, the start fails too.
+            let _ = worker::let_worker_read(file);
+        }
         let mut command = Command::new(&self.program);
         command.arg(READ_PDFS).arg(&self.library);
         let mut worker = Worker::start_command(command, LIMITS)?;
@@ -60,16 +64,6 @@ impl Reader {
             worker: Mutex::new(worker),
         };
         Ok((pages, open))
-    }
-
-    /// On Windows, the sandbox applies before the process reads its own program. This changes
-    /// nothing if the app is in "Program Files", or if it ran before.
-    fn let_process_start(&self) -> io::Result<()> {
-        #[cfg(windows)]
-        for file in [&self.program, &self.library] {
-            worker::let_worker_read(file)?;
-        }
-        Ok(())
     }
 }
 

@@ -22,19 +22,19 @@ use windows_sys::Win32::Foundation::{
     SetHandleInformation, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::Authorization::{
-    ACCESS_MODE, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetEffectiveRightsFromAclW,
-    GetNamedSecurityInfoW, ProgressInvokeNever, SE_FILE_OBJECT, SE_OBJECT_TYPE, SE_REGISTRY_KEY,
-    SET_ACCESS, SetEntriesInAclW, SetNamedSecurityInfoW, TREE_SEC_INFO_RESET, TRUSTEE_IS_SID,
-    TRUSTEE_W, TreeSetNamedSecurityInfoW,
+    ACCESS_MODE, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, ProgressInvokeNever,
+    SE_FILE_OBJECT, SE_OBJECT_TYPE, SE_REGISTRY_KEY, SET_ACCESS, SetEntriesInAclW,
+    SetNamedSecurityInfoW, TREE_SEC_INFO_RESET, TRUSTEE_IS_SID, TRUSTEE_W,
+    TreeSetNamedSecurityInfoW,
 };
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
 };
 use windows_sys::Win32::Security::{
-    ACE_FLAGS, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid, FreeSid,
-    GetTokenInformation, NO_INHERITANCE, PSID, SECURITY_CAPABILITIES, SECURITY_MAX_SID_SIZE,
-    SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_APPCONTAINER_INFORMATION, TOKEN_GROUPS,
-    TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities,
+    ACCESS_ALLOWED_ACE, ACE_FLAGS, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid,
+    FreeSid, GetAce, GetTokenInformation, NO_INHERITANCE, PSID, SECURITY_CAPABILITIES,
+    SECURITY_MAX_SID_SIZE, SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_APPCONTAINER_INFORMATION,
+    TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities,
     TokenIsAppContainer, WinBuiltinAnyPackageSid,
 };
 use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
@@ -316,11 +316,25 @@ impl Rules {
         Ok(changed)
     }
 
+    /// Whether one rule names exactly this identity. Windows can also calculate what someone may
+    /// do, but that counts rules for "Everyone", which do not apply to a container.
     fn allow(&self, sid: PSID, rights: u32) -> bool {
-        let mut found = 0;
-        // SAFETY: every pointer is valid during the call.
-        let result = unsafe { GetEffectiveRightsFromAclW(self.list, &trustee(sid), &mut found) };
-        result == ERROR_SUCCESS && found & rights == rights
+        /// `ACCESS_ALLOWED_ACE_TYPE`. Other kinds of rules look different in memory.
+        const ALLOWED: u8 = 0;
+        // SAFETY: the list is valid while `self` lives. Windows returns pointers into it, and a
+        // rule of this kind has a mask and then an identity.
+        unsafe {
+            (0..u32::from((*self.list).AceCount)).any(|index| {
+                let mut rule = null_mut();
+                if GetAce(self.list, index, &mut rule) == 0 {
+                    return false;
+                }
+                let rule = rule.cast::<ACCESS_ALLOWED_ACE>();
+                (*rule).Header.AceType == ALLOWED
+                    && (*rule).Mask & rights == rights
+                    && EqualSid((&raw mut (*rule).SidStart).cast(), sid) != 0
+            })
+        }
     }
 }
 
