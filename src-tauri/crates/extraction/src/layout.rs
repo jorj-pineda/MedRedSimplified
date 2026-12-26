@@ -713,8 +713,12 @@ fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {
         FieldValue::Mark(mark) => mark.to_string(),
         FieldValue::Unknown => crate::UNKNOWN_CHARACTER.to_string(),
     };
+    let shown = |value: char| match value {
+        value if value.is_control() => crate::UNKNOWN_CHARACTER,
+        value => value,
+    };
     let to_token = |word: &str| Token {
-        text: word.to_string(),
+        text: word.chars().map(shown).collect(),
         bounds: area,
         hidden: false,
         is_bold: false,

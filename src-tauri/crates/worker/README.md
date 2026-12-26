@@ -36,12 +36,12 @@ Measured on December 26, 2026, with macOS 26.7.3. The 265 ms start is probably t
 
 Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 30 MB, and decoding it took about 100 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app cannot tell the user why yet.
 
-The app also refuses page sizes that are not between 0 and 14,400 points, boxes that are inside out or more than a million points away, and control characters. It accepts `U+FFFD`, which the reader uses for unknown characters.
+The app also refuses page sizes that are not between 0 and 14,400 points, boxes that are inside out or more than 16 million points away, and control characters. It accepts `U+FFFD`, which the reader uses for unknown characters.
 
 ## What needs care
 
 - **`sandbox_check` is a private macOS function.** Apple does not document it or promise to keep it, and the Mac App Store may reject an app that uses it. If it is missing or answers differently, the app refuses every document, so a macOS update could stop the app from working. A test covers wrong answers. No test covers a macOS without the function.
-- **The check asks 15 questions, not all possible ones.** A profile with one unusual hole, such as a connection to a single address, would pass.
+- **The check asks 16 questions, not all possible ones.** A profile with one unusual hole, such as a connection to a single address, would pass.
 - **The sandbox does not close connections that exist when it starts.** Every program starts with a few open connections to macOS services. One of them, for Darwin notifications, passes 64 bits at a time to any program on the same Mac, but not to the network. `deny default` did not stop it. The app now takes away the port that leads to these services before the worker program starts, and the notification no longer arrives. The app's check cannot see this step.
 - **Do not block Mach messages in the profile.** That also stops notifications, but macOS uses the same calls to manage memory. The worker crashed after it read 200 dense pages.
 - **`(deny default)` alone gives wrong pages without an error.** PDFium looks for system fonts when a PDF first needs one. If it cannot read them, a Chinese test page is blank. By hand, we also saw text positions change in both fixtures.

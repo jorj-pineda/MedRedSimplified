@@ -109,6 +109,15 @@ fn accepts_unusual_positions() {
 }
 
 #[test]
+fn accepts_unusual_form_fields() {
+    let pdf = pdf_with_unusual_fields();
+    let pages = start().open(pdf.clone()).unwrap();
+    assert!(all_fields(&pages) == all_fields(&DIRECT.read(&pdf).unwrap()));
+    let lines: Vec<String> = pages[0].lines.iter().map(|line| line.text()).collect();
+    assert_eq!(lines, ["a\u{FFFD}b", "Invented 5 mg"]);
+}
+
+#[test]
 fn keeps_every_mark_of_the_reader() {
     let pdf = pdf_with_marks();
     let pages = start().open(pdf.clone()).unwrap();
@@ -186,12 +195,12 @@ fn the_sandbox_does_not_change_fonts() {
 fn reports_a_worker_that_is_killed_in_the_middle_of_a_document() {
     let mut worker = start();
     let pid = worker.pid;
+    let start_time = Instant::now();
     let killer = thread::spawn(move || {
         thread::sleep(BUSY);
         // SAFETY: the test has not waited for this worker yet, so the number is still its own.
         unsafe { libc::kill(pid as i32, libc::SIGKILL) }
     });
-    let start_time = Instant::now();
     let result = worker.open(slow_pdf()).err();
     assert!(start_time.elapsed() >= BUSY, "the document was too fast");
     assert_eq!(result, Some(WorkerError::Stopped));
@@ -205,13 +214,13 @@ fn reports_a_worker_that_is_killed_in_the_middle_of_a_document() {
 fn cancels_a_document() {
     let mut worker = start();
     let (pid, canceller) = (worker.pid, worker.canceller());
+    let start_time = Instant::now();
     let cancelled = thread::spawn(move || {
         thread::sleep(BUSY);
         let time = Instant::now();
         canceller.cancel();
         time
     });
-    let start_time = Instant::now();
     let result = worker.open(slow_pdf()).err();
     let returned = Instant::now();
     assert!(start_time.elapsed() >= BUSY, "the document was too fast");
