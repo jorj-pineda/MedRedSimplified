@@ -285,6 +285,7 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
     let place = |rule: &Rule| Rule {
         from: drawn.point(rule.from.0, rule.from.1),
         to: drawn.point(rule.to.0, rule.to.1),
+        bend: rule.bend.map(|bend| bend.map(|(x, y)| drawn.point(x, y))),
         ..*rule
     };
     let rules: Option<Vec<Rule>> = rules.map(|rules| rules.iter().map(place).collect());

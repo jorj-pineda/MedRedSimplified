@@ -36,6 +36,12 @@ const WATERMARK_RATIO: f32 = 3.0;
 /// The page is searched in squares of this many pixels.
 const CELL: usize = 6;
 
+/// A drawn line is checked in pieces of this many pixels.
+const PIECE: usize = 24;
+
+/// Soft edges make the color of a thin line this much paler.
+const OWN_COLOR: u8 = 60;
+
 /// A page with more areas counts as one unread area.
 const MOST_AREAS: usize = 100;
 
@@ -128,6 +134,36 @@ impl Drawing {
         let is_on_page =
             (0.0..self.width as f32).contains(&column) && (0.0..self.height as f32).contains(&row);
         is_on_page.then(|| self.colors[row as usize * self.width + column as usize])
+    }
+
+    /// Whether a person can see this line. Letters around it can have the same color.
+    fn shows_line(&self, line: &Rule) -> bool {
+        let length = length(line);
+        let steps = self.steps(length);
+        let (across, up) = (line.to.0 - line.from.0, line.to.1 - line.from.1);
+        let beside = line.width / 2.0 + 2.0 / self.scale;
+        let colors = |side: f32| -> Vec<[u8; 3]> {
+            let points = (0..steps).map(|step| {
+                let part = (step as f32 + 0.5) / steps as f32;
+                let away = side * beside / length;
+                (
+                    line.from.0 + part * across - away * up,
+                    line.from.1 + part * up + away * across,
+                )
+            });
+            points.filter_map(|at| self.color_at(at)).collect()
+        };
+        let (on_line, left, right) = (colors(0.0), colors(1.0), colors(-1.0));
+        let Some(background) = most_common(left.iter().chain(&right).copied()) else {
+            return false;
+        };
+        let ink = |colors: &[[u8; 3]]| 1.0 - share(colors, background);
+        // Many lines of a scribble can lie side by side.
+        let is_own_color = |color: &&[u8; 3]| difference(**color, line.color) <= OWN_COLOR;
+        let own = on_line.iter().filter(is_own_color).count();
+        let is_dense =
+            difference(background, line.color) > OWN_COLOR && 10 * own >= 9 * on_line.len();
+        ink(&on_line) - ink(&left).max(ink(&right)) > 0.2 || is_dense
     }
 
     /// How many pixels a line of this length has.
@@ -312,6 +348,8 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
     let mut areas = shown.notes.ok()?;
     let mut rules = shown.rules?;
     let checks_left = shown.checks_left;
+    // A scribble can consist of very short lines.
+    let strokes: Vec<Rule> = rules.iter().copied().filter(is_stroke).collect();
     rules.retain(|rule| length(rule) > 3.0);
     let tokens = || {
         let all = lines.iter().flat_map(|line| &line.tokens);
@@ -377,22 +415,11 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
         areas.extend(words);
     }
 
-    let mut slopes: HashMap<i32, usize> = HashMap::new();
-    for letter in letters {
-        *slopes.entry(slope_step(letter.slope)).or_default() += 1;
-    }
-    // A slash can have the same slope as a stamp.
-    let mut text_slopes = slopes.clone();
-    text_slopes.retain(|_, count| *count > letters.len() / 10);
-    // The sides of a filled shape can be the background of the text. Lines along the text are
-    // borders, or `is_struck_out` finds them.
-    let (strokes, mut other_rules): (Vec<&Rule>, Vec<&Rule>) = rules.iter().partition(|rule| {
-        rule.width > 0.0 && (rule.bend.is_some() || !is_along(rule, &text_slopes))
-    });
+    let watermark_size = WATERMARK_SIZE.max(WATERMARK_RATIO * small_size);
     let mut marks: Vec<Bounds> = Vec::new();
-    for group in connected(strokes) {
-        let Some(mut mark) = crossed_out(&group, &letters_at, page, checks_left)? else {
-            other_rules.extend(group);
+    for group in connected(strokes.iter().collect()) {
+        let mark = crossed_out(&group, &letters_at, watermark_size, &drawing, checks_left)?;
+        let Some(mut mark) = mark else {
             continue;
         };
         // The two lines of an X become one area.
@@ -416,7 +443,7 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
     areas.extend(marks);
 
     drawing.erase_long_lines();
-    for rule in borders(other_rules, &slopes, lines, checks_left)? {
+    for rule in borders(&rules, letters, lines, checks_left)? {
         for piece in level_pieces(rule, drawing.scale) {
             let margin = 1.5 + (rule.width / 2.0).min(MOST_WIDTH);
             spend(checks_left, drawing.work(piece, margin))?;
@@ -444,20 +471,22 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
 /// crooked. Other lines can cross out a part of the page.
 /// Nothing if that takes too much work.
 fn borders<'a>(
-    rules: Vec<&'a Rule>,
-    slopes: &HashMap<i32, usize>,
+    rules: &'a [Rule],
+    letters: &[Letter],
     lines: &[Line],
     checks_left: &mut usize,
 ) -> Option<Vec<&'a Rule>> {
+    let slopes = letters.iter().map(|letter| slope_step(letter.slope));
+    let slopes: HashSet<i32> = slopes.collect();
     // The end of a box can be round.
     let can_be_side = |rule: &Rule| {
         if rule.bend.is_some() {
             length(rule) < 3.0 * LONG_LINE
         } else {
-            is_along(rule, slopes)
+            is_along(rule, &slopes)
         }
     };
-    let sides = rules.into_iter().filter(|rule| can_be_side(rule)).collect();
+    let sides = rules.iter().filter(|rule| can_be_side(rule)).collect();
     // Lines that share their ends form boxes. A check box has only short sides and no text.
     let mut borders = Vec::new();
     for group in connected(sides) {
@@ -496,14 +525,14 @@ fn slope_step(slope: f32) -> i32 {
 }
 
 /// Whether a line runs along some text of the page, or at a right angle to it.
-fn is_along(rule: &Rule, slopes: &HashMap<i32, usize>) -> bool {
+fn is_along(rule: &Rule, slopes: &HashSet<i32>) -> bool {
     let (across, up) = (rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
     let slope = slope_step(if across.abs() > up.abs() {
         up / across
     } else {
         -across / up
     });
-    (slope - 1..=slope + 1).any(|slope| slopes.contains_key(&slope))
+    (slope - 1..=slope + 1).any(|slope| slopes.contains(&slope))
 }
 
 /// Puts lines together that share their ends.
@@ -538,27 +567,79 @@ fn connected(rules: Vec<&Rule>) -> Vec<Vec<&Rule>> {
     groups
 }
 
-/// The area of some connected lines and the letters under them, if a person drew them across the
+/// Whether a person can have drawn this line across the text. The sides of a filled shape can be the
+/// background of the text. Boxes and tables have level and upright lines, and `is_struck_out` finds
+/// level lines through text.
+fn is_stroke(rule: &Rule) -> bool {
+    rule.width > 0.0 && (rule.bend.is_some() || is_slanted(rule.from, rule.to))
+}
+
+/// The area of some connected lines and the letters under them, if the page shows them across the
 /// text: a slash, one line of an X, or a scribble. The outer nothing means too much work.
 fn crossed_out(
     group: &[&Rule],
     letters: &LettersByPlace,
-    page: Bounds,
+    watermark_size: f32,
+    drawing: &Drawing,
     checks_left: &mut usize,
 ) -> Option<Option<Bounds>> {
+    let mut pieces = Vec::new();
+    for rule in group {
+        for piece in short_pieces(rule, drawing) {
+            let near = letters.near(box_of(&piece), drawing.page, checks_left)?;
+            let is_curve = rule.bend.is_some();
+            let crossed = near.into_iter().filter(|letter| {
+                letter.size < watermark_size && runs_through(&piece, is_curve, letter)
+            });
+            let crossed = crossed.map(|letter| letter.area).reduce(Bounds::union);
+            pieces.push((piece, crossed));
+        }
+    }
+    if pieces.iter().all(|(_, crossed)| crossed.is_none()) {
+        return Some(None);
+    }
+    // Something can cover a line, and a part of the page can cut it off.
     let mut area: Option<Bounds> = None;
     let mut is_crossing = false;
-    for piece in group.iter().flat_map(|rule| straight_pieces(rule)) {
-        let around = box_of(&piece);
-        area = Some(area.map_or(around, |area| area.union(around)));
-        for letter in letters.near(around, page, checks_left)? {
-            if runs_through(&piece, letter) {
-                area = area.map(|area| area.union(letter.area));
-                is_crossing = true;
+    for (piece, crossed) in pieces {
+        spend(checks_left, 3 * drawing.steps(length(&piece)))?;
+        if drawing.shows_line(&piece) {
+            is_crossing |= crossed.is_some();
+            for shown in [Some(box_of(&piece)), crossed].into_iter().flatten() {
+                area = Some(area.map_or(shown, |area| area.union(shown)));
             }
         }
     }
     Some(area.filter(|_| is_crossing))
+}
+
+/// The part of a line on the page, as straight pieces of a few letters each.
+fn short_pieces(rule: &Rule, drawing: &Drawing) -> Vec<Rule> {
+    let mut pieces = Vec::new();
+    for piece in straight_pieces(rule) {
+        let page = drawing.page;
+        let sides = [(page.left, page.right), (page.bottom, page.top)];
+        let Some((start, end)) = part_inside(piece.from, piece.to, sides) else {
+            continue;
+        };
+        let count = drawing
+            .steps(length(&piece) * (end - start))
+            .div_ceil(PIECE);
+        let at = |step: usize| {
+            let part = start + (end - start) * step as f32 / count as f32;
+            let between = |from: f32, to: f32| from + part * (to - from);
+            (
+                between(piece.from.0, piece.to.0),
+                between(piece.from.1, piece.to.1),
+            )
+        };
+        pieces.extend((0..count).map(|step| Rule {
+            from: at(step),
+            to: at(step + 1),
+            ..piece
+        }));
+    }
+    pieces
 }
 
 /// Straight lines that follow a curve, or the line itself.
@@ -583,33 +664,48 @@ fn straight_pieces(rule: &Rule) -> Vec<Rule> {
         from: at(step),
         to: at(step + 1),
         bend: None,
-        width: rule.width,
+        ..*rule
     };
     (0..8).map(piece).collect()
 }
 
-/// Whether a line crosses the middle of a letter, where all letters have ink.
-fn runs_through(rule: &Rule, letter: &Letter) -> bool {
+/// Whether a line crosses the middle of a letter, where all letters have ink. A straight line along
+/// the text or at a right angle to it can be the side of a box, such as a stamp.
+fn runs_through(piece: &Rule, is_curve: bool, letter: &Letter) -> bool {
     let area = letter.area.turned_upright(letter.quarter_turns);
-    let line = area.bottom + letter.base;
-    let upright = |at: (f32, f32)| {
+    let half = (area.right - area.left) / 2.0;
+    let middle = (
+        area.left + half,
+        area.bottom + letter.base + half * letter.slope,
+    );
+    // The place along the line of the text, and above it, from the middle of the letter.
+    let place = |at: (f32, f32)| {
         let at = box_of(&point(at)).turned_upright(letter.quarter_turns);
-        (at.left, at.bottom)
-    };
-    let (from, to) = (upright(rule.from), upright(rule.to));
-    let (mut start, mut end) = (0.0_f32, 1.0_f32);
-    for (from, to, low, high) in [
-        (from.0, to.0, area.left, area.right),
+        let (across, up) = (at.left - middle.0, at.bottom - middle.1);
+        let long = 1.0_f32.hypot(letter.slope);
         (
-            from.1,
-            to.1,
-            line + 0.1 * letter.size,
-            line + 0.5 * letter.size,
-        ),
-    ] {
+            (across + up * letter.slope) / long,
+            (up - across * letter.slope) / long,
+        )
+    };
+    let (from, to) = (place(piece.from), place(piece.to));
+    let core = [(-half, half), (0.1 * letter.size, 0.5 * letter.size)];
+    (is_curve || is_slanted(from, to)) && part_inside(from, to, core).is_some()
+}
+
+/// Whether a line is clearly not level and not upright.
+fn is_slanted(from: (f32, f32), to: (f32, f32)) -> bool {
+    let (across, up) = ((to.0 - from.0).abs(), (to.1 - from.1).abs());
+    across.min(up) > 0.1 * across.max(up)
+}
+
+/// The part of the way from one point to another that is inside a box, from 0 to 1.
+fn part_inside(from: (f32, f32), to: (f32, f32), sides: [(f32, f32); 2]) -> Option<(f32, f32)> {
+    let (mut start, mut end) = (0.0_f32, 1.0_f32);
+    for ((from, to), (low, high)) in [(from.0, to.0), (from.1, to.1)].into_iter().zip(sides) {
         if from == to {
             if !(low..high).contains(&from) {
-                return false;
+                return None;
             }
             continue;
         }
@@ -617,7 +713,7 @@ fn runs_through(rule: &Rule, letter: &Letter) -> bool {
         start = start.max(a.min(b));
         end = end.min(a.max(b));
     }
-    start < end
+    (start < end).then_some((start, end))
 }
 
 /// Whether some lines form more than one box, in rows and columns. Then each row has a corner in each
@@ -670,6 +766,7 @@ fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
             to: at(step + 1),
             bend: None,
             width: 0.0,
+            color: [0; 3],
         })
     })
 }
@@ -693,6 +790,7 @@ fn point(at: (f32, f32)) -> Rule {
         to: at,
         bend: None,
         width: 0.0,
+        color: [0; 3],
     }
 }
 

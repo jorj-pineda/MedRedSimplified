@@ -109,6 +109,8 @@ pub struct Rule {
     pub bend: Option<[(f32, f32); 2]>,
     /// How wide the page draws it. The sides of a filled shape have no width.
     pub width: f32,
+    /// The color of the line, as red, green, and blue. The sides of a filled shape have none.
+    pub color: [u8; 3],
 }
 
 impl Rule {
@@ -311,7 +313,9 @@ fn read_group(
             } else {
                 0.0
             };
-            read_path(path, is_filled, width, to_page, rules);
+            let color = path.stroke_color()?;
+            let color = [color.red(), color.green(), color.blue()];
+            read_path(path, is_filled, (width, color), to_page, rules);
         }
     }
     Ok(true)
@@ -320,7 +324,7 @@ fn read_group(
 fn read_path(
     path: &PdfPagePathObject,
     is_filled: bool,
-    width: f32,
+    (width, color): (f32, [u8; 3]),
     to_page: PdfMatrix,
     rules: &mut Vec<Rule>,
 ) {
@@ -342,6 +346,7 @@ fn read_path(
                     to: start,
                     bend: None,
                     width,
+                    color,
                 });
             }
             start = point;
@@ -351,6 +356,7 @@ fn read_path(
                 to: point,
                 bend: <[_; 2]>::try_from(std::mem::take(&mut bend)).ok(),
                 width,
+                color,
             });
         }
         last = point;
@@ -361,6 +367,7 @@ fn read_path(
             to: start,
             bend: None,
             width,
+            color,
         });
     }
 }
