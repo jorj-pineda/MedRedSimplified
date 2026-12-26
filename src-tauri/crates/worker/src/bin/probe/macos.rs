@@ -74,6 +74,7 @@ fn start_other_sandbox(profile: &str) -> bool {
 
 fn try_route(route: &str, target: &str) -> io::Result<()> {
     match route {
+        "nothing" => Ok(()),
         "tcp" => TcpStream::connect(target)?.write_all(b"synthetic"),
         "udp" => UdpSocket::bind("127.0.0.1:0")?
             .send_to(b"synthetic", target)

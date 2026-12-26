@@ -5255,6 +5255,7 @@ version = "0.1.0"
 dependencies = [
  "extraction",
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

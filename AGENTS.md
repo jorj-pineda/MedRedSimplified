@@ -106,7 +106,7 @@ Items marked "planned" do not exist yet.
 │   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
 │   │   ├── ocr/          Reads text and its position from page images, and marks what needs care
 │   │   ├── rewriting/    Runs the language model, checks each translation, and falls back to the original
-│   │   └── worker/       Reads PDFs in a separate process that can reach only system fonts. macOS only.
+│   │   └── worker/       Reads PDFs in a separate process that can reach only system fonts. The app uses it on macOS only, so far.
 │   │                     Planned crate: storage
 │   ├── ocr-files/        Downloaded OCR models and ONNX Runtime library, not committed
 │   └── pdfium/           Downloaded PDFium library, not committed

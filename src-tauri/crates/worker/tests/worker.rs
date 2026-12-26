@@ -1,10 +1,7 @@
 //! Compares the worker with direct calls to the `extraction` crate, and stops it in several ways.
-#![cfg(target_os = "macos")]
-
 mod common;
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
@@ -14,8 +11,7 @@ use std::time::{Duration, Instant};
 use common::*;
 use extraction::{Page, PageImage, PdfError, PdfReader};
 use worker::client::{Worker, WorkerError};
-use worker::protocol::{MAX_LINES, MAX_TEXT_BYTES, MAX_TOKENS, Request, Response};
-use worker::sandbox;
+use worker::protocol::{MAX_LINES, MAX_TEXT_BYTES, MAX_TOKENS};
 
 const WORKER: &str = env!("CARGO_BIN_EXE_medred-worker");
 /// How long a test lets PDFium work on `slow_pdf` before it stops the worker.
@@ -52,11 +48,6 @@ fn all_fields(pages: &[Page]) -> Vec<String> {
 
 fn same_image(a: &PageImage, b: &PageImage) -> bool {
     (a.width, a.height) == (b.width, b.height) && a.rgba == b.rgba
-}
-
-fn is_running(pid: u32) -> bool {
-    // SAFETY: signal 0 only checks that the process exists.
-    unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
 fn stops_within(pid: u32, limit: Duration) -> bool {
@@ -104,7 +95,7 @@ fn accepts_unusual_positions() {
     let pdf = pdf_with_unusual_positions();
     let pages = start().open(pdf.clone()).unwrap();
     assert!(pages[0].lines.len() > 5);
-    let direct = Unchecked::start("none", "fork", "").open(pdf);
+    let direct = Unchecked::start("none", "nothing", "").open(pdf);
     assert!(all_fields(&pages) == all_fields(&direct));
 }
 
@@ -160,12 +151,12 @@ fn a_long_dense_document_stays_far_below_the_limits() {
 #[test]
 fn the_sandbox_does_not_change_fonts() {
     let read = |profile: &str, pdf: &[u8]| {
-        if profile == sandbox::PROFILE {
+        if profile == SANDBOX {
             let mut worker = start();
             let fields = all_fields(&worker.open(pdf.to_vec()).unwrap());
             return (fields, worker.draw(0).unwrap());
         }
-        let mut worker = Unchecked::start(profile, "fork", "");
+        let mut worker = Unchecked::start(profile, "nothing", "");
         let fields = all_fields(&worker.open(pdf.to_vec()));
         (fields, worker.draw(0))
     };
@@ -179,16 +170,19 @@ fn the_sandbox_does_not_change_fonts() {
         pdf_with_unusual_positions(),
     ];
     for (number, pdf) in documents.iter().enumerate() {
-        let (free, sandboxed) = (read("none", pdf), read(sandbox::PROFILE, pdf));
+        let (free, sandboxed) = (read("none", pdf), read(SANDBOX, pdf));
         assert!(free.0 == sandboxed.0, "text of document {number}");
         assert!(same_image(&free.1, &sandboxed.1), "image {number}");
     }
 
-    // Without the font rules, the Chinese page is blank. This also shows that the check works.
-    let bare = read("(version 1)(deny default)", &documents[5]).1;
-    assert!(bare.rgba.iter().all(|byte| *byte == 255));
-    let allowed = read(sandbox::PROFILE, &documents[5]).1;
-    assert!(allowed.rgba.iter().any(|byte| *byte != 255));
+    #[cfg(target_os = "macos")]
+    {
+        // Without the font rules, the Chinese page is blank. This also shows that the check works.
+        let bare = read("(version 1)(deny default)", &documents[5]).1;
+        assert!(bare.rgba.iter().all(|byte| *byte == 255));
+        let allowed = read(SANDBOX, &documents[5]).1;
+        assert!(allowed.rgba.iter().any(|byte| *byte != 255));
+    }
 }
 
 #[test]
@@ -198,13 +192,12 @@ fn reports_a_worker_that_is_killed_in_the_middle_of_a_document() {
     let start_time = Instant::now();
     let killer = thread::spawn(move || {
         thread::sleep(BUSY);
-        // SAFETY: the test has not waited for this worker yet, so the number is still its own.
-        unsafe { libc::kill(pid as i32, libc::SIGKILL) }
+        kill(pid);
     });
     let result = worker.open(slow_pdf()).err();
     assert!(start_time.elapsed() >= BUSY, "the document was too fast");
     assert_eq!(result, Some(WorkerError::Stopped));
-    assert_eq!(killer.join().unwrap(), 0);
+    killer.join().unwrap();
     let again = worker.open(fixture("lab-report.pdf")).err();
     assert_eq!(again, Some(WorkerError::Stopped));
     assert!(start().open(fixture("lab-report.pdf")).is_ok());
@@ -284,8 +277,7 @@ fn stops_when_the_app_dies() {
     parent.wait().unwrap();
     let stopped = stops_within(pid, Duration::from_secs(2));
     if !stopped {
-        // SAFETY: the worker still runs, so the number is still its own.
-        unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        kill(pid);
     }
     assert!(stopped, "the worker outlived the app");
     assert!(lines.next().is_none(), "the document was too fast");
@@ -294,8 +286,9 @@ fn stops_when_the_app_dies() {
 /// `Worker::start_command` fails here, so the app never holds a worker that it could send a PDF to.
 #[test]
 fn refuses_to_start_without_a_working_sandbox() {
+    #[cfg(target_os = "macos")]
     for profile in ["", "(version 1)(deny", "(version 1)(allow default)"] {
-        let result = start_probe(profile, "fork", "");
+        let result = start_probe(profile, "nothing", "");
         assert_eq!(result.err(), Some(WorkerError::SandboxFailed), "{profile}");
     }
     let result = Worker::start(Path::new(WORKER), Path::new("/no/library")).err();
@@ -304,8 +297,11 @@ fn refuses_to_start_without_a_working_sandbox() {
     assert_eq!(result, Some(WorkerError::CannotStart));
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn does_not_inherit_other_files() {
+    use std::os::fd::AsRawFd;
+
     let file = std::fs::File::open(fixture_path("lab-report.txt")).unwrap();
     // SAFETY: `dup` only copies the file number. The copy stays open in new programs.
     let copy = unsafe { libc::dup(file.as_raw_fd()) }.to_string();
@@ -315,12 +311,16 @@ fn does_not_inherit_other_files() {
         .status()
         .unwrap();
     assert_eq!(control.code(), WORKED);
-    let worker = start_probe(sandbox::PROFILE, "inherited-file", &copy).unwrap();
+    let worker = start_probe(SANDBOX, "inherited-file", &copy).unwrap();
     assert_eq!(worker.finish().unwrap().code(), FAILED);
 }
 
+/// On Windows, the worker refuses to start without the app, which hides what it prints.
+#[cfg(target_os = "macos")]
 #[test]
 fn prints_nothing() {
+    use worker::protocol::{Request, Response};
+
     let mut worker = Command::new(WORKER)
         .arg(library())
         .stdin(Stdio::piped())
