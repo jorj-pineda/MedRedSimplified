@@ -222,7 +222,7 @@ fn draws_form_fields_the_way_they_are_filled() {
     assert!(!has_ink(57.0, 590.0, 62.0, 595.0), "the second is not");
 }
 
-/// In font F3, "Take 5 mg daily Warfarin � � daily 2.5 mg" means a bold digit five above U+FFFF, "Y" a control character,
+/// In font F3, "X" means a bold digit five above U+FFFF, "Y" a control character,
 /// and "Z" the first half of a pair with no second half.
 const MAP: &str = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap
 /CMapName /Test def /CMapType 2 def
@@ -2216,6 +2216,91 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "Take 5 mg daily � mg �",
         ),
         (
+            "a longer dose in the same place",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj ET BT /F1 10 Tf 120 600 Td (5 mg) Tj ET
+            1 g 118 597 60 13 re f BT 0 g /F1 10 Tf 120 600 Td (50 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � � �",
+        ),
+        (
+            "a longer dose with a point",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj ET BT /F1 10 Tf 120 600 Td (2 mg) Tj ET
+            1 g 118 597 60 13 re f BT 0 g /F1 10 Tf 120 600 Td (2.5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � � �",
+        ),
+        (
+            "a longer dose in two pieces",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj ET BT /F1 10 Tf 120 600 Td (5 mg) Tj ET
+            1 g 118 597 60 13 re f BT 0 g /F1 10 Tf 120 600 Td (5) Tj 5.56 0 Td (0 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � � mg",
+        ),
+        (
+            "the same dose with a frequency",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj ET BT /F1 10 Tf 120 600 Td (5 mg) Tj ET
+            1 g 118 597 60 13 re f BT 0 g /F1 10 Tf 120 600 Td (5 mg BID) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin 5 mg BID",
+        ),
+        (
+            "a clear dose with an outline on the number only",
+            "BT 0 g /F1 10 Tf 54 600 Td (50 mg) Tj .8 w 2 Tr 0 0 Td (50) Tj
+            0 Tr 1 0 0 1 54 589 Tm (88 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 50 mg 88 mg",
+        ),
+        (
+            "an outlined number with a normal period",
+            "BT 0 g /F1 10 Tf 54 600 Td (50) Tj .8 w 2 Tr 0 0 Td (50) Tj
+            0 Tr 11.12 0 Td (.) Tj 1 0 0 1 54 589 Tm (88 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 50. 88 mg",
+        ),
+        (
+            "a bold name with a normal colon",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj .2 0 Td (Warfarin) Tj
+            37.58 0 Td (:) Tj 1 0 0 1 54 589 Tm (88 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin: 88 mg",
+        ),
+        (
+            "a normal bracket before a bold dose",
+            "BT 0 g /F1 10 Tf 50.67 600 Td (\\() Tj 3.33 0 Td (50 mg) Tj .2 0 Td (50) Tj 1 0 0 1 54 589 Tm (88 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily (50 mg 88 mg",
+        ),
+        (
+            "a bold number in two pieces",
+            "BT 0 g /F1 10 Tf 54 600 Td (50) Tj .2 0 Td (50) Tj 10.92 0 Td (.5) Tj
+            .2 0 Td (.5) Tj 1 0 0 1 54 589 Tm (88 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 50.5 88 mg",
+        ),
+        (
+            "a new dose in two pieces over an old one that is bold",
+            "BT 0 g /F1 8 Tf 54 600 Td (Warfarin ) Tj 32.448 0 Td (15 ) Tj .2 0 Td (15 ) Tj 10.92 0 Td (mg) Tj ET
+            1 g 85.45 598 30.68 8.4 re f
+            BT 0 g /F1 8 Tf 86.948 600 Td (2) Tj 4.448 0 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � �",
+        ),
+        (
+            "an outlined dose just below the end of another line",
+            "BT 0 g /F1 8 Tf 54 600 Td (Warfarin: 5 mg daily) Tj 0 -7.6 Td (\\(10 mg\\) at 8 AM) Tj
+            0 -7.6 Td (Do not take ) Tj 43.136 0 Td (100 mg) Tj .5 w 2 Tr 0 0 Td (100 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin: 5 mg daily (10 mg) at 8 AM Do not take 100 mg",
+        ),
+        (
+            "an invisible digit beside a clear dose, on a page with a new dose",
+            "BT 0 g /F1 10 Tf 54 500 Td (Take 81) Tj 3 Tr 36.69 0 Td (0) Tj ET
+            BT 0 Tr /F1 10 Tf 54 600 Td (7 mg) Tj ET 1 g 50 597 90 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (20 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 81 [0] � � 20 mg",
+        ),
+        (
             "all text drawn twice",
             "BT 0 g /F1 10 Tf 54 600 Td (Take 81 mg) Tj 0 -20 Td (at 8 AM) Tj 0 -20 Td (at 2 PM) Tj
             0 -20 Td (with food) Tj 0 -20 Td (or milk) Tj 0 -20 Td (daily) Tj 0 100 Td (Take 81 mg) Tj ET"
@@ -2271,6 +2356,36 @@ fn reads_kerned_italic_letters() {
         let pdf = pdf.replace("/BaseFont/Helvetica/", &format!("/BaseFont/{font}/"));
         let pdf = pdf.replace("/BaseFont/Helvetica>", &format!("/BaseFont/{font}>"));
         assert_eq!(shown_words(&read(pdf.as_bytes())[0]), text, "{font}");
+    }
+}
+
+#[test]
+fn reads_bold_italic_words_in_two_pieces() {
+    let commands = "BT /F1 12 Tf 54 600 Td (W) Tj .2 0 Td (W) Tj 8.8 0 Td (arfarin) Tj
+        .2 0 Td (arfarin) Tj ET";
+    let pdf = String::from_utf8(small_pdf(commands)).unwrap();
+    let pdf = pdf.replace("/BaseFont/Helvetica/", "/BaseFont/Times-Italic/");
+    let pdf = pdf.replace("/BaseFont/Helvetica>", "/BaseFont/Times-Italic>");
+    assert!(pdf.contains("Times-Italic"));
+    assert_eq!(shown_words(&read(pdf.as_bytes())[0]), "Warfarin");
+}
+
+#[test]
+fn reads_many_pages_of_tight_bold_text() {
+    let rows: String = (0..60)
+        .map(|row| {
+            let text =
+                format!("(Med{row:02} WarfarinMetoprololLisinopril 50mg daily take one tablet) Tj");
+            format!("1 0 0 1 40 {} Tm {text} .2 0 Td {text} ", 740 - 11 * row)
+        })
+        .collect();
+    // One page may use only a small part of the work that a document can take.
+    let pdf = String::from_utf8(small_pdf(&format!("BT 0 g /F1 10 Tf {rows} ET"))).unwrap();
+    let all = format!("/Kids[{}]/Count 25", "3 0 R ".repeat(25));
+    let pages = read(pdf.replace("/Kids[3 0 R]/Count 1", &all).as_bytes());
+    assert_eq!(pages.len(), 25);
+    for page in pages {
+        assert!(page.unread.is_empty());
     }
 }
 

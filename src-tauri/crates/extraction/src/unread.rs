@@ -434,6 +434,7 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
     let covered_letters = covered_letters(
         &drawing,
         letters,
+        shown.letters_of,
         &letters_at,
         shown.read,
         shown.source,
