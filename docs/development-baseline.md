@@ -25,8 +25,8 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 | `lab-fixed-width` | 129 | 102 | 3 | 17 | 7 | 0 | 0 | 0 | 6 of 39 | 0 of 32 |
 | `lab-panels` | 58 | 58 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 19 | 5 of 17 |
 | `going-home-form` | 50 | 40 | 2 | 8 | 0 | 0 | 0 | 0 | 4 of 27 | 0 of 23 |
-| `mixed-pages` | 30 | 27 | 0 | 3 | 0 | 0 | 0 | 17 | 1 of 15 | 0 of 14 |
-| **All** | **638** | **593** | **5** | **33** | **7** | **0** | **0** | **17** | **11 of 242** | **5 of 226** |
+| `mixed-pages` | 30 | 27 | 0 | 0 | 0 | 0 | 3 | 25 | 1 of 15 | 0 of 14 |
+| **All** | **638** | **593** | **5** | **30** | **7** | **0** | **3** | **25** | **11 of 242** | **5 of 226** |
 
 `locked` needs a password, and the app refuses it as it must.
 
@@ -34,21 +34,21 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 - **Mixed:** the nearest name is still the right one, but other cells stand in between.
 - **Lost:** the exact text, but not beside the whole name that it belongs to, or without its table column.
 - **Split:** the value itself is in two pieces, with other cells in between.
-- **Missing:** the app does not show the value. There is none.
-- **Extra words:** words that the app shows and the page does not. All 17 are a `�`.
+- **Missing:** the app does not show the value. There are 3, all in a new dose over a covered one, and a `�` stands in the place of each.
+- **Extra words:** words that the app shows and the page does not. All 25 are a `�`.
 - **Parts** are headings, paragraphs, and table rows. The order counts only parts that are whole and appear once on their page.
 
-Of the 45 values that are mixed, lost, or split, the app marks 4 for the person who reads. Those are check boxes, which have a general note. The reader has a mark for 3 more, which the app does not show. **The other 38 have no mark.**
+Of the 45 values that are mixed, lost, split, or missing, the app marks 7 for the person who reads. 4 are check boxes, which have a general note, and 3 belong to the new dose over a covered one. **The other 38 have no mark.**
 
 **Unread areas.** The expected answers have 8. The reader marks all of them. The app tells about 7: both scanned pages, the old dose, the white text, and 3 boxes that a pen checked or left empty. It says nothing about the picture. It tells about the boxes only because the same page also has typed boxes, such as `[X]`. The other 24 values of the set are inside these areas, so the table leaves them out.
 
 **Dates.** The note about the order of day and month was right for all 35 numeric dates.
 
-**Highlights.** Of 380 values that the app could highlight, it highlights 335. It calls 10 not clear and leaves 35 plain.
+**Highlights.** Of 377 values that the app could highlight, it highlights 332. It calls 10 not clear and leaves 35 plain.
 
 ## Fixed
 
-- **An old dose under a white box was shown as if it were current** (`mixed-pages`, page 1). The page says `Warfarin 2 mg tablet. Take 1 tablet every evening.`, printed over `7.5 mg tablet. Take 2 tablets every evening.` The app now shows `CONTINUE: Warfarin � � � � � � � �`, and a note that explains the symbol and says to check the original page. The right dose still comes last, after the page number, without the name of the medicine.
+- **An old dose under a white box was shown as if it were current** (`mixed-pages`, page 1). The page says `Warfarin 2 mg tablet. Take 1 tablet every evening.`, printed over `7.5 mg tablet. Take 2 tablets every evening.` The app now shows `CONTINUE: Warfarin � � � � � � � �`, and a note that explains the symbol and says to check the original page. The new text comes after the page number, and is a row of `�` too. The app leaves it out, because it can read new text wrongly when that stands on old text.
 - **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
 
 ## Problems, worst first

@@ -13,7 +13,7 @@ use crate::order;
 use crate::repeats::Piece;
 use crate::rules::{Rules, spend};
 use crate::unread::{Drawing, Letter, LettersByPlace, center};
-use crate::{Bounds, Glyph, Placement, UNKNOWN_CHARACTER, quarter_turns_of, read_glyph};
+use crate::{Bounds, UNKNOWN_CHARACTER};
 
 /// Text on top of each other needs one drawing for each layer. A page with more is not checked.
 const MOST_DRAWINGS: usize = 12;
@@ -35,17 +35,14 @@ pub struct Source<'a> {
     pub index: PdfPageIndex,
     /// Reading the text turns the page, and this also turns new copies.
     pub rotation: PdfPageRenderRotation,
-    pub drawn: &'a Placement,
 }
 
 /// The places in the list of the letters that other text stands on and that nobody can see, and those
 /// of the letters of text that PDFium does not read as a whole. Nothing if that takes too much work.
-/// `letters_of` has the places of the letters of each token, and `read` the number of each piece of
-/// text that PDFium reads.
+/// `read` has the number of each piece of text that PDFium reads.
 pub fn covered_letters(
     drawing: &Drawing,
     letters: &[Letter],
-    letters_of: &[Vec<Vec<usize>>],
     by_place: &LettersByPlace,
     read: &HashSet<u32>,
     source: Source,
@@ -115,55 +112,20 @@ pub fn covered_letters(
         return None;
     }
 
-    let known = KnownLetters::new(letters, letters_of);
-    let mut incomplete: HashSet<u32> = HashSet::new();
+    let mut incomplete = HashSet::new();
     let mut covered = Vec::new();
     for hidden in drawings {
         spend(checks_left, drawing.work(drawing.page, 0.0))?;
         let mut page = source.pages.get(source.index).ok()?;
         page.set_rotation(source.rotation);
         page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
-        let mut copies = HashSet::new();
-        find_copies(page.objects().iter(), &hidden, read, &mut 0, &mut copies);
-        let all = hidden.union(&copies).copied().collect();
-        move_text(page.objects().iter(), &all, FAR_AWAY, &mut 0).ok()?;
+        hide_text(page.objects().iter(), &hidden, read, &mut 0).ok()?;
         let changes = drawing.changes(&page).ok()?;
-        let mut readings = vec![read_words(&mut page, source.drawn).ok()?];
-        if !copies.is_empty() {
-            // The "5" of a new "50" can look like a copy of the old "5 mg", so read it too. But a
-            // real copy of the old text can stand on the new one, so one reading is not enough.
-            move_text(page.objects().iter(), &copies, -FAR_AWAY, &mut 0).ok()?;
-            readings.push(read_words(&mut page, source.drawn).ok()?);
-        }
         // PDFium leaves out a letter that stands on the same letter of other text. If "25" covers "15",
         // it only reads "2". Without the other text, it reads all of them.
-        for words in readings {
-            let mut now: HashMap<u32, usize> = HashMap::new();
-            for letter in words.iter().flatten() {
-                *now.entry(letter.order).or_default() += 1;
-            }
-            let was = |piece: &u32| counts.get(piece).copied().unwrap_or(0);
-            now.retain(|piece, count| was(piece) < *count);
-            incomplete.extend(now.keys().filter(|piece| counts.contains_key(piece)));
-            for word in &words {
-                if !word.iter().any(|letter| now.contains_key(&letter.order)) {
-                    continue;
-                }
-                let same: Vec<Vec<usize>> = word
-                    .iter()
-                    .map(|letter| known.same(letter, checks_left))
-                    .collect::<Option<_>>()?;
-                let is_own = |letter: &NewLetter, at: &usize| letters[*at].order == letter.order;
-                // If "50" covers "5", the "5" that PDFium read first is the old one, apart from the "0".
-                // Nobody may take one of them for the new dose. But if a bold "50" and a "." were one
-                // word before, the person sees the right text.
-                if !known.are_one_token(&same) {
-                    for (letter, same) in word.iter().zip(&same) {
-                        covered.extend(same.iter().copied().filter(|at| {
-                            is_own(letter, at) || hidden.contains(&letters[*at].order)
-                        }));
-                    }
-                }
+        for (piece, count) in count_letters(&mut page).ok()? {
+            if counts.get(&piece).is_some_and(|read| *read < count) {
+                incomplete.insert(piece);
             }
         }
         covered.extend(shared.iter().map(|(at, _)| *at).filter(|at| {
@@ -175,109 +137,17 @@ pub fn covered_letters(
     Some(covered)
 }
 
-/// A letter that PDFium reads after other text has moved away.
-struct NewLetter {
-    value: char,
-    center: (f32, f32),
-    order: u32,
-}
-
-/// The letters that PDFium read first, by what and where they are.
-struct KnownLetters<'a> {
-    letters: &'a [Letter],
-    /// Goes up with each token. Letters without a token have none.
-    token_of: Vec<Option<usize>>,
-    squares: HashMap<(char, i32, i32), Vec<usize>>,
-}
-
-impl<'a> KnownLetters<'a> {
-    /// The side of a square, in points.
-    const SIDE: f32 = 16.0;
-
-    fn new(letters: &'a [Letter], letters_of: &[Vec<Vec<usize>>]) -> Self {
-        let mut token_of = vec![None; letters.len()];
-        for (token, places) in letters_of.iter().flatten().enumerate() {
-            places.iter().for_each(|at| token_of[*at] = Some(token));
-        }
-        let mut squares: HashMap<_, Vec<_>> = HashMap::new();
-        for (at, letter) in letters.iter().enumerate() {
-            let (column, row) = Self::square(center(letter.area));
-            let square = squares.entry((letter.value, column, row)).or_default();
-            square.push(at);
-        }
-        Self {
-            letters,
-            token_of,
-            squares,
-        }
-    }
-
-    fn square((x, y): (f32, f32)) -> (i32, i32) {
-        ((x / Self::SIDE) as i32, (y / Self::SIDE) as i32)
-    }
-
-    /// The places of the same letter in the same place. Nothing if that takes too much work.
-    fn same(&self, letter: &NewLetter, checks_left: &mut usize) -> Option<Vec<usize>> {
-        let (column, row) = Self::square(letter.center);
-        let mut found = Vec::new();
-        for (x, y) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))) {
-            let square = (letter.value, column + x, row + y);
-            let places = self.squares.get(&square).map_or(&[][..], |places| places);
-            spend(checks_left, 1 + places.len())?;
-            let is_near = |at: &&usize| is_near(letter.center, &self.letters[**at]);
-            found.extend(places.iter().filter(is_near));
-        }
-        Some(found)
-    }
-
-    /// Whether one token has each letter of a word.
-    fn are_one_token(&self, word: &[Vec<usize>]) -> bool {
-        let tokens = |same: &Vec<usize>| -> HashSet<usize> {
-            same.iter().filter_map(|at| self.token_of[*at]).collect()
-        };
-        let all = word.iter().map(tokens).reduce(|a, b| &a & &b);
-        all.is_some_and(|shared| !shared.is_empty())
-    }
-}
-
-fn read_words(page: &mut PdfPage, drawn: &Placement) -> Result<Vec<Vec<NewLetter>>, PdfiumError> {
+/// How many letters PDFium reads in each piece of text.
+fn count_letters(page: &mut PdfPage) -> Result<HashMap<u32, usize>, PdfiumError> {
     order::number_text(page)?;
-    let mut words = Vec::new();
-    let mut word = Vec::new();
-    let mut last: Option<(Glyph, usize)> = None;
+    let mut counts = HashMap::new();
     for character in page.text()?.chars().iter() {
-        let is_letter = |value: &char| !value.is_whitespace() && !value.is_control();
-        let turns = quarter_turns_of(&character);
-        let glyph = match character.unicode_char().filter(is_letter) {
-            Some(value) => Some(read_glyph(value, &character, &Placement::turned(turns))?),
-            None => None,
-        };
-        let glyph = glyph.filter(|glyph| !glyph.hidden);
-        // PDFium can join the end of a line and the start of the next one if they are close.
-        let goes_on =
-            glyph
-                .as_ref()
-                .zip(last.as_ref())
-                .is_some_and(|(glyph, (last, last_turns))| {
-                    let line = last.baseline + last.slope * (glyph.origin_x - last.origin_x);
-                    turns == *last_turns
-                        && (glyph.baseline - line).abs() < 0.5 * last.size.max(glyph.size)
-                });
-        if !goes_on && !word.is_empty() {
-            words.push(std::mem::take(&mut word));
+        let is_letter = |value: char| !value.is_whitespace() && !value.is_control();
+        if character.unicode_char().is_some_and(is_letter) {
+            *counts.entry(order::number_of(&character)?).or_default() += 1;
         }
-        if let Some(glyph) = &glyph {
-            let area = Placement::turned(4 - turns).area(glyph.area);
-            word.push(NewLetter {
-                value: glyph.value,
-                center: center(drawn.area(area)),
-                order: glyph.order,
-            });
-        }
-        last = glyph.map(|glyph| (glyph, turns));
     }
-    words.push(word);
-    Ok(words)
+    Ok(counts)
 }
 
 fn can_check(letter: &Letter) -> bool {
@@ -303,57 +173,42 @@ fn touch(a: Bounds, b: Bounds) -> bool {
 }
 
 fn is_repeat(a: &Letter, b: &Letter) -> bool {
-    a.value == b.value && is_near(center(b.area), a)
+    let ((a_x, a_y), (b_x, b_y)) = (center(a.area), center(b.area));
+    a.value == b.value && (a_x - b_x).hypot(a_y - b_y) < SAME_LETTER * a.size
 }
 
-fn is_near((x, y): (f32, f32), letter: &Letter) -> bool {
-    let (letter_x, letter_y) = center(letter.area);
-    (letter_x - x).hypot(letter_y - y) < SAME_LETTER * letter.size
-}
-
-/// Finds the text that PDFium leaves out because it repeats one of the `hidden` pieces, such as for
-/// bold text. The numbers are the same as in `order`.
-fn find_copies(
+/// Hides these pieces of text. The numbers are the same as in `order`. PDFium leaves out a piece that
+/// repeats the one before it, such as for bold text, and that one is hidden with it.
+fn hide_text(
     objects: PdfPageObjectsIterator,
     hidden: &HashSet<u32>,
     read: &HashSet<u32>,
     next: &mut u32,
-    copies: &mut HashSet<u32>,
-) {
+) -> Result<(), PdfiumError> {
     let mut last: Option<(Piece, bool)> = None;
-    for object in objects {
+    for mut object in objects {
         if let Some(group) = object.as_x_object_form_object() {
-            find_copies(group.iter(), hidden, read, next, copies);
-        } else if let Some(text) = object.as_text_object() {
+            hide_text(group.iter(), hidden, read, next)?;
+        } else if let Some(text) = object.as_text_object_mut() {
             let number = *next;
             *next += 1;
             let piece = Piece::of(text);
+            let is_hidden = if read.contains(&number) {
+                hidden.contains(&number)
+            } else {
+                last.as_ref().is_some_and(|(last, is_hidden)| {
+                    let distance = piece
+                        .as_ref()
+                        .and_then(|piece| piece.distance_as_copy(last));
+                    *is_hidden && distance.is_some()
+                })
+            };
+            if is_hidden {
+                text.translate(PdfPoints::new(FAR_AWAY), PdfPoints::ZERO)?;
+            }
             if read.contains(&number) {
-                last = piece.map(|piece| (piece, hidden.contains(&number)));
-            } else if let (Some(piece), Some((last, true))) = (piece, &last)
-                && piece.distance_as_copy(last).is_some()
-            {
-                copies.insert(number);
+                last = piece.map(|piece| (piece, is_hidden));
             }
-        }
-    }
-}
-
-/// Moves these pieces of text to the right.
-fn move_text(
-    objects: PdfPageObjectsIterator,
-    pieces: &HashSet<u32>,
-    distance: f32,
-    next: &mut u32,
-) -> Result<(), PdfiumError> {
-    for mut object in objects {
-        if let Some(group) = object.as_x_object_form_object() {
-            move_text(group.iter(), pieces, distance, next)?;
-        } else if let Some(text) = object.as_text_object_mut() {
-            if pieces.contains(next) {
-                text.translate(PdfPoints::new(distance), PdfPoints::ZERO)?;
-            }
-            *next += 1;
         }
     }
     Ok(())

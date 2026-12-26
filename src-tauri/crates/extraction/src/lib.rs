@@ -290,6 +290,7 @@ fn read_page(
                 slope: glyph.slope,
                 size: glyph.size,
                 order: glyph.order,
+                is_pale: glyph.is_pale,
             });
         }
         let mut found = read_lines(items, Rules::new(list, checks_left));
@@ -328,7 +329,6 @@ fn read_page(
             pages,
             index,
             rotation,
-            drawn: &drawn,
         },
         rules,
         notes,
@@ -586,6 +586,7 @@ fn read_glyph(
         slope: or_zero(rise / right),
         size: source.unscaled_font_size().value.abs() * or_zero(height),
         hidden: is_hidden(source)?,
+        is_pale: is_pale(source)?,
         is_bold: is_bold(source),
         may_be_apart: false,
         // PDFium only knows the ink of a character that the PDF names in another way.
@@ -686,6 +687,14 @@ fn is_hidden(character: &PdfPageTextChar) -> Result<bool, PdfiumError> {
     let fill_shows = fills && character.fill_color()?.alpha() > 0;
     let stroke_shows = strokes && character.stroke_color()?.alpha() > 0;
     Ok(!fill_shows && !stroke_shows)
+}
+
+/// Whether the color is almost white, such as for a watermark. White text can stand on a dark bar.
+fn is_pale(character: &PdfPageTextChar) -> Result<bool, PdfiumError> {
+    let color = character.fill_color()?;
+    let darkest = color.red().min(color.green()).min(color.blue());
+    let contrast = u32::from(255 - darkest) * u32::from(color.alpha()) / 255;
+    Ok((1..=2 * u32::from(unread::READABLE_INK)).contains(&contrast))
 }
 
 /// The weight that PDFium reports is not used, because it is 0 for the fonts that every PDF reader

@@ -18,7 +18,7 @@ const MOST_PIXELS: f32 = 2400.0;
 /// Neighboring pixels with a larger difference show ink. The largest possible one is 255. Text
 /// needs more of it, because pale text is hard to read.
 const INK: u8 = 5;
-const READABLE_INK: u8 = 15;
+pub const READABLE_INK: u8 = 15;
 
 /// Longer straight lines are borders or lines to write on. In points. A picture has no lines that
 /// the PDF names, and its letters can have long strokes.
@@ -33,6 +33,10 @@ const MOST_WIDTH: f32 = 6.0;
 /// badly is smaller, and it can stand above a very small footer.
 const WATERMARK_SIZE: f32 = 24.0;
 const WATERMARK_RATIO: f32 = 3.0;
+
+/// The largest gap between two words, compared with the text size. A space in a font with equal widths
+/// is 0.6 wide.
+const WORD_GAP: f32 = 0.7;
 
 /// The page is searched in squares of this many pixels.
 const CELL: usize = 6;
@@ -339,6 +343,8 @@ pub struct Letter {
     pub size: f32,
     /// Like in `Glyph`. All letters of one piece of text have the same number.
     pub order: u32,
+    /// Whether its color is almost white.
+    pub is_pale: bool,
 }
 
 impl Letter {
@@ -434,13 +440,17 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
     let covered_letters = covered_letters(
         &drawing,
         letters,
-        shown.letters_of,
         &letters_at,
         shown.read,
         shown.source,
         checks_left,
     );
-    missing.extend(covered_letters?);
+    let covered_letters = covered_letters?;
+    // The page can fail to show very pale text although nothing covers it.
+    let replaced = missing.iter().chain(&covered_letters).copied();
+    let replaced: Vec<usize> = replaced.filter(|at| !letters[*at].is_pale).collect();
+    missing.extend(covered_letters);
+    missing.extend(text_on(letters, &replaced, checks_left)?);
     // The bar of a fraction runs through an unknown character.
     let is_word = |token: &Token| token.text.chars().any(char::is_alphanumeric);
     let mut is_letter_missing = vec![false; letters.len()];
@@ -1001,6 +1011,53 @@ impl<'a> LettersByPlace<'a> {
         }
         Some(found)
     }
+}
+
+/// The letters on top of covered text, and the digits right beside it. New text often stands there, and
+/// PDFium can read only a part of it: "5" for a new "15", or the old "5" for a new "50".
+fn text_on(letters: &[Letter], covered: &[usize], checks_left: &mut usize) -> Option<Vec<usize>> {
+    let mut is_covered = vec![false; letters.len()];
+    covered.iter().for_each(|at| is_covered[*at] = true);
+    let mut pieces: HashMap<u32, Vec<usize>> = HashMap::new();
+    for (at, letter) in letters.iter().enumerate() {
+        pieces.entry(letter.order).or_default().push(at);
+    }
+    let mut found = Vec::new();
+    for piece in pieces.values() {
+        let runs = piece.chunk_by(|a, b| is_covered[*a] == is_covered[*b]);
+        let runs: Vec<&[usize]> = runs.collect();
+        for (number, run) in runs.iter().enumerate() {
+            if !is_covered[run[0]] {
+                continue;
+            }
+            let first = &letters[run[0]];
+            let turned = |at: &usize| letters[*at].area.turned_upright(first.quarter_turns);
+            let mut area = run.iter().map(turned).reduce(|a, b| a.union(b))?;
+            // The page can also cover the spaces up to the next letters.
+            if let Some(before) = number.checked_sub(1).and_then(|at| runs[at].last()) {
+                area.left = area.left.min(turned(before).right);
+            }
+            if let Some(after) = runs.get(number + 1).and_then(|run| run.first()) {
+                area.right = area.right.max(turned(after).left);
+            }
+            spend(checks_left, letters.len())?;
+            found.extend((0..letters.len()).filter(|at| {
+                let letter = &letters[*at];
+                let other = turned(at);
+                let shared = area.top.min(other.top) - area.bottom.max(other.bottom);
+                let height = (area.top - area.bottom).min(other.top - other.bottom);
+                let gap = area.left.max(other.left) - area.right.min(other.right);
+                let size = first.size.max(letter.size);
+                let most = match letter.value.is_numeric() {
+                    true => WORD_GAP,
+                    // The areas of slanted letters overlap a little.
+                    false => -0.25,
+                };
+                shared > 0.5 * height && gap < most * size
+            }));
+        }
+    }
+    Some(found)
 }
 
 /// Whether the page shows a line through a word. Nothing if that takes too much work.
