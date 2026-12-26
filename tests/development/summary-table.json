@@ -35,10 +35,10 @@
         "07/30/2026 10:20 AM Blood clot clinic, Dr. Alex Sample 555-0155",
         "08/19/2026 4:00 PM Primary care, Dr. Robin Example 555-0162",
         "Go to the emergency room or call 911 if you have:",
-        "Chest pain or sudden trouble breathing",
-        "Bleeding that does not stop after 10 minutes",
-        "Black stools or red urine",
-        "A bad headache, or a fall in which you hit your head, even if you feel fine",
+        "• Chest pain or sudden trouble breathing",
+        "• Bleeding that does not stop after 10 minutes",
+        "• Black stools or red urine",
+        "• A bad headache, or a fall in which you hit your head, even if you feel fine",
         "Page 2 of 2"
       ],
       "unread": []
@@ -114,12 +114,12 @@
     {"kind": "label", "text": "Primary care", "page": 2, "part": 11, "start": 19},
     {"kind": "phone", "text": "555-0162", "page": 2, "part": 11, "start": 51, "of": 66, "of_text": "Primary care"},
     {"kind": "heading", "text": "Go to the emergency room or call 911 if you have:", "page": 2, "part": 12, "start": 0},
-    {"kind": "warning", "text": "Chest pain or sudden trouble breathing", "page": 2, "part": 13, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
-    {"kind": "warning", "text": "Bleeding that does not stop after 10 minutes", "page": 2, "part": 14, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
-    {"kind": "negation", "text": "not", "page": 2, "part": 14, "start": 19},
-    {"kind": "duration", "text": "10 minutes", "page": 2, "part": 14, "start": 34},
-    {"kind": "warning", "text": "Black stools or red urine", "page": 2, "part": 15, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
-    {"kind": "warning", "text": "A bad headache, or a fall in which you hit your head, even if you feel fine", "page": 2, "part": 16, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
+    {"kind": "warning", "text": "• Chest pain or sudden trouble breathing", "page": 2, "part": 13, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
+    {"kind": "warning", "text": "• Bleeding that does not stop after 10 minutes", "page": 2, "part": 14, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
+    {"kind": "negation", "text": "not", "page": 2, "part": 14, "start": 21},
+    {"kind": "duration", "text": "10 minutes", "page": 2, "part": 14, "start": 36},
+    {"kind": "warning", "text": "• Black stools or red urine", "page": 2, "part": 15, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
+    {"kind": "warning", "text": "• A bad headache, or a fall in which you hit your head, even if you feel fine", "page": 2, "part": 16, "start": 0, "of": 68, "of_text": "Go to the emergency room or call 911 if you have:"},
     {"kind": "page_number", "text": "Page 2 of 2", "page": 2, "part": 17, "start": 0}
   ]
 }

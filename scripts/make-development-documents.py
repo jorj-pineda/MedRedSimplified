@@ -806,7 +806,8 @@ class Typeset:
 
     def add(self, markup, wrap="{}", **options):
         self.answers.add(Part([Cell(markup)], **options))
-        self.source.append(wrap.replace("{}", self.text(markup)) + "\n")
+        # Typst draws the bullet of a list by itself.
+        self.source.append(wrap.replace("{}", self.text(markup.removeprefix("\u2022 "))) + "\n")
 
     def table(self, settings, header, rows):
         """Each row is a list of cells. A cell is a markup text or a `Cell`."""
@@ -900,7 +901,7 @@ def summary_table():
         "Black stools or red urine",
         "A bad headache, or a fall in which you hit your head, even if you feel fine",
     ]:
-        doc.add(sign, "- {}", warning=True)
+        doc.add(f"\u2022 {sign}", "- {}", warning=True)
     doc.source.append("]")
     doc.add("{page_number|Page 2 of 2}", "#place(bottom + right, text(size: 8pt)[{}])")
     doc.save("month_first")
