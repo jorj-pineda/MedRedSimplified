@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use pdfium_render::prelude::*;
 
+use crate::covered::{Source, covered_letters};
 use crate::rules::{Rule, Rules, hide_paths, spend};
 use crate::{Bounds, Line, Token, UNKNOWN_CHARACTER};
 
@@ -54,7 +55,7 @@ pub struct Drawing {
     height: usize,
     /// Pixels for each point.
     scale: f32,
-    page: Bounds,
+    pub page: Bounds,
     /// Red, green and blue.
     colors: Vec<[u8; 3]>,
     /// The colors of the page without the lines that can cross out text. Empty if there are none.
@@ -125,27 +126,45 @@ impl Drawing {
     }
 
     /// How much work it is to look at an area, or to erase it. A file can hold many huge letters.
-    fn work(&self, area: Bounds, margin: f32) -> usize {
+    pub fn work(&self, area: Bounds, margin: f32) -> usize {
         let [columns, rows] = self.pixels(area, margin);
         columns.len() * rows.len() / 16 + 1
     }
 
-    /// Whether a person can see this character. The areas of its neighbors can reach over its own.
+    /// Whether a person can see this character.
     fn shows(&self, letter: &Letter) -> bool {
-        let area = letter.area.turned_upright(letter.quarter_turns);
-        let side = 0.2 * (area.right - area.left);
-        let inner = Bounds {
-            left: area.left + side,
-            right: area.right - side,
-            // Underscores stand at the very bottom.
-            bottom: area.bottom - 0.5 / self.scale,
-            ..area
+        self.has_ink(letter, &self.ink)
+    }
+
+    /// Whether some pixels where this character stands have such a difference.
+    pub fn has_ink(&self, letter: &Letter, ink: &[u8]) -> bool {
+        // Underscores stand at the very bottom.
+        let below = Bounds {
+            bottom: -0.5 / self.scale,
+            left: 0.0,
+            right: 0.0,
+            top: 0.0,
         };
-        let [columns, mut rows] = self.pixels(turned_back(inner, letter.quarter_turns), 0.0);
+        let below = turned_back(below, letter.quarter_turns);
+        let inner = letter.inner_area();
+        let inner = Bounds {
+            left: inner.left + below.left,
+            bottom: inner.bottom + below.bottom,
+            right: inner.right + below.right,
+            top: inner.top + below.top,
+        };
+        let [columns, mut rows] = self.pixels(inner, 0.0);
         rows.any(|y| {
-            let row = &self.ink[y * self.width..][columns.clone()];
+            let row = &ink[y * self.width..][columns.clone()];
             row.iter().any(|ink| *ink > READABLE_INK)
         })
+    }
+
+    /// How much each pixel changes if the page looks like this one instead.
+    pub fn changes(&self, page: &PdfPage) -> Result<Vec<u8>, PdfiumError> {
+        let (_, _, colors) = draw(page, self.scale)?;
+        let pairs = self.colors.iter().zip(colors);
+        Ok(pairs.map(|(old, new)| difference(*old, new)).collect())
     }
 
     fn color_at(&self, at: (f32, f32)) -> Option<[u8; 3]> {
@@ -318,6 +337,22 @@ pub struct Letter {
     pub base: f32,
     pub slope: f32,
     pub size: f32,
+    /// Like in `Glyph`. All letters of one piece of text have the same number.
+    pub order: u32,
+}
+
+impl Letter {
+    /// The areas of the letters beside this one can reach over its sides.
+    pub fn inner_area(&self) -> Bounds {
+        let area = self.area.turned_upright(self.quarter_turns);
+        let side = 0.2 * (area.right - area.left);
+        let inner = Bounds {
+            left: area.left + side,
+            right: area.right - side,
+            ..area
+        };
+        turned_back(inner, self.quarter_turns)
+    }
 }
 
 /// What the app found on a page. All places are on the drawn page.
@@ -325,31 +360,45 @@ pub struct Shown<'a> {
     pub drawing: Result<Drawing, PdfiumError>,
     pub size: (f32, f32),
     pub lines: &'a [Line],
+    /// For each token of each line, the places of its letters in `letters`.
+    pub letters_of: &'a [Vec<Vec<usize>>],
     /// The characters that are not hidden.
     pub letters: &'a [Letter],
+    /// The numbers of the pieces of text that PDFium reads.
+    pub read: &'a HashSet<u32>,
+    pub source: Source<'a>,
     pub rules: Option<Vec<Rule>>,
     pub notes: Result<Vec<Bounds>, PdfiumError>,
     /// How much work the app may still do in this document.
     pub checks_left: &'a mut usize,
 }
 
-/// The areas of a page that a person must read on the page itself. If the app cannot check the
-/// page, this is the whole page.
-pub fn unread_areas(shown: Shown) -> Vec<Bounds> {
+pub struct Unread {
+    /// The areas of a page that a person must read on the page itself. If the app cannot check the
+    /// page, this is the whole page.
+    pub areas: Vec<Bounds>,
+    /// For each token of each line, whether the page does not clearly show it.
+    pub covered: Vec<Vec<bool>>,
+}
+
+pub fn find_unread(shown: Shown) -> Unread {
     let page = whole(shown.size.0, shown.size.1);
-    let areas = find_areas(shown).unwrap_or_else(|| vec![page]);
+    let mut covered = Vec::new();
+    let areas = find_areas(shown, &mut covered).unwrap_or_else(|| vec![page]);
     let on_page = areas.into_iter().map(|area| Bounds {
         left: area.left.max(page.left),
         bottom: area.bottom.max(page.bottom),
         right: area.right.min(page.right),
         top: area.top.min(page.top),
     });
-    on_page
-        .filter(|area| area.left < area.right && area.bottom < area.top)
-        .collect()
+    let areas = on_page.filter(|area| area.left < area.right && area.bottom < area.top);
+    Unread {
+        areas: areas.collect(),
+        covered,
+    }
 }
 
-fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
+fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>> {
     let (lines, letters) = (shown.lines, shown.letters);
     let mut drawing = shown.drawing.ok()?;
     let mut areas = shown.notes.ok()?;
@@ -367,41 +416,49 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
     let erased = tokens().map(|token| token.bounds);
     let work = looked_at.chain(erased).map(|area| drawing.work(area, 1.5));
     spend(checks_left, work.sum())?;
-    let missing: Vec<(f32, f32)> = letters
+    let mut missing: Vec<usize> = letters
         .iter()
-        .filter(|letter| {
+        .enumerate()
+        .filter(|(_, letter)| {
             !letter.value.is_whitespace()
                 && !letter.value.is_control()
                 && letter.value != UNKNOWN_CHARACTER
                 && letter.area.right - letter.area.left > 0.5
                 && !drawing.shows(letter)
         })
-        .map(|letter| letter.area)
-        .map(center)
         // Text can stand outside the visible part of the page.
-        .filter(|(x, y)| (0.0..page.right).contains(x) && (0.0..page.top).contains(y))
+        .filter(|(_, letter)| holds(page, letter))
+        .map(|(at, _)| at)
         .collect();
-    spend(checks_left, missing.len() * tokens().count())?;
+    let letters_at = LettersByPlace::new(letters);
+    let covered_letters = covered_letters(
+        &drawing,
+        letters,
+        &letters_at,
+        shown.read,
+        shown.source,
+        checks_left,
+    );
+    missing.extend(covered_letters?);
     // The bar of a fraction runs through an unknown character.
     let is_word = |token: &Token| token.text.chars().any(char::is_alphanumeric);
-    let is_missing = |token: &Token| {
-        let area = token.bounds;
-        missing.iter().any(|(x, y)| {
-            (area.left..area.right).contains(x) && (area.bottom..area.top).contains(y)
-        })
-    };
-    let letters_at = LettersByPlace::new(letters);
+    let mut is_letter_missing = vec![false; letters.len()];
+    missing.iter().for_each(|at| is_letter_missing[*at] = true);
+    let of_token = |letters: &Vec<usize>| letters.iter().any(|at| is_letter_missing[*at]);
+    let of_line = |tokens: &Vec<Vec<usize>>| tokens.iter().map(of_token).collect();
+    let is_missing: Vec<Vec<bool>> = shown.letters_of.iter().map(of_line).collect();
+    *covered = is_missing.clone();
     // A quarter of the letters is smaller. Those can be raised digits.
     let mut sizes: Vec<f32> = letters.iter().map(|letter| letter.size).collect();
     sizes.sort_by(f32::total_cmp);
     let small_size = sizes.get(sizes.len() / 4).copied().unwrap_or_default();
     let mut near = Rules::new(Some(rules.clone()), checks_left);
-    for line in lines {
+    for (line, is_missing) in lines.iter().zip(&is_missing) {
         let mut words: Option<Bounds> = None;
-        for token in &line.tokens {
+        for (token, is_missing) in line.tokens.iter().zip(is_missing) {
             let area = token.bounds;
             let is_wrong = !token.hidden
-                && (is_missing(token)
+                && (*is_missing
                     || is_word(token) && {
                         is_struck_out(
                             token,
@@ -466,12 +523,16 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
     }
     let unexplained = drawing.areas();
     // Without any text that a person can read, the whole page is unread.
-    spend(checks_left, missing.len() * tokens().count())?;
-    let is_readable = |token: &Token| {
-        token.text.chars().any(|value| value != UNKNOWN_CHARACTER) && !is_missing(token)
+    let is_readable = |(token, is_missing): (&Token, &bool)| {
+        let is_known = |value| value != UNKNOWN_CHARACTER;
+        !token.hidden && !is_missing && token.text.chars().any(is_known)
     };
+    let mut all = lines
+        .iter()
+        .flat_map(|line| &line.tokens)
+        .zip(is_missing.iter().flatten());
     let shows_something = tokens().next().is_some() || !unexplained.is_empty();
-    if shows_something && !tokens().any(is_readable) {
+    if shows_something && !all.any(is_readable) {
         return None;
     }
     areas.extend(unexplained);
@@ -527,7 +588,12 @@ fn borders<'a>(
     Some(borders)
 }
 
-fn center(area: Bounds) -> (f32, f32) {
+fn holds(area: Bounds, letter: &Letter) -> bool {
+    let (x, y) = center(letter.area);
+    (area.left..area.right).contains(&x) && (area.bottom..area.top).contains(&y)
+}
+
+pub fn center(area: Bounds) -> (f32, f32) {
     let (x, y) = (area.left + area.right, area.bottom + area.top);
     (x / 2.0, y / 2.0)
 }
@@ -873,7 +939,7 @@ fn point(at: (f32, f32)) -> Rule {
 }
 
 /// The letters in each square of the page.
-struct LettersByPlace<'a>(HashMap<(i32, i32), Vec<&'a Letter>>);
+pub struct LettersByPlace<'a>(HashMap<(i32, i32), Vec<&'a Letter>>);
 
 impl<'a> LettersByPlace<'a> {
     /// The side of a square, in points.
@@ -894,7 +960,12 @@ impl<'a> LettersByPlace<'a> {
     }
 
     /// The letters that can touch an area of the page. Nothing if that takes too much work.
-    fn near(&self, area: Bounds, page: Bounds, checks_left: &mut usize) -> Option<Vec<&Letter>> {
+    pub fn near(
+        &self,
+        area: Bounds,
+        page: Bounds,
+        checks_left: &mut usize,
+    ) -> Option<Vec<&Letter>> {
         let squares = |from: f32, to: f32, most: f32| {
             Self::square(from.max(0.0)) - 1..=Self::square(to.min(most)) + 1
         };
@@ -911,7 +982,7 @@ impl<'a> LettersByPlace<'a> {
 
     /// The letters in an area of the page, also those of other words. Nothing if that takes too much
     /// work.
-    fn inside(&self, area: Bounds, page: Bounds, rules: &mut Rules) -> Option<Vec<&Letter>> {
+    pub fn inside(&self, area: Bounds, page: Bounds, rules: &mut Rules) -> Option<Vec<&Letter>> {
         let mut found = Vec::new();
         for column in
             Self::square(area.left.max(page.left))..=Self::square(area.right.min(page.right))

@@ -26,6 +26,8 @@ pub struct Glyph {
     pub has_width: bool,
     /// Text with a lower number is drawn earlier.
     pub order: u32,
+    /// The place of its letter in the list of all letters of the page. Hidden text has none.
+    pub letter: Option<usize>,
 }
 
 impl Glyph {
@@ -715,18 +717,25 @@ const OFF_THE_PAGE: Bounds = Bounds {
     top: -10_000_000.0,
 };
 
+/// A line, and which letters of the page are in each of its tokens. The value of a form field has
+/// none.
+pub struct ReadLine {
+    pub line: Line,
+    pub letters: Vec<Vec<usize>>,
+}
+
 /// Adds what each form field shows, on lines of its own after the text of the same row.
 ///
 /// Nearness does not show which label a field belongs to: it can be on either side, above, or in
 /// another column. So this never joins a value or a box with other text. Their positions stay
 /// available. A field with an unknown place comes last.
-pub fn add_fields(lines: Vec<Line>, mut fields: Vec<Field>) -> Vec<Line> {
+pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> Vec<ReadLine> {
     let left = |field: &Field| field.area.map_or(f32::INFINITY, |area| area.left);
     fields.sort_by(|a, b| left(a).total_cmp(&left(b)));
     let middle = |b: Bounds| (b.bottom + b.top) / 2.0;
-    let areas: Vec<Bounds> = lines.iter().map(line_bounds).collect();
+    let areas: Vec<Bounds> = lines.iter().map(|read| line_bounds(&read.line)).collect();
     // The new lines, by the place of the old line that follows them.
-    let mut new_lines: Vec<Vec<Line>> = (0..=lines.len()).map(|_| Vec::new()).collect();
+    let mut new_lines: Vec<Vec<ReadLine>> = (0..=lines.len()).map(|_| Vec::new()).collect();
     for Field { value, area } in fields {
         let place = area.and_then(|area| {
             let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
@@ -734,7 +743,11 @@ pub fn add_fields(lines: Vec<Line>, mut fields: Vec<Field>) -> Vec<Line> {
             in_row.map(|line| line + 1).or(below)
         });
         let place = place.unwrap_or(areas.len());
-        new_lines[place].extend(field_lines(value, area.unwrap_or(OFF_THE_PAGE)));
+        let lines = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
+        new_lines[place].extend(lines.into_iter().map(|line| ReadLine {
+            letters: vec![Vec::new(); line.tokens.len()],
+            line,
+        }));
     }
     let last = new_lines.pop().unwrap_or_default();
     let old = new_lines.into_iter().zip(lines);

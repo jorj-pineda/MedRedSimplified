@@ -2,16 +2,19 @@
 //!
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
+mod covered;
 mod layout;
 mod order;
 mod repeats;
 mod rules;
 mod unread;
 
+use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 
-use layout::{Field, FieldValue, Glyph, Item};
+use covered::Source;
+use layout::{Field, FieldValue, Glyph, Item, ReadLine};
 use pdfium_render::prelude::*;
 use rules::{Rule, Rules};
 use unread::{Drawing, Letter, Shown};
@@ -67,8 +70,10 @@ impl Line {
 pub struct Token {
     pub text: String,
     pub bounds: Bounds,
-    /// The PDF contains this text but draws it with no ink. Scans with a text layer use hidden text.
-    /// This does not detect text that is covered, off the page, or the same color as the page.
+    /// The PDF contains this text but the page does not show it. Scans with a text layer use text
+    /// without ink. This is also true if the page covers all of its text. If it covers only some
+    /// words, their text is `UNKNOWN_CHARACTER` instead, so that a gap stays where they were.
+    /// This does not detect text that is off the page.
     pub hidden: bool,
     /// The PDF says that every letter of this token has a bold font. False means that it is not
     /// known: some PDFs do not name their fonts, or make letters bold by drawing them twice or
@@ -85,7 +90,7 @@ pub struct Token {
 
 /// A box in points from the bottom-left corner of the page as `draw` shows it, after rotation and
 /// cropping. Text outside the visible area has a box outside the page.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Bounds {
     pub left: f32,
     pub bottom: f32,
@@ -177,7 +182,7 @@ impl PdfReader {
         }
         let mut checks_left = rules::MOST_CHECKS;
         (0..pages.len())
-            .map(|index| read_page(&mut pages.get(index)?, &mut checks_left))
+            .map(|index| read_page(pages, index, &mut checks_left))
             .collect::<Result<_, PdfiumError>>()
             .map_err(|_| PdfError::Unreadable)
     }
@@ -220,13 +225,19 @@ fn open_error(error: PdfiumError) -> PdfError {
     }
 }
 
-fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, PdfiumError> {
+fn read_page(
+    pages: &PdfPages,
+    index: PdfPageIndex,
+    checks_left: &mut usize,
+) -> Result<Page, PdfiumError> {
+    let page = &mut pages.get(index)?;
     let (width, height) = (page.width().value, page.height().value);
     let drawn = Placement::on_drawn_page(page)?;
     let rules = rules::read_rules(page, checks_left)?;
     // This and the steps below change the copy of the page in memory.
     let drawing = Drawing::new(page, rules.as_deref());
-    let page_turns = match page.rotation()? {
+    let rotation = page.rotation()?;
+    let page_turns = match rotation {
         PdfPageRenderRotation::None => 0,
         PdfPageRenderRotation::Degrees90 => 1,
         PdfPageRenderRotation::Degrees180 => 2,
@@ -235,7 +246,9 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
     repeats::keep_repeated_text(page);
     order::number_text(page)?;
     let mut lines = Vec::new();
+    let mut letters_of = Vec::new();
     let mut letters = Vec::new();
+    let mut read = HashSet::new();
     // The fields go with the first text only.
     let mut fields = Some(read_fields(page, page_turns != 0)?);
     for turns in directions(page, page_turns)? {
@@ -254,20 +267,31 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
             ..*rule
         };
         let list = rules.as_ref().map(|rules| rules.iter().map(turn).collect());
-        let items = read_items(page, turns)?;
+        let mut items = read_items(page, turns)?;
         let stored = Placement::turned(4 - turns);
         let line_turns = (turns + 4 - page_turns) % 4;
-        letters.extend(items.iter().filter_map(|item| match item {
-            Item::Glyph(glyph) if !glyph.hidden => Some(Letter {
+        read.extend(items.iter().filter_map(|item| match item {
+            Item::Glyph(glyph) => Some(glyph.order),
+            _ => None,
+        }));
+        for item in &mut items {
+            let Item::Glyph(glyph) = item else {
+                continue;
+            };
+            if glyph.hidden {
+                continue;
+            }
+            glyph.letter = Some(letters.len());
+            letters.push(Letter {
                 value: glyph.value,
                 area: drawn.area(stored.area(glyph.area)),
                 quarter_turns: line_turns,
                 base: glyph.baseline - glyph.area.bottom,
                 slope: glyph.slope,
                 size: glyph.size,
-            }),
-            _ => None,
-        }));
+                order: glyph.order,
+            });
+        }
         let mut found = read_lines(items, Rules::new(list, checks_left));
         if let Some(mut fields) = fields.take() {
             for field in &mut fields {
@@ -275,13 +299,14 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
             }
             found = layout::add_fields(found, fields);
         }
-        for line in &mut found {
+        for ReadLine { mut line, letters } in found {
             line.quarter_turns = line_turns;
             for token in &mut line.tokens {
                 token.bounds = drawn.area(stored.area(token.bounds));
             }
+            lines.push(line);
+            letters_of.push(letters);
         }
-        lines.extend(found);
     }
     let place = |rule: &Rule| Rule {
         from: drawn.point(rule.from.0, rule.from.1),
@@ -292,24 +317,45 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
     let rules: Option<Vec<Rule>> = rules.map(|rules| rules.iter().map(place).collect());
     let notes = read_notes(page, page_turns != 0)
         .map(|notes| notes.iter().map(|area| drawn.area(*area)).collect());
-    let unread = unread::unread_areas(Shown {
+    let unread = unread::find_unread(Shown {
         drawing,
         size: (width, height),
         lines: &lines,
+        letters_of: &letters_of,
         letters: &letters,
+        read: &read,
+        source: Source {
+            pages,
+            index,
+            rotation,
+        },
         rules,
         notes,
         checks_left,
     });
+    let is_unknown = |token: &Token| token.text.chars().all(|value| value == UNKNOWN_CHARACTER);
+    let covered: Vec<bool> = unread.covered.into_iter().flatten().collect();
+    let tokens = lines.iter().flat_map(|line| &line.tokens);
+    let shows_text = tokens
+        .zip(&covered)
+        .any(|(token, is_covered)| !token.hidden && !is_covered && !is_unknown(token));
+    let tokens = lines.iter_mut().flat_map(|line| &mut line.tokens);
+    for (token, _) in tokens.zip(covered).filter(|(_, is_covered)| *is_covered) {
+        if shows_text {
+            token.text = UNKNOWN_CHARACTER.to_string();
+        } else {
+            token.hidden = true;
+        }
+    }
     Ok(Page {
         width,
         height,
         lines,
-        unread,
+        unread: unread.areas,
     })
 }
 
-fn read_lines(mut items: Vec<Item>, mut rules: Rules) -> Vec<Line> {
+fn read_lines(mut items: Vec<Item>, mut rules: Rules) -> Vec<ReadLine> {
     let mut lines = LineBuilder::default();
     let mut last: Option<Glyph> = None;
     layout::mark_close_words(&mut items);
@@ -544,6 +590,7 @@ fn read_glyph(
         // PDFium only knows the ink of a character that the PDF names in another way.
         has_width: source.tight_bounds()? != source.loose_bounds()?,
         order: order::number_of(source)?,
+        letter: None,
     })
 }
 
@@ -658,9 +705,9 @@ fn is_bold(character: &PdfPageTextChar) -> bool {
 
 #[derive(Default)]
 struct LineBuilder {
-    finished: Vec<Line>,
-    tokens: Vec<Token>,
-    token: Option<Token>,
+    finished: Vec<ReadLine>,
+    tokens: Vec<(Token, Vec<usize>)>,
+    token: Option<(Token, Vec<usize>)>,
 }
 
 impl LineBuilder {
@@ -669,17 +716,19 @@ impl LineBuilder {
         if self
             .token
             .as_ref()
-            .is_some_and(|t| t.hidden != glyph.hidden)
+            .is_some_and(|(token, _)| token.hidden != glyph.hidden)
         {
             self.end_token();
         }
-        let token = self.token.get_or_insert_with(|| Token {
+        let new = || Token {
             text: String::new(),
             bounds: glyph.area,
             hidden: glyph.hidden,
             is_bold: true,
             may_be_apart: false,
-        });
+        };
+        let (token, letters) = self.token.get_or_insert_with(|| (new(), Vec::new()));
+        letters.extend(glyph.letter);
         token.is_bold &= glyph.is_bold;
         token.may_be_apart |= may_be_apart;
         token.text.push(glyph.value);
@@ -693,11 +742,12 @@ impl LineBuilder {
     fn end_line(&mut self) {
         self.end_token();
         if !self.tokens.is_empty() {
-            let tokens = std::mem::take(&mut self.tokens);
-            self.finished.push(Line {
+            let (tokens, letters) = std::mem::take(&mut self.tokens).into_iter().unzip();
+            let line = Line {
                 tokens,
                 quarter_turns: 0,
-            });
+            };
+            self.finished.push(ReadLine { line, letters });
         }
     }
 }

@@ -222,7 +222,7 @@ fn draws_form_fields_the_way_they_are_filled() {
     assert!(!has_ink(57.0, 590.0, 62.0, 595.0), "the second is not");
 }
 
-/// In font F3, "X" means a bold digit five above U+FFFF, "Y" a control character,
+/// In font F3, "Take 5 mg daily Warfarin � � daily 2.5 mg" means a bold digit five above U+FFFF, "Y" a control character,
 /// and "Z" the first half of a pair with no second half.
 const MAP: &str = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap
 /CMapName /Test def /CMapType 2 def
@@ -1980,6 +1980,387 @@ fn does_not_take_a_highlight_or_a_dark_box_for_a_line() {
     }
 }
 
+/// The words of a page. Hidden ones stand in brackets.
+fn shown_words(page: &Page) -> String {
+    let show = |token: &Token| match token.hidden {
+        true => format!("[{}]", token.text),
+        false => token.text.clone(),
+    };
+    let words = page.lines.iter().flat_map(|line| &line.tokens).map(show);
+    words.collect::<Vec<_>>().join(" ")
+}
+
+/// Text at 54, 600 with these widths of its letters. The PDF stores each letter as a piece of its own.
+fn one_by_one(text: &str, turn: &str, step: (f32, f32), width: fn(char) -> u32) -> String {
+    let (mut x, mut y) = (54.0, 600.0);
+    let mut commands = "0 g".to_string();
+    for letter in text.chars() {
+        commands += &format!(" BT /F1 12 Tf {turn} {x:.2} {y:.2} Tm ({letter}) Tj ET");
+        x += 0.012 * width(letter) as f32 * step.0;
+        y += 0.012 * width(letter) as f32 * step.1;
+    }
+    commands
+}
+
+fn helvetica(letter: char) -> u32 {
+    match letter {
+        'D' => 722,
+        'W' => 944,
+        ' ' | 't' | 'f' => 278,
+        'i' | 'j' | 'l' => 222,
+        'r' => 333,
+        'k' | 'c' => 500,
+        'm' => 833,
+        _ => 556,
+    }
+}
+
+fn times_italic(letter: char) -> u32 {
+    match letter {
+        'W' => 833,
+        ' ' => 250,
+        't' | 'f' | 'i' | 'j' | 'l' => 278,
+        'r' => 389,
+        'e' => 444,
+        'm' => 722,
+        _ => 500,
+    }
+}
+
+#[test]
+fn hides_words_that_the_page_does_not_clearly_show() {
+    let old = "BT 0 g /F1 10 Tf 54 600 Td (Warfarin 7.5 mg daily) Tj ET 1 g 96 597 90 13 re f ";
+    for (name, commands, expected) in [
+        (
+            "a new dose on a box over the old one",
+            format!("{old} BT 0 g /F1 10 Tf 97.4 600 Td (2 mg at bedtime) Tj ET"),
+            "Take 5 mg daily Warfarin � � � 2 mg at bedtime",
+        ),
+        (
+            "a new dose in larger letters",
+            format!("{old} BT 0 g /F1 16 Tf 97 600 Td (2 mg) Tj ET"),
+            "Take 5 mg daily Warfarin � � � 2 mg",
+        ),
+        (
+            "a new dose in much larger letters",
+            format!("{old} BT 0 g /F1 30 Tf 97 600 Td (2 mg) Tj ET"),
+            "Take 5 mg daily Warfarin � � � 2 mg",
+        ),
+        (
+            "a box over the old dose",
+            old.to_string(),
+            "Take 5 mg daily Warfarin � � �",
+        ),
+        (
+            "a new digit in the place of the old one",
+            "BT 0 g /F1 10 Tf 54 600 Td (5) Tj ET 1 g 53 597 8 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (8) Tj ET"
+                .to_string(),
+            "Take 5 mg daily �",
+        ),
+        (
+            "a new word with letters of the same width",
+            "BT 0 g /F1 10 Tf 54 600 Td (hand) Tj ET 1 g 53 597 30 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (good) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � �",
+        ),
+        (
+            "white text",
+            "BT 1 g /F1 10 Tf 54 600 Td (Take 800 mg) Tj ET".to_string(),
+            "Take 5 mg daily � � �",
+        ),
+        (
+            "a covered digit",
+            "BT 0 g /F1 12 Tf 100 600 Td (50 mg) Tj ET 1 g 106.6 597 7 15 re f".to_string(),
+            "Take 5 mg daily � mg",
+        ),
+        (
+            "gray text",
+            "BT .6 g /F1 10 Tf 54 600 Td (Take 800 mg) Tj ET".to_string(),
+            "Take 5 mg daily Take 800 mg",
+        ),
+        (
+            "white text on a dark box",
+            "0 g 50 595 200 16 re f BT 1 g /F1 10 Tf 54 600 Td (Take 800 mg) Tj ET".to_string(),
+            "Take 5 mg daily Take 800 mg",
+        ),
+        (
+            "a large pale watermark",
+            "BT .8 g /F1 60 Tf 40 690 Td (COPY) Tj ET".to_string(),
+            "COPY Take 5 mg daily",
+        ),
+        (
+            "text on a line to write on",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose: ________) Tj 32 1 Td (800 mg) Tj ET".to_string(),
+            "Take 5 mg daily Dose: ________ 800 mg",
+        ),
+        (
+            "tight lines",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 800 mg) Tj 0 -8 Td (Stop 200 mg) Tj ET".to_string(),
+            "Take 5 mg daily Take 800 mg Stop 200 mg",
+        ),
+        (
+            "letters drawn twice to make them bold",
+            "BT 0 g /F1 10 Tf 54 600 Td (Will take 800 mg) Tj .4 0 Td (Will take 800 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Will take 800 mg",
+        ),
+        (
+            "letters with a shadow",
+            "BT .5 g /F1 10 Tf 55 599 Td (Will take 81 mg) Tj 0 g -1 1 Td (Will take 81 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Will take 81 mg",
+        ),
+        (
+            "leaning letters",
+            "BT 0 g /F1 12 Tf 1 0 .213 1 54 600 Tm (Do not) Tj 1 0 .213 1 54 580 Tm (take 81 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Do not take 81 mg",
+        ),
+        (
+            "steep letters that are stored one by one",
+            "0 g BT /F1 12 Tf .5 .866 -.866 .5 300 500 Tm (C) Tj ET
+            BT /F1 12 Tf .5 .866 -.866 .5 304.3 507.5 Tm (O) Tj ET
+            BT /F1 12 Tf .5 .866 -.866 .5 309 515.6 Tm (P) Tj ET"
+                .to_string(),
+            "Take 5 mg daily COP",
+        ),
+        (
+            "leaning letters that are stored one by one",
+            one_by_one("Do not take 81 mg", "1 0 .213 1", (1.0, 0.0), helvetica),
+            "Take 5 mg daily Do not take 81 mg",
+        ),
+        (
+            "a new dose that starts like the old one",
+            "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 2 mg daily) Tj ET 1 g 89.6 597 24.2 13 re f
+            BT 0 g /F1 10 Tf 90.56 600 Td (2.5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � daily 2.5 mg",
+        ),
+        (
+            "a new dose with one more digit",
+            "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 5 mg daily) Tj ET 1 g 89.6 597 24.2 13 re f
+            BT 0 g /F1 10 Tf 90.56 600 Td (50 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � daily 50 mg",
+        ),
+        (
+            "a new number that is longer than the old one",
+            "BT 0 g /F1 10 Tf 54 600 Td (5) Tj ET 1 g 53 597 40 13 re f
+            BT 0 g /F1 10 Tf 55 600 Td (50 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � mg",
+        ),
+        (
+            "an answer on a line that is also drawn",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose: ________) Tj 32 1 Td (800 mg) Tj ET 54 594 120 5 re f"
+                .to_string(),
+            "Take 5 mg daily Dose: ________ 800 mg",
+        ),
+        (
+            "a new frequency beside the same dose",
+            "BT 0 g /Courier 12 Tf 50 600 Td (Take 10 mg daily) Tj ET 1 g 85 596 155 17 re f
+            BT 0 g /Courier 12 Tf 86 600 Td (10 mg twice daily) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � � � 10 mg twice daily",
+        ),
+        (
+            "a new dose beside the same frequency",
+            "BT 0 g /F1 12 Tf 50 600 Td (Take 10 mg daily) Tj ET 1 g 79 596 155 17 re f
+            BT 0 g /F1 12 Tf 80.02 600 Td (25 mg daily) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � � � 25 mg daily",
+        ),
+        (
+            "a new dose that starts in the place of the old one",
+            "BT 0 g /Courier 10 Tf 50 600 Td (Warfarin 2 mg daily) Tj ET 1 g 103 597 26 13 re f
+            BT 0 g /Courier 10 Tf 104 600 Td (2.5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � daily 2.5 mg",
+        ),
+        (
+            "a new dose that is a part of the old one",
+            "BT 0 g /Courier 10 Tf 50 600 Td (Warfarin 2.5 mg daily) Tj ET 1 g 103 597 36 13 re f
+            BT 0 g /Courier 10 Tf 104 600 Td (2 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � daily 2 mg",
+        ),
+        (
+            "a new sign",
+            "BT 0 g /F1 10 Tf 50 600 Td (Troponin <0.01 ng) Tj ET 1 g 91 597 8 13 re f
+            BT 0 g /F1 10 Tf 92 600 Td (>) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Troponin � ng >",
+        ),
+        (
+            "a new dose that is a little higher",
+            "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 5 mg daily) Tj ET 1 g 88 597 26 18 re f
+            BT 0 g /F1 10 Tf 90 605.1 Td (2 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � daily 2 mg",
+        ),
+        (
+            "a new dose that is drawn twice to make it bold",
+            "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 5 mg daily) Tj ET 1 g 88 597 26 13 re f
+            BT 0 g /F1 10 Tf 90 600 Td (2 mg) Tj .3 0 Td (2 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � daily 2 mg",
+        ),
+        // PDFium reads only the "2" of "25", because the "5" stands on the old one.
+        (
+            "a new dose that ends like the old one",
+            "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj ET 1 g 50 597 90 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (25 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � mg �",
+        ),
+        (
+            "all text drawn twice",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 81 mg) Tj 0 -20 Td (at 8 AM) Tj 0 -20 Td (at 2 PM) Tj
+            0 -20 Td (with food) Tj 0 -20 Td (or milk) Tj 0 -20 Td (daily) Tj 0 100 Td (Take 81 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 81 mg at 8 AM at 2 PM with food or milk daily Take 81 mg",
+        ),
+        (
+            "a line that rises by 10 degrees",
+            one_by_one("Warfarin 81 mg", ".985 .174 -.174 .985", (0.985, 0.174), helvetica),
+            "Take 5 mg daily Warfarin 81 mg",
+        ),
+        (
+            "raised letters close above lowered ones",
+            "BT 0 g /F1 10 Tf 54 600 Td (Ca) Tj ET BT /F1 8 Tf 68 598.5 Td (2) Tj ET
+            BT /F1 8 Tf 68 602 Td (a) Tj ET BT /F1 10 Tf 76 600 Td (500 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Ca2 a 500 mg",
+        ),
+        (
+            "a word that is struck out",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 800 mg) Tj ET 50 603 m 130 603 l S".to_string(),
+            "Take 5 mg daily Take 800 mg",
+        ),
+    ] {
+        let page = &read(&small_pdf(&format!("{DIRECTIONS}{commands}")))[0];
+        assert_eq!(shown_words(page), expected, "{name}");
+    }
+}
+
+#[test]
+fn reads_kerned_italic_letters() {
+    let commands = "BT /F1 12 Tf 30 70 Td [(T) 120 (ake 5 mg daily.)] TJ ET
+        BT /F1 12 Tf 30 50 Td (T) Tj 5.9 0 Td (ake 81 mg daily.) Tj ET";
+    for font in ["Helvetica-Oblique", "Helvetica-BoldOblique", "Times-Italic"] {
+        let pdf = String::from_utf8(small_pdf(commands)).unwrap();
+        let pdf = pdf.replace("/BaseFont/Helvetica/", &format!("/BaseFont/{font}/"));
+        let pdf = pdf.replace("/BaseFont/Helvetica>", &format!("/BaseFont/{font}>"));
+        assert!(pdf.contains(font));
+        let page = &read(pdf.as_bytes())[0];
+        assert_eq!(
+            shown_words(page),
+            "Take 5 mg daily. Take 81 mg daily.",
+            "{font}"
+        );
+        let width = if font == "Times-Italic" {
+            times_italic
+        } else {
+            helvetica
+        };
+        let text = "After injection of Warfarin if fever";
+        let commands = one_by_one(text, "1 0 0 1", (1.0, 0.0), width);
+        let pdf = String::from_utf8(small_pdf(&commands)).unwrap();
+        let pdf = pdf.replace("/BaseFont/Helvetica/", &format!("/BaseFont/{font}/"));
+        let pdf = pdf.replace("/BaseFont/Helvetica>", &format!("/BaseFont/{font}>"));
+        assert_eq!(shown_words(&read(pdf.as_bytes())[0]), text, "{font}");
+    }
+}
+
+/// The page looks the same without one of the two.
+#[test]
+fn reads_text_that_is_drawn_twice() {
+    let text = "Till Lisinopril 1.5 mg - HIT it.";
+    for part in 0..6 {
+        for (font, size) in [("F1", 9), ("Courier", 8)] {
+            let (x, y) = (54.0 + 0.17 * part as f32, 600.0 + 0.19 * part as f32);
+            let place = format!("1 0 0 1 {x} {y} Tm ({text}) Tj");
+            let below = y - 0.9 * size as f32;
+            let other = format!("1 0 0 1 {x} {below} Tm (Other words over here now 25 AM) Tj");
+            let start = format!("BT 0 g /{font} {size} Tf");
+            let bold = format!("{start} {place} {place} {other} ET");
+            let expected = format!("{text} Other words over here now 25 AM");
+            assert_eq!(shown_words(&read(&small_pdf(&bold))[0]), expected);
+
+            // PDFium reads both if there is enough text between them.
+            let between: String = (1..7)
+                .map(|n| format!("1 0 0 1 54 {} Tm (at {n} PM) Tj ", 100 + 20 * n))
+                .collect();
+            let all = format!("{start} {place} {between} {place} ET");
+            let words = shown_words(&read(&small_pdf(&all))[0]);
+            assert_eq!(words.matches(text).count(), 2, "{words}");
+        }
+    }
+}
+
+#[test]
+fn finds_covered_words_on_turned_pages() {
+    let commands = "BT 0 g /F1 12 Tf 50 700 Td (Dose: 15 mg daily) Tj ET 1 g 82 696 15 16 re f
+        BT 0 g /F1 12 Tf 83 700 Td (20) Tj ET BT /F1 12 Tf 50 630 Td (Today) Tj ET
+        BT 0 1 -1 0 300 300 Tm (Left) Tj ET";
+    for rotation in [0, 90, 180, 270] {
+        let pdf = String::from_utf8(small_pdf(commands)).unwrap();
+        let pdf = pdf.replace("/MediaBox", &format!("/Rotate {rotation}/MediaBox"));
+        let words = shown_words(&read(pdf.as_bytes())[0]);
+        for expected in ["Dose: � mg daily", "20", "Today", "Left"] {
+            assert!(words.contains(expected), "{rotation}: {words}");
+        }
+    }
+}
+
+#[test]
+fn reads_leaning_letters_below_a_see_through_highlight() {
+    let letters = one_by_one("Take 81 mg", "1 0 .213 1", (1.0, 0.0), helvetica);
+    let commands = format!("{letters} /M gs 1 1 0 rg 50 596 80 14 re f");
+    let pdf = String::from_utf8(small_pdf(&commands)).unwrap();
+    let pdf = pdf.replace("/ExtGState<<", "/ExtGState<</M<</BM/Multiply>>");
+    assert!(pdf.contains("Multiply"));
+    assert_eq!(shown_words(&read(pdf.as_bytes())[0]), "Take 81 mg");
+}
+
+/// Some scanners put the text that they read below the picture of the page.
+#[test]
+fn leaves_out_the_text_of_a_page_that_covers_all_of_it() {
+    let commands = "BT /F1 10 Tf 54 600 Td (Take 5 mg) Tj 0 -20 Td (daily) Tj ET 1 g 0 0 612 792 re f 0 g 60 500 90 90 re f";
+    let page = &read(&small_pdf(commands))[0];
+    assert_eq!(shown_words(page), "[Take] [5] [mg] [daily]");
+    let commands = commands.replace("(daily)", "(daily \\001)");
+    let page = &read(&small_pdf(&commands))[0];
+    assert_eq!(shown_words(page), "[Take] [5] [mg] [daily] �");
+}
+
+/// The two letters of a ligature, such as the "fi" of "fine", have the same place.
+#[test]
+fn does_not_hide_the_letters_of_a_ligature() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/development/summary-table.pdf");
+    let pages = read(&std::fs::read(path).unwrap());
+    let words: Vec<String> = pages.iter().map(shown_words).collect();
+    assert!(words[1].contains("feel fine"), "{}", words[1]);
+    for (page, words) in pages.iter().zip(words) {
+        assert!(page.unread.is_empty());
+        assert!(!words.contains('['), "{words}");
+    }
+}
+
+/// The placeholder is part of the page, and the value covers it.
+#[test]
+fn shows_the_value_of_a_field_over_pale_text() {
+    let commands = format!("{DIRECTIONS} BT .97 g /F1 10 Tf 104 604 Td (MM/DD/YYYY) Tj ET");
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 600 200 616]/V(02/10/2026)";
+    let page = &read(&pdf_with_annotations(&commands, &[field]))[0];
+    let words = shown_words(page);
+    assert!(words.contains(" 02/10/2026"), "{words}");
+    assert!(!words.contains("MM/DD/YYYY"), "{words}");
+}
+
 #[test]
 fn checks_sideways_letters_like_level_ones() {
     let turns = ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"];
@@ -2263,6 +2644,19 @@ fn checks_many_huge_letters_quickly() {
     check_speed(&format!(
         "q 0 0 1 1 re W n BT /F1 500 Tf {letters} ET Q {DIRECTIONS}"
     ));
+}
+
+#[test]
+fn checks_many_letters_in_one_place_quickly() {
+    let letters: String = (0..15_000)
+        .map(|at| {
+            // PDFium leaves out letters that have the same size.
+            let size = 10.0 + 0.001 * (at % 50) as f32;
+            let letter = char::from(b'A' + (at % 26) as u8);
+            format!("BT /F1 {size} Tf 50 700 Td ({letter}) Tj ET ")
+        })
+        .collect();
+    check_speed(&letters);
 }
 
 #[test]

@@ -18,7 +18,7 @@ const NEIGHBORS: usize = 5;
 const SAME_PLACE: f32 = 0.5;
 
 /// A piece of text, in the space of the group that holds it.
-struct Piece {
+pub struct Piece {
     matrix: PdfMatrix,
     /// The font size in the PDF.
     size: f32,
@@ -27,7 +27,7 @@ struct Piece {
 }
 
 impl Piece {
-    fn of(text: &PdfPageTextObject) -> Option<Self> {
+    pub fn of(text: &PdfPageTextObject) -> Option<Self> {
         let size = text.unscaled_font_size().value;
         Some(Self {
             matrix: text.matrix().ok()?,
@@ -37,7 +37,7 @@ impl Piece {
     }
 
     /// How far this is from a copy that makes one bold text with it, compared with the text size.
-    fn distance_as_copy(&self, other: &Piece) -> Option<f32> {
+    pub fn distance_as_copy(&self, other: &Piece) -> Option<f32> {
         if self.size != other.size {
             return None;
         }
