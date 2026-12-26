@@ -377,12 +377,21 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
         areas.extend(words);
     }
 
-    let slopes = letters.iter().map(|letter| slope_step(letter.slope));
-    let slopes: HashSet<i32> = slopes.collect();
-    let mut other_rules = Vec::new();
+    let mut slopes: HashMap<i32, usize> = HashMap::new();
+    for letter in letters {
+        *slopes.entry(slope_step(letter.slope)).or_default() += 1;
+    }
+    // A slash can have the same slope as a stamp.
+    let mut text_slopes = slopes.clone();
+    text_slopes.retain(|_, count| *count > letters.len() / 10);
+    // The sides of a filled shape can be the background of the text. Lines along the text are
+    // borders, or `is_struck_out` finds them.
+    let (strokes, mut other_rules): (Vec<&Rule>, Vec<&Rule>) = rules.iter().partition(|rule| {
+        rule.width > 0.0 && (rule.bend.is_some() || !is_along(rule, &text_slopes))
+    });
     let mut marks: Vec<Bounds> = Vec::new();
-    for group in connected(rules.iter().collect()) {
-        let Some(mut mark) = crossed_out(&group, &slopes, &letters_at, page, checks_left)? else {
+    for group in connected(strokes) {
+        let Some(mut mark) = crossed_out(&group, &letters_at, page, checks_left)? else {
             other_rules.extend(group);
             continue;
         };
@@ -436,13 +445,13 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
 /// Nothing if that takes too much work.
 fn borders<'a>(
     rules: Vec<&'a Rule>,
-    slopes: &HashSet<i32>,
+    slopes: &HashMap<i32, usize>,
     lines: &[Line],
     checks_left: &mut usize,
 ) -> Option<Vec<&'a Rule>> {
     // The end of a box can be round.
     let can_be_side = |rule: &Rule| {
-        if rule.is_curve {
+        if rule.bend.is_some() {
             length(rule) < 3.0 * LONG_LINE
         } else {
             is_along(rule, slopes)
@@ -452,10 +461,10 @@ fn borders<'a>(
     // Lines that share their ends form boxes. A check box has only short sides and no text.
     let mut borders = Vec::new();
     for group in connected(sides) {
-        let is_long = |rule: &&Rule| !rule.is_curve && length(rule) >= LONG_LINE;
+        let is_long = |rule: &&Rule| rule.bend.is_none() && length(rule) >= LONG_LINE;
         let area = group.iter().map(|rule| box_of(rule)).reduce(Bounds::union);
         // Small boxes beside each other, for each digit of a date.
-        let is_row = !group.iter().any(|rule| rule.is_curve) && is_grid(&group);
+        let is_row = !group.iter().any(|rule| rule.bend.is_some()) && is_grid(&group);
         if group.iter().any(is_long) || is_row {
             borders.extend(group);
             continue;
@@ -487,14 +496,14 @@ fn slope_step(slope: f32) -> i32 {
 }
 
 /// Whether a line runs along some text of the page, or at a right angle to it.
-fn is_along(rule: &Rule, slopes: &HashSet<i32>) -> bool {
+fn is_along(rule: &Rule, slopes: &HashMap<i32, usize>) -> bool {
     let (across, up) = (rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
     let slope = slope_step(if across.abs() > up.abs() {
         up / across
     } else {
         -across / up
     });
-    (slope - 1..=slope + 1).any(|slope| slopes.contains(&slope))
+    (slope - 1..=slope + 1).any(|slope| slopes.contains_key(&slope))
 }
 
 /// Puts lines together that share their ends.
@@ -531,33 +540,52 @@ fn connected(rules: Vec<&Rule>) -> Vec<Vec<&Rule>> {
 
 /// The area of some connected lines and the letters under them, if a person drew them across the
 /// text: a slash, one line of an X, or a scribble. The outer nothing means too much work.
-///
-/// Lines along the text are borders, or `is_struck_out` finds them. The sides of a filled shape can
-/// be the background of the text.
 fn crossed_out(
     group: &[&Rule],
-    slopes: &HashSet<i32>,
     letters: &LettersByPlace,
     page: Bounds,
     checks_left: &mut usize,
 ) -> Option<Option<Bounds>> {
-    let mut area = group
-        .iter()
-        .map(|rule| box_of(rule))
-        .reduce(Bounds::union)?;
+    let mut area: Option<Bounds> = None;
     let mut is_crossing = false;
-    for rule in group {
-        if rule.width == 0.0 || !rule.is_curve && is_along(rule, slopes) {
-            continue;
-        }
-        for letter in letters.near(box_of(rule), page, checks_left)? {
-            if runs_through(rule, letter) {
-                area = area.union(letter.area);
+    for piece in group.iter().flat_map(|rule| straight_pieces(rule)) {
+        let around = box_of(&piece);
+        area = Some(area.map_or(around, |area| area.union(around)));
+        for letter in letters.near(around, page, checks_left)? {
+            if runs_through(&piece, letter) {
+                area = area.map(|area| area.union(letter.area));
                 is_crossing = true;
             }
         }
     }
-    Some(is_crossing.then_some(area))
+    Some(area.filter(|_| is_crossing))
+}
+
+/// Straight lines that follow a curve, or the line itself.
+fn straight_pieces(rule: &Rule) -> Vec<Rule> {
+    let Some([a, b]) = rule.bend else {
+        return vec![*rule];
+    };
+    let at = |step: i32| {
+        let (part, left) = (step as f32 / 8.0, 1.0 - step as f32 / 8.0);
+        let mix = |from: f32, a: f32, b: f32, to: f32| {
+            left.powi(3) * from
+                + 3.0 * left.powi(2) * part * a
+                + 3.0 * left * part.powi(2) * b
+                + part.powi(3) * to
+        };
+        (
+            mix(rule.from.0, a.0, b.0, rule.to.0),
+            mix(rule.from.1, a.1, b.1, rule.to.1),
+        )
+    };
+    let piece = |step| Rule {
+        from: at(step),
+        to: at(step + 1),
+        bend: None,
+        width: rule.width,
+    };
+    (0..8).map(piece).collect()
 }
 
 /// Whether a line crosses the middle of a letter, where all letters have ink.
@@ -626,7 +654,7 @@ fn is_grid(sides: &[&Rule]) -> bool {
 /// A round corner is one box.
 fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
     let (from, across, up) = (rule.from, rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
-    let rise = if rule.is_curve {
+    let rise = if rule.bend.is_some() {
         0.0
     } else {
         across.abs().min(up.abs())
@@ -640,7 +668,7 @@ fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
         box_of(&Rule {
             from: at(step),
             to: at(step + 1),
-            is_curve: false,
+            bend: None,
             width: 0.0,
         })
     })
@@ -663,7 +691,7 @@ fn point(at: (f32, f32)) -> Rule {
     Rule {
         from: at,
         to: at,
-        is_curve: false,
+        bend: None,
         width: 0.0,
     }
 }
