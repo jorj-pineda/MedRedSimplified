@@ -22,6 +22,7 @@ const page = (...lines: string[]) => ({
   lines: lines.map((line) => [plain(line)]),
   segments: segments(lines.length),
   hasHiddenText: false,
+  unread: [],
 });
 const report = {
   id: 1,
@@ -111,6 +112,7 @@ const medicines = {
   pages: [
     {
       hasHiddenText: false,
+      unread: [],
       segments: segments(2),
       lines: [
         [plain("Take "), value("5 mg"), plain(" "), bid, plain(".")],
@@ -261,8 +263,13 @@ test.each(["en", "es"] as const)(
     answers.choose_document = {
       ...report,
       pages: [
-        { lines, segments: segments(1), hasHiddenText: true },
-        { lines: noBoxes, segments: segments(1), hasHiddenText: false },
+        { lines, segments: segments(1), hasHiddenText: true, unread: [] },
+        {
+          lines: noBoxes,
+          segments: segments(1),
+          hasHiddenText: false,
+          unread: [],
+        },
       ],
     };
     const { container } = render(<DocumentView text={text} />);
@@ -289,6 +296,58 @@ test.each(["en", "es"] as const)(
     expect(details()?.textContent).not.toContain(text.selectValue);
   },
 );
+
+test.each(["en", "es"] as const)(
+  "marks what it could not read in %s",
+  async (language) => {
+    const text = strings[language];
+    const unread = [{ left: 0.1, top: 0.2, width: 0.3, height: 0.05 }];
+    answers.choose_document = {
+      ...report,
+      pages: [
+        { ...page("Take 5 mg"), unread },
+        page("Rest"),
+        { ...page(), unread },
+      ],
+    };
+    const { container } = render(<DocumentView text={text} />);
+    click(text.openFile);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    const areas = () => [...container.querySelectorAll<HTMLElement>(".unread")];
+    const note = `${text.unreadAreas} ${text.unreadAreasMarked}`;
+    expect(container.querySelector(".warnings")?.textContent).toBe(note);
+    expect(areas()).toHaveLength(1);
+    const { left, top, width, height } = areas()[0].style;
+    expect([left, top, width, height]).toEqual(["10%", "20%", "30%", "5%"]);
+    // Only the place of a selected value moves the page.
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+
+    click(text.nextPage);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(screen.queryByText(note)).toBeNull();
+    expect(areas()).toEqual([]);
+
+    // The note about a page without text already sends the reader to the page.
+    click(text.nextPage);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(screen.getByText(text.noText)).toBeDefined();
+    expect(areas()).toEqual([]);
+  },
+);
+
+test("does not speak of marks when the page image fails", async () => {
+  const unread = [{ left: 0.1, top: 0.2, width: 0.3, height: 0.05 }];
+  answers.choose_document = {
+    ...report,
+    pages: [{ ...page("Take 5 mg"), unread }],
+  };
+  answers.page_image = new Error("unreadable");
+  const { container } = render(<DocumentView text={strings.es} />);
+  click(strings.es.openFile);
+  await screen.findByRole("alert");
+  const warnings = container.querySelector(".warnings");
+  expect(warnings?.textContent).toBe(strings.es.unreadAreas);
+});
 
 test("says that it cannot show a place when the page image fails", async () => {
   answers.choose_document = medicines;

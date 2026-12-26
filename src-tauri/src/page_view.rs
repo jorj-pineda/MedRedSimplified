@@ -22,6 +22,8 @@ pub struct PageView {
     pub segments: Vec<Segment>,
     /// The PDF contains text that the page does not show, and `lines` leaves it out.
     pub has_hidden_text: bool,
+    /// Areas that a person must read on the page itself, such as pictures. See `Page::unread`.
+    pub unread: Vec<ImageBox>,
 }
 
 #[derive(Serialize)]
@@ -78,6 +80,7 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
             lines,
             segments,
             has_hidden_text,
+            unread: unread_boxes(page),
         });
     }
     views
@@ -185,13 +188,30 @@ fn boxes(page: &Page, line: &Line, range: &Range<usize>) -> Vec<ImageBox> {
         }
         start = end + 1;
     }
-    let image_box = |run: &Bounds| ImageBox {
-        left: run.left / page.width,
-        top: 1.0 - run.top / page.height,
-        width: (run.right - run.left) / page.width,
-        height: (run.top - run.bottom) / page.height,
-    };
-    runs.iter().map(image_box).collect()
+    runs.iter().map(|run| image_box(page, run)).collect()
+}
+
+fn image_box(page: &Page, area: &Bounds) -> ImageBox {
+    ImageBox {
+        left: area.left / page.width,
+        top: 1.0 - area.top / page.height,
+        width: (area.right - area.left) / page.width,
+        height: (area.top - area.bottom) / page.height,
+    }
+}
+
+/// The parts of the unread areas that are on the page image.
+fn unread_boxes(page: &Page) -> Vec<ImageBox> {
+    let on_page = page.unread.iter().map(|area| Bounds {
+        left: area.left.max(0.0),
+        bottom: area.bottom.max(0.0),
+        right: area.right.min(page.width),
+        top: area.top.min(page.height),
+    });
+    on_page
+        .filter(|area| area.left < area.right && area.bottom < area.top)
+        .map(|area| image_box(page, &area))
+        .collect()
 }
 
 pub fn is_on_page(page: &Page, token: &Token) -> bool {
@@ -286,6 +306,37 @@ mod tests {
 
     fn text(line: &[Part]) -> String {
         line.iter().map(|part| part.text.as_str()).collect()
+    }
+
+    #[test]
+    fn shows_the_unread_areas_that_are_on_the_page() {
+        let mut page = page(vec![line("Take 5 mg")]);
+        let area = |left, bottom, right, top| Bounds {
+            left,
+            bottom,
+            right,
+            top,
+        };
+        page.unread = vec![
+            area(153.0, 198.0, 306.0, 396.0),
+            area(-50.0, 594.0, 306.0, 900.0),
+            area(459.0, -40.0, 700.0, 198.0),
+            area(700.0, 100.0, 800.0, 200.0),
+        ];
+        let image_box = |left, top, width, height| ImageBox {
+            left,
+            top,
+            width,
+            height,
+        };
+        assert_eq!(
+            page_views(vec![page]).remove(0).unread,
+            [
+                image_box(0.25, 0.5, 0.25, 0.25),
+                image_box(0.0, 0.0, 0.5, 0.25),
+                image_box(0.75, 0.75, 0.25, 0.25),
+            ]
+        );
     }
 
     #[test]

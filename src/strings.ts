@@ -37,6 +37,9 @@ export type Strings = {
   noText: string;
   hiddenText: string;
   unknownCharacter: string;
+  unreadAreas: string;
+  /** Comes after `unreadAreas` when the page image is there. */
+  unreadAreasMarked: string;
   errors: Record<OpenError, string>;
   /** Null in English, because the app does not translate into English. */
   translation: TranslationStrings | null;
@@ -112,6 +115,9 @@ export const strings: Record<Language, Strings> = {
       "This PDF has hidden text on this page. It is not included here, because it may not match what you see.",
     unknownCharacter:
       "The symbol � marks a place where the app could not read the text or left out hidden text. Check the original page.",
+    unreadAreas:
+      "The app could not read some parts of this page, such as pictures. Check them on the original page.",
+    unreadAreasMarked: "They have a dashed outline on the page image.",
     errors: {
       moreThanOneFile: "Open one file at a time.",
       cannotReadFile: "The app could not open this file.",
@@ -173,6 +179,9 @@ export const strings: Record<Language, Strings> = {
       "Este PDF tiene texto oculto en esta página. No se incluye aquí porque puede no coincidir con lo que usted ve.",
     unknownCharacter:
       "El símbolo � marca un lugar donde la aplicación no pudo leer el texto o dejó fuera texto oculto. Revise la página original.",
+    unreadAreas:
+      "La aplicación no pudo leer algunas partes de esta página, como imágenes. Revíselas en la página original.",
+    unreadAreasMarked: "Tienen un borde de rayas en la imagen de la página.",
     errors: {
       moreThanOneFile: "Abra un solo archivo a la vez.",
       cannotReadFile: "La aplicación no pudo abrir este archivo.",
