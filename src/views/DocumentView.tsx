@@ -64,6 +64,8 @@ export function DocumentView({ text }: { text: Strings }) {
     let isOpen = open !== undefined;
     let next: Request | undefined = request;
     while (next) {
+      // The file before this one may have failed.
+      setOpening(false);
       if (isOpen && !(await mayDiscard())) {
         waitingDrop.current = undefined;
         break;
