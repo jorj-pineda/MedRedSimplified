@@ -93,6 +93,10 @@ main {
   font-size: 1.125rem;
 }
 
+.welcome button + button {
+  margin-left: 0.5rem;
+}
+
 dialog {
   box-sizing: border-box;
   max-width: min(32rem, 100vw - 2rem);
