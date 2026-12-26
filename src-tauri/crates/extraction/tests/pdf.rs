@@ -2565,7 +2565,9 @@ fn marked_on(pdf: &[u8]) -> Vec<String> {
     };
     let marked = page.lines.iter();
     let marked = marked.filter(|line| line.tokens.iter().any(is_marked));
-    marked.map(|line| line.tokens[1].text.clone()).collect()
+    // A stamp has only one word.
+    let marked = marked.filter_map(|line| line.tokens.get(1));
+    marked.map(|token| token.text.clone()).collect()
 }
 
 #[test]
@@ -2822,6 +2824,13 @@ fn does_not_take_lines_behind_the_text_for_a_mark() {
             BT /Bold {size} Tf 15 8 Td ({text}) Tj ET"
         )
     };
+    let outline = |lines: &str| {
+        format!(
+            ".866 .5 -.5 .866 60 640 cm .88 G .88 g 1.5 w {lines}
+            BT /Bold 34 Tf 15 8 Td (DRAFT) Tj ET"
+        )
+    };
+    let stamp = |inside: &str| outline(&format!("0 0 180 42 re S {inside}"));
     for (name, below) in [
         (
             "an open shape with a color",
@@ -2874,8 +2883,54 @@ fn does_not_take_lines_behind_the_text_for_a_mark() {
                 .to_string(),
         ),
         ("a small framed stamp", frame(22, 130, 30, "COPY")),
+        ("a stamp with a double frame", stamp("2 2 176 38 re S")),
+        (
+            "a stamp with a double frame of curves that are straight",
+            stamp("2 2 m 60 2 120 2 178 2 c 178 40 l 120 40 60 40 2 40 c h S"),
+        ),
+        (
+            "a stamp with two parts",
+            stamp("0 21 m 180 21 l S 0 0 180 21 re S"),
+        ),
     ] {
         assert_eq!(marked_between(&below, ""), [""; 0], "{name}");
+    }
+    // Each corner has 12 short lines.
+    let short: String = (0..52)
+        .map(|at| {
+            let (corner, step) = (at / 13, at % 13);
+            let (x, y) = [(166.0, 14.0), (166.0, 28.0), (14.0, 28.0), (14.0, 14.0)][corner];
+            let angle = (90.0 * corner as f32 - 90.0 + 7.5 * step as f32).to_radians();
+            let (x, y) = (x + 14.0 * angle.cos(), y + 14.0 * angle.sin());
+            format!("{x:.2} {y:.2} {} ", if at == 0 { "m" } else { "l" })
+        })
+        .collect::<String>()
+        + "h S";
+    for (name, lines) in [
+        ("round corners of short lines", short.as_str()),
+        (
+            "cut corners",
+            "8 0 m 172 0 l 180 8 l 180 34 l 172 42 l 8 42 l 0 34 l 0 8 l h S",
+        ),
+        (
+            "round corners",
+            "14 0 m 166 0 l 174 0 180 6 180 14 c 180 28 l 180 36 174 42 166 42 c 14 42 l
+            6 42 0 36 0 28 c 0 14 l 0 6 6 0 14 0 c h S",
+        ),
+        (
+            "round corners of two curves",
+            "7 0 m 173 0 l 174.9 0 176.6 .7 178 2 c 179.3 3.4 180 5.1 180 7 c 180 35 l
+            180 36.9 179.3 38.6 178 40 c 176.6 41.3 174.9 42 173 42 c 7 42 l
+            5.1 42 3.4 41.3 2 40 c .7 38.6 0 36.9 0 35 c 0 7 l
+            0 5.1 .7 3.4 2 2 c 3.4 .7 5.1 0 7 0 c h S",
+        ),
+    ] {
+        // The corners cross the words at some of these places.
+        for at in 0..12 {
+            let (x, y) = (62 + 7 * at, 660 + 14 * (at % 4));
+            let below = format!("1 0 0 1 {} {} cm {}", x - 60, y - 640, outline(lines));
+            assert_eq!(marked_between(&below, ""), [""; 0], "{name} {x} {y}");
+        }
     }
 }
 
@@ -2892,7 +2947,69 @@ fn finds_marks_on_colors_and_dense_marks() {
         format!("2 w 52 685 m {peaks} S")
     };
     let slash = "55 652 m 190 712 l S";
+    // A pen that a program stores as many short straight lines.
+    let pen = |place: &dyn Fn(f32) -> (f32, f32)| {
+        let points = (0..=160).map(|at| place(at as f32 / 160.0));
+        let points = points.map(|(x, y)| format!("{x:.2} {y:.2}"));
+        format!(
+            "{} l S",
+            points
+                .collect::<Vec<_>>()
+                .join(" l ")
+                .replacen(" l", " m", 1)
+        )
+    };
+    let turn = std::f32::consts::TAU;
+    let loops = pen(&|at| {
+        let angle = 6.0 * turn * at;
+        (
+            60.0 + 100.0 * at + 9.0 * angle.cos(),
+            703.0 + 7.0 * angle.sin(),
+        )
+    });
+    let eight = pen(&|at| {
+        let angle = turn * at;
+        (
+            115.0 + 50.0 * angle.sin(),
+            703.0 + 8.0 * (2.0 * angle).sin(),
+        )
+    });
+    let turned = ".866 .5 -.5 .866 60 640 cm";
+    let stamp =
+        format!("{turned} .88 G .88 g 1.5 w 0 0 180 42 re S BT /Bold 34 Tf 15 8 Td (DRAFT) Tj ET");
     for (name, below, above, expected) in [
+        ("loops of short lines", "", loops, &all[..1]),
+        ("an eight of short lines", "", eight, &all[..1]),
+        (
+            "a slash from the corner of a stamp",
+            &stamp,
+            format!("q {turned} 0 0 m 120 30 l S Q"),
+            &all,
+        ),
+        (
+            "a curve from the corner of a stamp",
+            &stamp,
+            format!("q {turned} 0 0 m 40 5 80 15 120 30 c S Q"),
+            &all,
+        ),
+        (
+            "a curve from corner to corner of a stamp",
+            &stamp,
+            format!("q {turned} 0 0 m 60 10 120 32 180 42 c S Q"),
+            &all,
+        ),
+        (
+            "a flatter curve from corner to corner of a stamp",
+            &stamp,
+            format!("q {turned} 0 0 m 10 5 170 37 180 42 c S Q"),
+            &all,
+        ),
+        (
+            "a loop from the corner of a stamp",
+            &stamp,
+            format!("q {turned} 0 0 m 160 10 160 40 4 6 c S Q"),
+            &all,
+        ),
         ("a slash on rows", rows, slash.to_string(), &all[..]),
         ("dashes on rows", rows, format!("[3] 0 d {slash}"), &all),
         ("dots on rows", rows, format!("[2 4] 0 d {slash}"), &all),
