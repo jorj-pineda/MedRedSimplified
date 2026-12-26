@@ -810,8 +810,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn does_not_explain_a_struck_out_medicine_but_keeps_the_next_one() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         let text =
             "BT /F1 11 Tf 13 TL 60 700 Td (Zorvexa 5 mg BID) Tj T* (Aspirin 81 mg BID) Tj ET";
         let line = "58 703.5 m 170 703.5 l S";
