@@ -2549,7 +2549,11 @@ fn marked_medicines(drawn: &str) -> Vec<String> {
 }
 
 fn marked_between(below: &str, above: &str) -> Vec<String> {
-    let page = &read(&small_pdf(&format!("q {below} Q {MEDICINES} {above}")))[0];
+    marked_on(&small_pdf(&format!("q {below} Q {MEDICINES} {above}")))
+}
+
+fn marked_on(pdf: &[u8]) -> Vec<String> {
+    let page = &read(pdf)[0];
     let is_marked = |token: &Token| {
         let word = token.bounds;
         page.unread.iter().any(|area| {
@@ -2647,6 +2651,22 @@ fn finds_a_slash_in_a_group() {
     assert_eq!(page.lines.len(), 4);
     let is_whole = |area: &Bounds| area.right - area.left > 60.0 && area.top - area.bottom > 25.0;
     assert!(page.unread.iter().any(is_whole));
+
+    // The group turns a level line into a slash.
+    let line = "0 0 m 148 0 l S";
+    let group = format!(
+        "20 0 obj <</Type/XObject/Subtype/Form/BBox[-9 -9 200 9]/Length {}>> stream\n{line}\nendstream endobj\n",
+        line.len()
+    );
+    let pdf = String::from_utf8(small_pdf(&format!(
+        "{MEDICINES} q .9138 .4061 -.4061 .9138 55 652 cm /Outer Do Q"
+    )))
+    .unwrap();
+    let pdf = pdf
+        .replace("/ExtGState<<", "/XObject<</Outer 20 0 R>>/ExtGState<<")
+        .replace("trailer", &format!("{group}trailer"));
+    let all = ["Zorvexa", "Aspirin", "Lisinopril", "Metoprolol"];
+    assert_eq!(marked_on(pdf.as_bytes()), all);
 }
 
 #[test]
@@ -2793,6 +2813,9 @@ fn does_not_take_lines_behind_the_text_for_a_mark() {
         })
         .collect();
     let clipped = "0 730 612 62 re W n";
+    let table: String = [654, 668, 682, 696, 710]
+        .map(|y| format!("50 {y} m 220 {y} l S "))
+        .concat();
     let frame = |size: i32, width: i32, height: i32, text: &str| {
         format!(
             ".866 .5 -.5 .866 60 640 cm .88 G .88 g 1.5 w 0 0 {width} {height} re S
@@ -2822,6 +2845,34 @@ fn does_not_take_lines_behind_the_text_for_a_mark() {
             format!("{gradient} {clipped} 20 w 55 652 m 190 712 l S"),
         ),
         ("a framed stamp", frame(34, 180, 42, "DRAFT")),
+        (
+            "a frame with corners that reach too far",
+            ".866 .5 -.5 .866 60 640 cm .88 G .88 g 1.5 w -.5 0 m 180.5 0 l S 180 0 m 180 42 l S
+            180.5 42 m -.5 42 l S 0 42 m 0 0 l S BT /Bold 34 Tf 15 8 Td (DRAFT) Tj ET"
+                .to_string(),
+        ),
+        (
+            "a clipped line in a table",
+            format!(".5 w .65 G 50 698 m 220 698 l S {clipped} 50 650 m 170 720 l S"),
+        ),
+        (
+            "an open shape in a table",
+            format!(".9 .95 1 rg 0 G 40 652 m 20 730 l 200 730 l 170 712 l B 2 w .65 G {table}"),
+        ),
+        (
+            "a highlighter",
+            "1 1 0 RG 10 w 1 J 60 702 m 90 703 120 701 164 702 c S".to_string(),
+        ),
+        (
+            "a highlighter that is not level",
+            "1 1 0 RG 10 w 1 J 60 700 m 90 706 120 698 164 704 c S".to_string(),
+        ),
+        (
+            "a frame that closes itself",
+            ".866 .5 -.5 .866 60 640 cm .88 G .88 g 0 0 m 180 0 l 180 42 l 0 42 l h S
+            BT /Bold 34 Tf 15 8 Td (DRAFT) Tj ET"
+                .to_string(),
+        ),
         ("a small framed stamp", frame(22, 130, 30, "COPY")),
     ] {
         assert_eq!(marked_between(&below, ""), [""; 0], "{name}");
@@ -2847,6 +2898,42 @@ fn finds_marks_on_colors_and_dense_marks() {
         ("dots on rows", rows, format!("[2 4] 0 d {slash}"), &all),
         ("long dashes", "", format!("[18] 18 d {slash}"), &all),
         ("a dense zigzag", "", zigzag(1.8), &all[1..2]),
+        (
+            "a zigzag with right angles",
+            "",
+            "60 700 m 67 707 l 74 700 l 81 707 l 88 700 l 95 707 l 102 700 l S".to_string(),
+            &all[..1],
+        ),
+        (
+            "a hook",
+            "",
+            "60 650 m 120 710 l 150 680 l S".to_string(),
+            &all,
+        ),
+        (
+            "a slash with a small hook",
+            "",
+            "60 650 m 120 710 l 113 717 l 107 711 l S".to_string(),
+            &all,
+        ),
+        (
+            "a thin box across the list",
+            "",
+            "q .7071 .7071 -.7071 .7071 60 650 cm 0 0 85 3 re S Q".to_string(),
+            &all,
+        ),
+        (
+            "a slash with a small slope",
+            "",
+            "8 w 60 698 m 120 711 l S".to_string(),
+            &all[..1],
+        ),
+        (
+            "a wide slash",
+            "",
+            "8 w 55 652 m 90 670 150 690 190 712 c S".to_string(),
+            &all,
+        ),
         ("a zigzag", "", zigzag(3.0), &all[1..2]),
         (
             "a line that the page stretches",

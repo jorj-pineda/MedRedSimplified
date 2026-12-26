@@ -305,42 +305,54 @@ fn read_group(
                 return Ok(false);
             }
             let to_page = path.matrix()?.multiply(to_page);
-            let width = if is_stroked {
-                // Without a width, the page draws the thinnest line it can.
-                (path.stroke_width()?.value * to_page.a().hypot(to_page.b())).max(0.01)
-            } else {
-                0.0
-            };
-            let look = Rule {
-                from: (0.0, 0.0),
-                to: (0.0, 0.0),
-                bend: None,
-                width,
-            };
+            let mut look = look_of(path, to_page)?;
+            if !is_stroked {
+                look.width = 0.0;
+            }
             read_path(path, is_filled, look, to_page, rules);
         }
     }
     Ok(true)
 }
 
-/// Leaves out the lines around and through things when the page is drawn again. This changes the copy
-/// of the page in memory.
-pub fn hide_strokes(page: &mut PdfPage) -> Result<(), PdfiumError> {
+/// Leaves out the paths that have such a line when the page is drawn again. This changes the copy of
+/// the page in memory.
+pub fn hide_paths(page: &mut PdfPage, is_wanted: fn(&Rule) -> bool) -> Result<(), PdfiumError> {
     page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
-    hide_in(page.objects().iter())
+    hide_in(page.objects().iter(), PdfMatrix::IDENTITY, is_wanted)
 }
 
-fn hide_in(objects: PdfPageObjectsIterator) -> Result<(), PdfiumError> {
+fn hide_in(
+    objects: PdfPageObjectsIterator,
+    to_page: PdfMatrix,
+    is_wanted: fn(&Rule) -> bool,
+) -> Result<(), PdfiumError> {
     for mut object in objects {
         if let Some(group) = object.as_x_object_form_object() {
-            hide_in(group.iter())?;
+            hide_in(group.iter(), group.matrix()?.multiply(to_page), is_wanted)?;
         } else if let Some(path) = object.as_path_object_mut()
             && path.is_stroked()?
         {
-            path.set_fill_and_stroke_mode(path.fill_mode()?, false)?;
+            let mut rules = Vec::new();
+            let to_page = path.matrix()?.multiply(to_page);
+            read_path(path, false, look_of(path, to_page)?, to_page, &mut rules);
+            if rules.iter().any(is_wanted) {
+                path.set_fill_and_stroke_mode(path.fill_mode()?, false)?;
+            }
         }
     }
     Ok(())
+}
+
+/// A line without a length that looks like the lines of this path.
+fn look_of(path: &PdfPagePathObject, to_page: PdfMatrix) -> Result<Rule, PdfiumError> {
+    Ok(Rule {
+        from: (0.0, 0.0),
+        to: (0.0, 0.0),
+        bend: None,
+        // Without a width, the page draws the thinnest line it can.
+        width: (path.stroke_width()?.value * to_page.a().hypot(to_page.b())).max(0.01),
+    })
 }
 
 /// Adds the sides of a path. Each one looks like this line.
