@@ -10,6 +10,12 @@ use extraction::{Page, PageImage};
 use worker::client::{LIMITS, Limits, Worker, WorkerError};
 use worker::protocol::{Request, Response};
 
+/// Tells a probe to use the same sandbox as the worker.
+#[cfg(target_os = "macos")]
+pub const SANDBOX: &str = worker::sandbox::PROFILE;
+#[cfg(windows)]
+pub const SANDBOX: &str = "container";
+
 pub const PROBE: &str = env!("CARGO_BIN_EXE_probe");
 pub const FIXTURES: [&str; 2] = ["discharge-summary", "lab-report"];
 
@@ -19,7 +25,11 @@ fn repository() -> PathBuf {
 
 /// Download it with `node scripts/fetch-pdfium.js`.
 pub fn library() -> PathBuf {
-    repository().join("src-tauri/pdfium/lib/libpdfium.dylib")
+    repository().join(if cfg!(windows) {
+        "src-tauri/pdfium/bin/pdfium.dll"
+    } else {
+        "src-tauri/pdfium/lib/libpdfium.dylib"
+    })
 }
 
 pub fn fixture_path(name: &str) -> PathBuf {
@@ -36,6 +46,35 @@ pub fn probe(profile: &str, route: &str, target: &str) -> Command {
     command
 }
 
+pub fn is_running(pid: u32) -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: signal 0 only checks that the process exists.
+    unsafe {
+        libc::kill(pid as i32, 0) == 0
+    }
+    #[cfg(windows)]
+    {
+        let filter = format!("PID eq {pid}");
+        let list = Command::new("tasklist")
+            .args(["/NH", "/FI", &filter])
+            .output();
+        String::from_utf8_lossy(&list.unwrap().stdout).contains(&format!(" {pid} "))
+    }
+}
+
+/// The test must not have waited for this process yet, so that the number is still its own.
+pub fn kill(pid: u32) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: see above.
+    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGKILL) }, 0);
+    #[cfg(windows)]
+    {
+        let id = pid.to_string();
+        let result = Command::new("taskkill").args(["/F", "/PID", &id]).output();
+        assert!(result.unwrap().status.success());
+    }
+}
+
 /// Other tests keep the computer busy, and a probe may crash, which macOS handles slowly.
 pub const PATIENT: Limits = Limits {
     start: Duration::from_secs(30),
@@ -44,6 +83,10 @@ pub const PATIENT: Limits = Limits {
 };
 
 pub fn start_probe(profile: &str, route: &str, target: &str) -> Result<Worker, WorkerError> {
+    #[cfg(windows)]
+    for file in [Path::new(PROBE), &library()] {
+        worker::let_worker_read(file).unwrap();
+    }
     Worker::start_command(probe(profile, route, target), PATIENT)
 }
 
@@ -59,6 +102,7 @@ impl Unchecked {
     pub fn start(profile: &str, route: &str, target: &str) -> Self {
         let mut child = probe(profile, route, target)
             .env_clear()
+            .envs(std::env::var_os("SystemRoot").map(|system| ("SystemRoot", system)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

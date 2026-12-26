@@ -1,9 +1,6 @@
 //! Runs workers that do not follow the rules. The app must refuse them, or stop them in time.
-#![cfg(target_os = "macos")]
-
 mod common;
 
-use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -12,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use worker::client::{Limits, Worker, WorkerError};
-use worker::sandbox;
 
 const HOSTILE: &str = env!("CARGO_BIN_EXE_hostile");
 const SHORT: Duration = Duration::from_millis(500);
@@ -20,6 +16,8 @@ const SHORT: Duration = Duration::from_millis(500);
 const SOON: Duration = Duration::from_secs(5);
 
 fn hostile(action: &str) -> Command {
+    #[cfg(windows)]
+    worker::let_worker_read(Path::new(HOSTILE)).unwrap();
     let mut command = Command::new(HOSTILE);
     command.arg(action);
     command
@@ -41,17 +39,14 @@ fn soon<T: Send + 'static>(action: impl FnOnce() -> T + Send + 'static) -> T {
         .expect("the app waited too long")
 }
 
-fn is_running(pid: u32) -> bool {
-    // SAFETY: signal 0 only checks that the process exists.
-    unsafe { libc::kill(pid as i32, 0) == 0 }
-}
-
+#[cfg(target_os = "macos")]
 #[test]
 fn refuses_a_worker_that_only_claims_to_have_a_sandbox() {
     let result = start_probe("none", "fork", "").err();
     assert_eq!(result, Some(WorkerError::SandboxFailed));
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn refuses_every_sandbox_with_a_hole() {
     let refused = |profile: &str| {
@@ -73,7 +68,7 @@ fn refuses_every_sandbox_with_a_hole() {
     refused("(version 1)(deny default)");
 
     // A space makes the probe treat this as another profile, but it is the same one.
-    let same = format!("{} ", sandbox::PROFILE);
+    let same = format!("{} ", SANDBOX);
     assert!(start_probe(&same, "fork", "").is_ok());
     for hole in [
         "file-read-data",
@@ -102,6 +97,7 @@ fn refuses_every_sandbox_with_a_hole() {
     }
 }
 
+#[cfg(target_os = "macos")]
 /// The child has no sandbox, and it could read the document from the same pipe.
 #[test]
 fn refuses_a_worker_that_shares_its_pipes() {
@@ -187,7 +183,7 @@ fn cancelling_works_while_the_app_waits_for_the_end() {
     let time = Instant::now();
     soon(move || canceller.cancel());
     let status = soon(move || finish.join().unwrap()).unwrap();
-    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    assert!(!status.success());
     assert!(time.elapsed() < Duration::from_secs(1));
 }
 

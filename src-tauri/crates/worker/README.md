@@ -1,10 +1,10 @@
 # Sandboxed PDF worker
 
-This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **The app uses it on macOS.** Windows has no sandbox yet, so the app still reads PDFs in its own process there.
+This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **The app uses it on macOS.** The worker also runs in a sandbox on Windows, but the app does not use it there yet. [Windows](#windows) lists what differs. Everything else on this page is about macOS, unless it says otherwise.
 
 The app does not ship a second program. It starts itself again with `--read-pdfs`, and [`reader.rs`](../../src/reader.rs) answers with the code of this crate before anything else in `main`. The programs in `src/bin/` are for tests and measurements. `medred-worker` does the same as the app with `--read-pdfs`, and only the others can choose another profile.
 
-CI runs these tests on macOS. The numbers below are from an M1 Pro with 16 GB of RAM.
+CI runs the tests on macOS and Windows. The numbers below are from an M1 Pro with 16 GB of RAM.
 
 ## What works
 
@@ -94,6 +94,26 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 
 Nothing here was tested. Use a second worker with its own profile, so that the process that parses PDFs never gets GPU access. Open the model before the sandbox starts, and start from the GPU profile in [the network blocking results](../../../docs/network-blocking.md). Check whether `llama.cpp` compiles its GPU code or opens files later. Repeat all route tests with that profile, and compare output with and without the sandbox.
 
-## To test on Windows
+## Windows
 
-Test PDFium in an AppContainer with no capabilities: identical pages, access to `C:\Windows\Fonts` and the PDFium library, inheritance of only three handles, all routes, cancelling, and exit after the parent dies. Unlike macOS, the AppContainer applies from the start, so the library must be readable inside it. Use Windows 11, and test GPU access there.
+The app starts the worker in an AppContainer without capabilities, and puts it in a job. A process in an AppContainer has no network, and can open only files that every such container may read, such as system files and fonts.
+
+**What works on GitHub's Windows Server 2025 machine.** Tests in `tests/` cover each point:
+
+- **Same output** as a direct call, for the same documents as on macOS.
+- **Blocked after the worker read a document:** child processes, starting a program through the Windows shell, the clipboard, and reading or writing the user's files. Nothing arrived over TCP or UDP. Each route worked without the sandbox.
+- **The worker gets three handles** and no other open file of the app.
+- **The app checks the sandbox.** It asks Windows whether the worker is in the right container, without capabilities, and in the job. It refuses a process without a container.
+- **Limits, cancelling, and errors** work as on macOS. Windows itself refuses more than 1 GB of memory.
+- **The worker ends with the app**, also while PDFium is busy.
+- **Several apps can start their first worker at once.** Windows returned errors for this before the app used a lock.
+
+**What needs care:**
+
+- **Nobody has run this on Windows 11**, on a slow computer, or with an installer.
+- **Windows keeps a folder for the container** under `AppData\Local\Packages`. The worker writes nothing there, but a PDF that takes over the worker could. macOS leaves it no such place. Nothing deletes this folder yet, so an uninstaller should.
+- **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files.
+- **There is no test for DNS**, because Windows answers for the computer's own name even in the sandbox. A real lookup was blocked in [the earlier experiment](../../../docs/network-blocking.md#windows-server-2025).
+- **No test asks Windows to open a link.** The shell test starts `curl` through the same function.
+- **An AppContainer can still read system files** and talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.
+- **Not measured:** time and memory on Windows.

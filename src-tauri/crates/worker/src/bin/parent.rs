@@ -7,7 +7,7 @@ use std::path::Path;
 
 use worker::client::Worker;
 
-pub fn main() {
+fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut pdf = Vec::new();
     std::io::stdin().read_to_end(&mut pdf).unwrap();

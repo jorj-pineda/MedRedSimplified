@@ -1,15 +1,16 @@
 //! Reads PDFs in a separate process that has no way out. `client` runs in the app, and the rest runs
-//! in the worker process. Only macOS has a sandbox so far. On Windows, the worker does not start.
+//! in the worker process.
 //!
 //! Types that hold document content do not implement `Debug`, so that it cannot reach a log.
 
-#[cfg(target_os = "macos")]
 pub mod client;
-#[cfg(target_os = "macos")]
-#[path = "macos.rs"]
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
 mod process;
 pub mod protocol;
 #[cfg(target_os = "macos")]
 pub mod sandbox;
-#[cfg(target_os = "macos")]
 pub mod serve;
+
+#[cfg(windows)]
+pub use process::let_worker_read;

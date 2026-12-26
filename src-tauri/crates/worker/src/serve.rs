@@ -8,9 +8,9 @@ use std::thread;
 use extraction::{PdfError, PdfReader};
 
 use crate::protocol::{Request, Response};
-use crate::sandbox;
 
-/// Loads PDFium and starts the sandbox, in that order, because the sandbox blocks the library file.
+/// Loads PDFium and starts the sandbox, in that order, because the sandbox of macOS blocks the
+/// library file. On Windows, the app has already started this process in its sandbox.
 /// Tells the app and exits if either step fails.
 pub fn prepare(library: &Path) -> PdfReader {
     // The usual panic message could contain document text.
@@ -19,10 +19,31 @@ pub fn prepare(library: &Path) -> PdfReader {
         eprintln!("the worker panicked at {place:?}");
     }));
     let reader = PdfReader::load(library).unwrap_or_else(|error| refuse(Response::Failed(error)));
-    if !sandbox::start() {
+    if !is_sandboxed() {
         refuse(Response::SandboxFailed);
     }
     reader
+}
+
+#[cfg(target_os = "macos")]
+fn is_sandboxed() -> bool {
+    crate::sandbox::start()
+}
+
+#[cfg(windows)]
+fn is_sandboxed() -> bool {
+    crate::process::is_in_container()
+}
+
+/// Ends this process at once. Unlike `exit`, it runs no cleanup code while PDFium works.
+fn stop() -> ! {
+    #[cfg(target_os = "macos")]
+    // SAFETY: always safe to call.
+    unsafe {
+        libc::_exit(0)
+    }
+    #[cfg(windows)]
+    crate::process::stop()
 }
 
 pub fn refuse(reason: Response) -> ! {
@@ -51,8 +72,7 @@ fn requests() -> mpsc::Receiver<Request> {
                 break;
             }
         }
-        // SAFETY: always safe to call. Unlike `exit`, it runs no cleanup code while PDFium works.
-        unsafe { libc::_exit(0) }
+        stop()
     });
     receiver
 }

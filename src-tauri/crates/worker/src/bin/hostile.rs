@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use extraction::PageImage;
 use worker::protocol::Response;
-use worker::sandbox;
 
-pub fn main() {
+fn main() {
     let action = std::env::args().nth(1).unwrap();
+    #[cfg(target_os = "macos")]
     if action == "gives its pipes to a child" {
         // SAFETY: the child only waits. It ends when the test closes the pipe.
         if unsafe { libc::fork() } == 0 {
@@ -18,7 +18,9 @@ pub fn main() {
             return;
         }
     }
-    assert!(sandbox::start());
+    // On Windows, the app starts this program in the sandbox.
+    #[cfg(target_os = "macos")]
+    assert!(worker::sandbox::start());
     if action == "never gets ready" {
         wait_forever();
     }

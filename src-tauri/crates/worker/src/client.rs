@@ -66,6 +66,11 @@ impl Canceller {
 
 impl Worker {
     pub fn start(program: &Path, library: &Path) -> Result<Self, WorkerError> {
+        #[cfg(windows)]
+        for file in [program, library] {
+            // If this fails and the worker needed it, the start fails too.
+            let _ = crate::let_worker_read(file);
+        }
         let mut command = Command::new(program);
         command.arg(library);
         Self::start_command(command, LIMITS)
