@@ -105,8 +105,8 @@ pub fn spend(checks_left: &mut usize, checks: usize) -> Option<()> {
 pub struct Rule {
     pub from: (f32, f32),
     pub to: (f32, f32),
-    /// The line joins the ends of a curve.
-    pub is_curve: bool,
+    /// The two points that pull a curve away from the straight way between its ends.
+    pub bend: Option<[(f32, f32); 2]>,
     /// How wide the page draws it. The sides of a filled shape have no width.
     pub width: f32,
 }
@@ -326,23 +326,21 @@ fn read_path(
 ) {
     let mut start = (0.0, 0.0);
     let mut last = start;
-    let mut curve_points = 0;
+    let mut bend = Vec::new();
     for segment in path.segments().transform(to_page).iter() {
-        // A curve has three points. It only ends at the last one.
-        if segment.segment_type() == PdfPathSegmentType::BezierTo {
-            curve_points += 1;
-            if curve_points % 3 != 0 {
-                continue;
-            }
-        }
         let point = (segment.x().value, segment.y().value);
+        // A curve has three points. It only ends at the last one.
+        if segment.segment_type() == PdfPathSegmentType::BezierTo && bend.len() < 2 {
+            bend.push(point);
+            continue;
+        }
         if segment.segment_type() == PdfPathSegmentType::MoveTo {
             // Filling a shape also closes it.
             if is_filled {
                 rules.push(Rule {
                     from: last,
                     to: start,
-                    is_curve: false,
+                    bend: None,
                     width,
                 });
             }
@@ -351,7 +349,7 @@ fn read_path(
             rules.push(Rule {
                 from: last,
                 to: point,
-                is_curve: segment.segment_type() == PdfPathSegmentType::BezierTo,
+                bend: <[_; 2]>::try_from(std::mem::take(&mut bend)).ok(),
                 width,
             });
         }
@@ -361,7 +359,7 @@ fn read_path(
         rules.push(Rule {
             from: last,
             to: start,
-            is_curve: false,
+            bend: None,
             width,
         });
     }

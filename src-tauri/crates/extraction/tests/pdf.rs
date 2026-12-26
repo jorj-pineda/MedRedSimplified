@@ -2563,6 +2563,26 @@ fn finds_medicines_that_are_crossed_out() {
         ("a thin slash", "0 w 55 652 m 190 712 l S", &all),
         ("a steep line", "100 652 m 108 712 l S", &all),
         ("a dashed slash", "[3 2] 0 d 55 652 m 190 712 l S", &all),
+        (
+            "a slash from the corner of a box",
+            "55 648 145 66 re S 55 714 m 164 699 l S",
+            &all[..1],
+        ),
+        (
+            "a slash like a stamp",
+            "55 652 m 190 712 l S BT /F1 20 Tf .9138 .4061 -.4061 .9138 300 400 Tm (COPY) Tj ET",
+            &all,
+        ),
+        (
+            "an upright pen stroke",
+            "100 650 m 100 670 100 690 100 712 c S",
+            &all,
+        ),
+        (
+            "a flat curve",
+            "60 698 m 90 706 130 706 170 698 c S",
+            &all[..1],
+        ),
         ("a slash through a dose", "128 696 m 146 710 l S", &all[..1]),
         (
             "a zigzag",
@@ -2619,7 +2639,10 @@ fn does_not_take_other_lines_for_a_mark() {
             "the side of a color",
             ".9 g 0 792 m 612 792 l 612 715 l 0 640 l h f",
         ),
-        ("a round box", "50 698 m 50 712 200 712 200 698 c S"),
+        (
+            "a border with round corners",
+            "55 698 m 55 706.84 62.16 714 71 714 c 200 714 l 200 648 l 55 648 l h S",
+        ),
         (
             "a table",
             "55 712 m 190 712 l S 55 698 m 190 698 l S 100 712 m 100 652 l S",
