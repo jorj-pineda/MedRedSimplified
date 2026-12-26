@@ -3287,6 +3287,71 @@ fn keeps_words_whole_if_every_letter_has_extra_room() {
     assert_eq!(found, "WAVERLY");
 }
 
+/// A heading can have extra room after every letter, and share its line with an instruction.
+#[test]
+fn marks_close_words_beside_a_heading_with_extra_room() {
+    let heading = "1.25 Tc (HOW TO TAKE WARFARIN:) Tj 0 Tc";
+    let dose = "[( Take) -120 (10) -120 (mg twice)] TJ";
+    for (text, expected) in [
+        (
+            format!("{heading} {dose}"),
+            "HOW TO TAKE WARFARIN: Take10mg? twice",
+        ),
+        (
+            format!("{dose} ( ) Tj {heading}"),
+            "Take10mg? twice HOW TO TAKE WARFARIN:",
+        ),
+        (
+            format!("{heading} ( Take 10 mg at 08:00) Tj"),
+            "HOW TO TAKE WARFARIN: Take 10 mg at 08:00",
+        ),
+        (
+            format!("{heading} [( Take 5) -120 (5 tablets)] TJ"),
+            "HOW TO TAKE WARFARIN: Take 55? tablets",
+        ),
+        (
+            format!("{heading} [( 5) -120 (5 tablets)] TJ"),
+            "HOW TO TAKE WARFARIN: 55? tablets",
+        ),
+        (
+            format!("{heading} [( Take tablets) -120 (2)] TJ"),
+            "HOW TO TAKE WARFARIN: Take tablets2?",
+        ),
+        (
+            "1.25 Tc (TAKE ON DAY 10) Tj 0 Tc ( with food) Tj".to_string(),
+            "TAKE ON DAY 10 with food",
+        ),
+        (
+            "1.2 Tc [(EC) (G W) 80 (A) 80 (VE FINDINGS)] TJ 0 Tc ( at 10 today) Tj".to_string(),
+            "ECG WAVE FINDINGS at 10 today",
+        ),
+        // A short text says too little if the font moves its letters.
+        (
+            format!("{heading} ( ) Tj 1.25 Tc [(W) 105 (A) 105 (VE)] TJ 0 Tc ( with food) Tj"),
+            "HOW TO TAKE WARFARIN: WAVE with food",
+        ),
+        // Outside such a line, letters that stand closer say nothing new.
+        (
+            "-1 Tc [(Reme) -100 (mber:)] TJ 0 Tc ( Take 10 mg with food) Tj".to_string(),
+            "Remember: Take 10 mg with food",
+        ),
+        (
+            "[(KEEP A) 60 (W) 60 (A) 90 (Y 10 feet from oxygen)] TJ".to_string(),
+            "KEEP AWAY 10 feet from oxygen",
+        ),
+        // The leaning word must not hide the gap in the dose.
+        (
+            "/Calibri 10 Tf (Take ) Tj /F1 10 Tf [(5) -120 (10 mg daily)] TJ".to_string(),
+            "Take 510? mg daily",
+        ),
+    ] {
+        let pdf =
+            String::from_utf8(small_pdf(&format!("BT /F1 10 Tf 72 400 Td {text} ET"))).unwrap();
+        let pdf = pdf.replace("/BaseFont/Calibri", "/BaseFont/Times-Italic");
+        assert_eq!(doubts(pdf.as_bytes()).join(" "), expected);
+    }
+}
+
 /// The marks can be needless here, but the text must stay as it is.
 #[test]
 fn never_splits_text_with_uneven_room() {
