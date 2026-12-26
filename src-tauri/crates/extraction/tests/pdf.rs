@@ -1001,10 +1001,10 @@ fn reads_many_pages_with_many_lines_and_many_wide_gaps_quickly() {
 fn marks_a_word_with_letters_in_two_boxes() {
     let pages = read(&small_pdf(
         "20 270 180 65 re S 220 270 180 65 re S
-        BT /F1 10 Tf 30 300 Td 210 Tc (AB) Tj ET",
+        BT /F1 10 Tf 30 300 Td 210 Tc (BD) Tj ET",
     ));
     let tokens = &pages[0].lines[0].tokens;
-    assert_eq!(tokens[0].text, "AB");
+    assert_eq!(tokens[0].text, "BD");
     assert!(tokens[0].may_be_apart);
 }
 
@@ -3020,5 +3020,377 @@ fn does_not_take_other_lines_for_a_mark() {
         if !name.contains("color") {
             assert_eq!(marked_medicines(drawn), [""; 0], "{name}");
         }
+    }
+}
+
+/// Reads text of size 10. The numbers in it move the next letters to the left, in thousandths of the
+/// text size. `matrix` leans, turns, or narrows the text. A word with a doubt gets a question mark.
+fn spaced(font: &str, matrix: &str, letter_space: f32, text: &str) -> String {
+    let commands = format!("BT /{font} 10 Tf {letter_space} Tc {matrix} Tm [{text}] TJ ET");
+    let pdf = String::from_utf8(small_pdf(&commands)).unwrap();
+    let pdf = pdf.replace("/BaseFont/Calibri", "/BaseFont/Times-Italic");
+    doubts(pdf.as_bytes()).join(" ")
+}
+
+const LEVEL: &str = "1 0 0 1 72 400";
+/// The font of `spaced` with letters whose ink reaches over the next letter.
+const ITALIC: &str = "Calibri";
+
+#[test]
+fn marks_words_that_stand_close_together() {
+    let matrices = [
+        LEVEL,
+        "0 1 -1 0 300 100",                    // sideways
+        "0.9986 0.0523 -0.0523 0.9986 72 400", // crooked
+        "0.9063 0.4226 -0.4226 0.9063 72 400", // steep
+        "1 0 0.3 1 72 400",                    // leaning
+        "0.8 0 0 1 72 400",                    // narrow
+    ];
+    // PDFium finds some of the spaces.
+    for font in ["F1", "Bold", "Times", "TimesBold"] {
+        for matrix in matrices {
+            let mut joined = 0;
+            for text in [
+                "Take 10 mg twice daily by mouth",
+                "Take a dose of 5 mg at 08:00",
+            ] {
+                let drawn = format!("({})", text.replace(' ', ") -120 ("));
+                let found = spaced(font, matrix, 0.0, &drawn);
+                assert_eq!(found.replace([' ', '?'], ""), text.replace(' ', ""));
+                for word in found.split(' ') {
+                    let is_word = text.split(' ').any(|expected| expected == word);
+                    assert!(is_word || word.ends_with('?'), "{font} {matrix} {found}");
+                    joined += word.ends_with('?') as i32;
+                }
+            }
+            assert!(joined > 0, "{font} {matrix}");
+            let text = "Take 10 mg with milk";
+            assert_eq!(spaced(font, matrix, 0.0, &format!("({text})")), text);
+        }
+    }
+}
+
+#[test]
+fn marks_a_short_word_beside_another() {
+    for (text, expected) in [
+        ("[(Take one) -125 (a) ( day)] TJ", "Take onea? day"),
+        ("[(with food a) -125 (cut now)] TJ", "with food acut? now"),
+        // Every letter of one word has extra room.
+        (
+            "(Take ) Tj 1.25 Tc (WARFARIN) Tj 0 Tc ( with food) Tj",
+            "Take WARFARIN with food",
+        ),
+        (
+            "(Take ) Tj 1.25 Tc (1,000) Tj 0 Tc ( mg daily) Tj",
+            "Take 1,000 mg daily",
+        ),
+        // One of two characters is hidden.
+        (
+            "(Take 5) Tj 3 Tr [(0) -120] TJ 0 Tr (mg daily) Tj",
+            "Take 5 0 mg daily",
+        ),
+    ] {
+        let found = doubts(&small_pdf(&format!("BT /F1 10 Tf 72 400 Td {text} ET")));
+        assert_eq!(found.join(" "), expected);
+    }
+}
+
+/// Each word of the first line, with a question mark if it may be apart from the text before it.
+fn doubts(pdf: &[u8]) -> Vec<String> {
+    let tokens = &read(pdf)[0].lines[0].tokens;
+    let show = |token: &Token| {
+        let mark = if token.may_be_apart { "?" } else { "" };
+        format!("{}{mark}", token.text)
+    };
+    tokens.iter().map(show).collect()
+}
+
+#[test]
+fn marks_close_numbers_that_look_like_one_number() {
+    for (text, expected) in [
+        ("5) -120 (5", "55?"),
+        ("5) -120 (10", "510?"),
+        ("1.5) -120 (2", "1.52?"),
+        ("03/04/2026) -120 (1", "03/04/20261?"),
+        ("1,000", "1,000"),
+    ] {
+        let commands = format!("BT /F1 10 Tf 72 400 Td [(Take ) ({text}) ( tablets daily)] TJ ET");
+        assert_eq!(
+            doubts(&small_pdf(&commands)),
+            ["Take", expected, "tablets", "daily"]
+        );
+    }
+}
+
+#[test]
+fn keeps_words_whole_if_every_letter_has_extra_room() {
+    // Only the gaps between the words get a mark.
+    let text = "(WARFARIN) -120 (AVOID) -120 (1,000) -120 (mg) -120 (for) -120 (10) -120 (days)";
+    for font in ["F1", "Times", "Courier"] {
+        let found = spaced(font, LEVEL, 1.2, text);
+        let words = "WARFARIN AVOID 1,000 mg for 10 days";
+        assert!(found == words || found.ends_with('?'), "{font} {found}");
+    }
+    // The ink of some letters reaches over the next one, so their room looks too small.
+    let text = "(Take) -300 (7.5) -300 (mg) -300 (of) -300 (KEFF) -300 (for) -300 (77) -300 (days)";
+    let found = spaced(ITALIC, LEVEL, 1.2, text);
+    assert_eq!(found, "Take 7.5 mg of KEFF for 77 days");
+    let found = spaced("Times", LEVEL, 1.2, "(Take) -300 (5) -300 (mg)");
+    assert_eq!(found, "Take 5 mg");
+    // The font moves some letters closer together.
+    let found = spaced("F1", LEVEL, 1.2, "(W) 90 (A) 90 (V) 90 (ERLY)");
+    assert_eq!(found, "WAVERLY");
+}
+
+/// The marks can be needless here, but the text must stay as it is.
+#[test]
+fn never_splits_text_with_uneven_room() {
+    for (space, text, expected) in [
+        // The font moves 7 and the comma closer together.
+        (
+            1.1,
+            "(TAKE 7) 100 (, 7) 100 (,000 MCG, 12.5 MG ON 03/04/2026)",
+            "TAKE 7, 7,000 MCG, 12.5 MG ON 03/04/2026",
+        ),
+        (
+            1.1,
+            "(THE 1) 140 (1 AND 1,000 MG, 12.5 MG ON 03/04/2026)",
+            "THE 11 AND 1,000 MG, 12.5 MG ON 03/04/2026",
+        ),
+        (0.0, "(Take 10 m) -110 (cg daily)", "Take 10 mcg daily"),
+        (
+            0.0,
+            "(Take 10 mg q) -110 (8h daily)",
+            "Take 10 mg q8h daily",
+        ),
+        (0.0, "(Take 1,) -110 (000 mg daily)", "Take 1,000 mg daily"),
+    ] {
+        let found = spaced("F1", LEVEL, space, text).replace('?', "");
+        assert_eq!(found, expected);
+    }
+}
+
+#[test]
+fn does_not_mark_words_if_the_pdf_rounds_the_places_of_letters() {
+    let texts = [
+        "Take 1,000 mg on 03/04/2026",
+        "Take 5 mcg q8h",
+        "Take 5 mg daily",
+        "Take 1,000 mg of warfarin on 03/04/2026 q8h",
+    ];
+    for size in [7.0, 8.0, 10.5] {
+        for step in [1.0, 0.75, 0.6, 0.5, 0.48] {
+            // A printer can make the page smaller or larger.
+            for scale in [1.0, 0.94, 0.6, 1.1, 1.5] {
+                for text in texts {
+                    // The label is larger, and its places are not rounded.
+                    let mut commands = format!(
+                        "{scale} 0 0 {scale} 0 0 cm BT /F1 10 Tf 40 400 Td [(T) 33 (ime:)] TJ /Courier {size} Tf "
+                    );
+                    for (index, character) in text.chars().enumerate() {
+                        if character != ' ' {
+                            // Letters in Courier are 0.6 of the text size wide.
+                            let x = ((72.0 + 0.6 * size * index as f32) / step).round() * step;
+                            commands += &format!("1 0 0 1 {x} 400 Tm ({character}) Tj ");
+                        }
+                    }
+                    let found = doubts(&small_pdf(&(commands + "ET"))).join(" ");
+                    assert_eq!(found, format!("Time: {text}"), "{size} {step} {scale}");
+                }
+            }
+        }
+    }
+}
+
+/// Draws each letter where Helvetica puts it, rounded to steps, on a page that is made smaller or
+/// larger and saved with two decimals.
+fn rounded(text: &str, size: f32, step: f32, scale: f32) -> String {
+    let mut commands = format!("/F1 {} Tf ", size * scale);
+    let mut x = 54.0_f32;
+    for character in text.chars() {
+        if character != ' ' {
+            let at = (x / step).round() * step * scale;
+            commands += &format!("1 0 0 1 {at:.2} 704 Tm ({character}) Tj ");
+        }
+        x += size
+            * match character {
+                'i' | 'l' => 0.222,
+                ' ' | ',' | '.' | ':' | '/' | 'f' | 't' => 0.278,
+                'r' => 0.333,
+                'c' | 'k' | 's' | 'v' | 'x' | 'y' => 0.5,
+                'T' => 0.611,
+                'P' => 0.667,
+                'w' | 'C' | 'D' => 0.722,
+                'O' => 0.778,
+                'm' => 0.833,
+                _ => 0.556,
+            };
+    }
+    commands
+}
+
+#[test]
+fn does_not_mark_words_if_the_pdf_rounds_text_in_helvetica() {
+    let texts = [
+        "Do not stop taking apixaban unless your doctor tells you to.",
+        "Do not take more than 3,000 mg of acetaminophen in 24 hours.",
+        "Take 1/2 tablet twice daily: 03/04/2026",
+    ];
+    for (size, step) in [
+        (7.0, 0.75),
+        (8.0, 0.5),
+        (8.5, 0.75),
+        (9.0, 0.75),
+        (11.5, 1.0),
+        (12.0, 1.0),
+    ] {
+        for scale in [1.0, 0.94, 0.65, 1.1] {
+            for text in texts {
+                let commands = format!("BT {} ET", rounded(text, size, step, scale));
+                let found = doubts(&small_pdf(&commands)).join(" ");
+                assert_eq!(found, text, "{size} {step} {scale}");
+            }
+        }
+    }
+}
+
+#[test]
+fn marks_close_words_that_fit_the_letters_of_helvetica() {
+    // All letters of Helvetica are about as wide as some steps of 0.0556, and this gap is two steps.
+    let text = "(Take) -111 (10) -111 (mg twice daily)";
+    assert_eq!(spaced("F1", LEVEL, 0.0, text), "Take10mg? twice daily");
+}
+
+#[test]
+fn looks_at_the_rest_of_the_line_if_a_text_size_has_few_letters() {
+    // Two letters always fit some steps.
+    let commands = "BT 54 700 Td /F1 10 Tf [(T) 33 (ake )] TJ /Bold 12 Tf [(5) -120 (5)] TJ /F1 10 Tf ( tablets daily) Tj ET";
+    assert_eq!(
+        doubts(&small_pdf(commands)).join(" "),
+        "Take 55? tablets daily"
+    );
+
+    let text = rounded(
+        "Do not stop taking apixaban unless your doctor",
+        8.0,
+        1.0,
+        1.0,
+    );
+    let commands =
+        format!("BT {text} /Bold 9 Tf 1 0 0 1 300 704 Tm (1) Tj 1 0 0 1 306 704 Tm (0) Tj ET");
+    let found = doubts(&small_pdf(&commands)).join(" ");
+    assert_eq!(found, "Do not stop taking apixaban unless your doctor 10");
+}
+
+#[test]
+fn does_not_mark_characters_that_the_pdf_names_in_another_way() {
+    let mut x = 79.01;
+    let mut commands = String::from("BT /F1 10 Tf 54 700 Td [(T) 33 (ake )] TJ ET ");
+    for (character, width) in [
+        ("1", 5.56),
+        (",", 2.78),
+        ("0", 5.56),
+        ("0", 5.56),
+        ("0", 5.56),
+    ] {
+        commands += &format!(
+            "/Span <</ActualText ({character})>> BDC BT /F1 10 Tf {x} 700 Td ({character}) Tj ET EMC "
+        );
+        x += width;
+    }
+    commands += "BT /F1 10 Tf 104.03 700 Td ( mg daily.) Tj ET";
+    assert_eq!(
+        doubts(&small_pdf(&commands)).join(" "),
+        "Take 1,000 mg daily."
+    );
+
+    // The font has one shape for two letters.
+    let commands = "BT /F1 10 Tf 54 700 Td [(P) 33 (ro)] TJ /Span <</ActualText (fi)>> BDC (1) Tj EMC (le) Tj ET";
+    assert_eq!(doubts(&small_pdf(commands)), ["Profile"]);
+
+    let span = |text: &str| format!("/Span <</ActualText ({text})>> BDC ({text}) Tj EMC");
+    let commands = format!(
+        "BT /F1 10 Tf 54 700 Td [(T) 33 (ake )] TJ {} ( mg on ) Tj {} (. ) Tj {} ( ) Tj {} ( at 11:15.) Tj ET",
+        span("1,000"),
+        span("03/01/2026"),
+        span("Visit"),
+        span("clinic")
+    );
+    assert_eq!(
+        doubts(&small_pdf(&commands)).join(" "),
+        "Take 1,000 mg on 03/01/2026. Visit clinic at 11:15."
+    );
+}
+
+#[test]
+fn does_not_mark_or_split_text_that_leans_or_slopes_far() {
+    let found = spaced(
+        "F1",
+        ".766 .643 -.643 .766 100 400",
+        0.0,
+        "(T) 33 (ake a gummy each day)",
+    );
+    assert_eq!(found, "Take a gummy each day");
+    let found = spaced("F1", "1 .5 1 0 100 400", 0.0, "(1,000 mg)");
+    assert_eq!(found, "1,000 mg");
+}
+
+#[test]
+fn keeps_words_whole_if_the_font_moves_letters() {
+    // Fonts move A and V closer together. Justified text has a little more room.
+    let text = "(A) 80 (V) 80 (AS) -40 (T) 70 (o) -40 (n) -220 (1) 74 (1.1) -60 (0)";
+    assert_eq!(spaced("F1", LEVEL, 0.0, text), "AVASTon 11.10");
+}
+
+#[test]
+fn keeps_a_raised_digit_with_its_number_if_it_stands_a_little_apart() {
+    // The number ends at 130.9.
+    for (size, height, after) in [(6.0, 404.0, 136.5), (9.2, 402.5, 138.3)] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 10 Tf 72 400 Td (WBC 7.4 x10) Tj ET BT /F1 {size} Tf 132 {height} Td (3) Tj ET
+            BT /F1 10 Tf {after} 400 Td (/uL) Tj ET"
+        ));
+        assert_eq!(doubts(&pdf), ["WBC", "7.4", "x10³/uL"], "{size}");
+    }
+}
+
+#[test]
+fn marks_a_high_digit_of_the_same_size_beside_a_number() {
+    // The number ends at 108.1.
+    let pdf =
+        small_pdf("BT /F1 10 Tf 72 400 Td (Take 10) Tj ET BT /F1 10 Tf 109.3 404 Td (3) Tj ET");
+    assert_eq!(doubts(&pdf), ["Take", "103?"]);
+}
+
+#[test]
+fn keeps_words_whole_if_the_pdf_gives_wrong_widths() {
+    // Each character has its own place. But the PDF says that some are narrower than they are.
+    for (text, real_widths, stated_widths) in [
+        (
+            "1,000 in",
+            [556, 278, 556, 556, 556, 278, 222, 556],
+            [445, 222, 445, 445, 445, 445, 222, 556],
+        ),
+        (
+            "warfarin",
+            [722, 556, 333, 278, 556, 333, 222, 556],
+            [600, 556, 333, 278, 556, 333, 222, 556],
+        ),
+    ] {
+        let mut x = 72.0;
+        let mut commands = String::from("BT /Calibri 10 Tf ");
+        let mut widths = [0; 95];
+        for ((character, real), stated) in text.chars().zip(real_widths).zip(stated_widths) {
+            if character != ' ' {
+                commands += &format!("1 0 0 1 {x} 400 Tm ({character}) Tj ");
+            }
+            x += real as f32 / 100.0;
+            widths[character as usize - 32] = stated;
+        }
+        let widths = format!("{widths:?}").replace(',', "");
+        let font = format!("/BaseFont/Calibri/FirstChar 32/LastChar 126/Widths{widths}");
+        let pdf = String::from_utf8(small_pdf(&(commands + "ET"))).unwrap();
+        let pdf = pdf.replace("/BaseFont/Calibri", &font);
+        assert_eq!(text_of(&read(pdf.as_bytes())), [text]);
     }
 }
