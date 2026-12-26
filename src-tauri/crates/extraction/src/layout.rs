@@ -18,6 +18,7 @@ pub struct Glyph {
     pub slope: f32,
     pub size: f32,
     pub hidden: bool,
+    pub is_pale: bool,
     pub is_bold: bool,
     /// This character may belong to another word than the one before it, although no space is between them.
     pub may_be_apart: bool,
