@@ -296,6 +296,11 @@ pub mod tests {
         folder.expect("no PDFium copy").to_path_buf()
     }
 
+    /// The pages as the reader sends them to the app, with marks that `DocumentView` leaves out.
+    pub fn read_pages(documents: &Documents, path: &Path) -> Vec<extraction::Page> {
+        documents.reader.open(read_file(path).unwrap()).unwrap().0
+    }
+
     pub fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../tests/fixtures")
