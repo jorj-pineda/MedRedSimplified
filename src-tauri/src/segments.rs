@@ -184,6 +184,7 @@ fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
             || cannot_stand_alone(&lines[line])
             || above == Some(Link::Unsure)
             || has_wide_gap(&lines[line])
+            || is_near_unread_area(page, &lines[line])
             || !has_prose(&lines[line].text())
     };
     let mut keep: Vec<bool> = (0..lines.len()).map(is_unsure).collect();
@@ -192,6 +193,9 @@ fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
         let has_unsure_edge = links[end] == Link::Unsure
             || start > 0 && links[start - 1] == Link::Unsure
             || lines[start..=end].iter().any(has_wide_gap)
+            || lines[start..=end]
+                .iter()
+                .any(|line| is_near_unread_area(page, line))
             || lines[start..=end].iter().any(cannot_stand_alone);
         keep[start..=end].fill(has_unsure_edge);
     }
@@ -443,6 +447,17 @@ fn has_wide_gap(line: &Line) -> bool {
     })
 }
 
+/// A line through a word, or "STOP" written by hand beside it, can change what the text says. It can
+/// also be just above or below, but not more than the height of the text away.
+fn is_near_unread_area(page: &Page, line: &Line) -> bool {
+    page.unread.iter().any(|area| {
+        line.tokens.iter().any(|token| {
+            let height = token_height(token);
+            area.bottom < token.bounds.top + height && token.bounds.bottom - height < area.top
+        })
+    })
+}
+
 /// A number that ends a sentence can be alone on a line, so a row needs more than that.
 fn is_table_row(line: &Line) -> bool {
     line.tokens.len() > 3 && !has_prose(&line.text())
@@ -581,6 +596,7 @@ pub mod tests {
             width: 2000.0,
             height: 2000.0,
             lines: page(rows),
+            unread: Vec::new(),
         };
         pages.iter().map(page).collect()
     }
@@ -612,6 +628,42 @@ pub mod tests {
         assert_eq!(sent_from(&pages).len(), 2);
         pages[0].lines[1].tokens[3].may_be_apart = true;
         assert_eq!(sent_from(&pages), ["Take with food."]);
+    }
+
+    #[test]
+    fn keeps_a_line_near_an_area_that_the_app_could_not_read() {
+        let rows = [
+            "Rest in bed today.",
+            "",
+            "",
+            "",
+            "Drink a glass of water.",
+            "",
+            "",
+            "",
+            "Eat fruit and rice.",
+        ];
+        let mut pages = layout(&[&rows]);
+        assert_eq!(sent_from(&pages).len(), 3);
+
+        // The area is on the same row, far to the right.
+        let word = pages[0].lines[1].tokens[0].bounds;
+        let area = |bottom: f32, top: f32| Bounds {
+            left: 900.0,
+            bottom,
+            right: 950.0,
+            top,
+        };
+        pages[0].unread = vec![area(word.bottom, word.top)];
+        assert_eq!(sent_from(&pages), [rows[0], rows[8]]);
+
+        // It is just below the line.
+        pages[0].unread = vec![area(word.bottom - 6.0, word.bottom - 2.0)];
+        assert_eq!(sent_from(&pages), [rows[0], rows[8]]);
+
+        // The app could not check the page.
+        pages[0].unread = vec![area(0.0, 2000.0)];
+        assert!(sent_from(&pages).is_empty());
     }
 
     #[test]
