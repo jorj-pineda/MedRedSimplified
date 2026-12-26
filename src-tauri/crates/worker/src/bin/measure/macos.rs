@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use worker_prototype::client::Worker;
+use worker::client::Worker;
 
 struct Run {
     start: Duration,
@@ -14,7 +14,7 @@ struct Run {
     peak_memory: u64,
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().collect();
     let runs: usize = args[3].parse().unwrap();
     for path in &args[4..] {

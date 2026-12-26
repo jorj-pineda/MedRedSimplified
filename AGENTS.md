@@ -104,7 +104,8 @@ Items marked "planned" do not exist yet.
 │   │   ├── extraction/   Reads text and its position from PDFs, and draws their pages
 │   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
 │   │   ├── ocr/          Reads text and its position from page images, and marks what needs care
-│   │   └── rewriting/    Runs the language model, checks each translation, and falls back to the original
+│   │   ├── rewriting/    Runs the language model, checks each translation, and falls back to the original
+│   │   └── worker/       Reads PDFs in a separate process without network or files. macOS only. The app does not use it yet.
 │   │                     Planned crate: storage
 │   ├── ocr-files/        Downloaded OCR models and ONNX Runtime library, not committed
 │   └── pdfium/           Downloaded PDFium library, not committed
@@ -121,7 +122,6 @@ Items marked "planned" do not exist yet.
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
 ├── docs/                 Design notes and experiment results
-├── experiment/worker/    Prototype: reads PDFs in a sandboxed macOS process. The app does not use it, and CI does not test it.
 ├── AGENTS.md             This file
 ├── roadmap.md            Release scope and milestones
 └── README.md             Project overview

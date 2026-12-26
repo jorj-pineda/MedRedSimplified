@@ -1,14 +1,14 @@
-# Sandboxed PDF worker for macOS
+# Sandboxed PDF worker
 
-This prototype reads PDFs with the app's `extraction` crate in a separate process, and blocks every way out that we tried. **The design works on macOS.** The app does not use it yet.
+This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **It works on macOS. The app does not use it yet.** On Windows it only builds, and the worker program stops at once, because it has no sandbox there.
 
-Measured on December 24, 2026, on an M1 Pro with 16 GB of RAM and macOS 26.7.3.
+CI runs these tests on macOS. The numbers below are from an M1 Pro with 16 GB of RAM.
 
 ## What works
 
 A test in `tests/` covers each point, unless the point says otherwise.
 
-- **Same output.** For both fixtures, every token, position, and pixel matches a direct call to the crate. Six invented PDFs with fonts that the file does not contain also match, and so do a page of turned and mirrored text and the text of 200 dense pages.
+- **Same output.** For both fixtures, every token, mark, position, and pixel matches a direct call to the crate. Six invented PDFs with fonts that the file does not contain also match, and so do a page of turned and mirrored text and the text of 200 dense pages.
 - **The app checks the sandbox itself.** Before `Worker::start` returns, the app asks macOS whether the worker may read files, write files, use the network, look up services, or start programs. It refuses the worker unless every answer is the expected one. It also refuses a worker that already has a child process, because the child could read from the same pipe.
 - **Every tested route is blocked** after the worker read a document: TCP, UDP, DNS, child processes, the services that open links, the clipboard, Darwin notifications, and reading or writing files. Each route worked without the sandbox. Under a profile that blocks only the network, the other routes stay open, as they should.
 - **Nothing waits forever.** Starting, opening, drawing, and finishing each have a time limit, which also covers sending the document. Cancelling works at any time after the start. After a time limit or a message that makes no sense, the worker is dead and refuses further requests.
@@ -17,12 +17,12 @@ A test in `tests/` covers each point, unless the point says otherwise.
 
 | Release build, median (range) | Discharge summary, 20 runs | Lab report, 20 runs | 200 dense pages, 5 runs |
 |---|---|---|---|
-| Start, until the app has checked the sandbox | 15 ms (15 to 254) | 15 ms (15 to 15) | 16 ms (15 to 17) |
-| Read all text | 16 ms (16 to 24) | 16 ms (16 to 16) | 716 ms (714 to 719) |
-| Draw page 1 | 13 ms (12 to 14) | 12 ms (12 to 13) | 15 ms (15 to 16) |
-| Peak memory of the worker (physical footprint) | 34 MB (34 to 36) | 34 MB (34 to 34) | 71 MB (68 to 71) |
+| Start, until the app has checked the sandbox | 15 ms (15 to 265) | 15 ms (15 to 18) | 16 ms (15 to 17) |
+| Read all text | 71 ms (71 to 80) | 45 ms (45 to 84) | 7.7 s (7.7 to 7.7) |
+| Draw page 1 | 13 ms (12 to 14) | 14 ms (12 to 15) | 14 ms (14 to 14) |
+| Peak memory of the worker (physical footprint) | 61 MB (61 to 63) | 61 MB (61 to 63) | 102 MB (101 to 105) |
 
-The 254 ms start is probably the first run of a new program. Another program was using the Mac during these runs. The time limits are 10 s to start, 60 s to open, 20 s to draw, and 2 s to finish. They are guesses with a wide margin, and nobody has tried them on a slow Mac.
+Measured on December 26, 2026, with macOS 26.7.3. The 265 ms start is probably the first run of a new program. The time limits are 10 s to start, 180 s to open, 20 s to draw, and 2 s to finish. They are guesses with a wide margin, because the slowest invented document took about 18 s to read. Nobody has tried them on a slow Mac. The user must be able to cancel.
 
 ## Limits for one document
 
@@ -32,8 +32,9 @@ The 254 ms start is probably the first run of a new program. Another program was
 | Lines | 100,000 | 22,000 |
 | Tokens | 1,000,000 | 440,000 |
 | Text | 8.4 MB | 1.4 MB |
+| Unread areas | 20,000 | 0 |
 
-Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 30 MB, and decoding it took 99 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app cannot tell the user why yet.
+Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 30 MB, and decoding it took about 100 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app cannot tell the user why yet.
 
 The app also refuses page sizes that are not between 0 and 14,400 points, boxes that are inside out or more than a million points away, and control characters. It accepts `U+FFFD`, which the reader uses for unknown characters.
 
@@ -67,9 +68,9 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 - **Internet routes used only this computer.** The sandbox refused them with a permission error. DNS used `localhost` and the resolver's socket.
 - **Not tested:** hidden signals such as the timing of the worker's processor use, a signed and notarized app, other macOS versions, Intel Macs, a PDF that exhausts the worker's memory, and what a macOS crash report contains. The worker has no memory limit.
 
-## Recommended message protocol
+## Messages
 
-Use what [`src/protocol.rs`](src/protocol.rs) does: one kind byte, a four-byte length, then the payload.
+[`src/protocol.rs`](src/protocol.rs) holds the details. Each message has one kind byte, a four-byte length, then the payload.
 
 1. The worker sends `Ready` or `SandboxFailed`. The app then checks the sandbox itself, and sends nothing before that.
 2. The app sends `Open(pdf)` once, then `Draw(page)` as needed. Each request gets one answer: `Pages`, `Image`, or `Failed(reason)`.
@@ -77,23 +78,15 @@ Use what [`src/protocol.rs`](src/protocol.rs) does: one kind byte, a four-byte l
 4. To cancel, kill the worker. PDFium cannot stop in the middle of a page.
 5. The app treats answers as hostile. Each kind has a size limit that the app checks before it reads the payload, and it checks each count before it reserves memory.
 
-## Recommended Rust interface
+## To connect it to the app
 
-```rust
-impl Worker { // One process for one document. Dropping it kills the process.
-    fn start(program: &Path, library: &Path) -> Result<Worker, WorkerError>;
-    fn open(&mut self, pdf: Vec<u8>) -> Result<Vec<Page>, WorkerError>;
-    fn draw(&mut self, page: u32) -> Result<PageImage, WorkerError>;
-    fn canceller(&self) -> Canceller; // Usable from another thread
-}
-enum WorkerError { CannotStart, SandboxFailed, Stopped, TimedOut, Pdf(PdfError) }
-```
-
-`Documents` would hold a `Worker` instead of a `PdfReader`. The app should ship only the `worker` program. The other programs in `src/bin/` are for tests and measurements, and only they can choose another profile. The app should also add a memory limit.
+- `Documents` in the app would hold a `Worker` instead of a `PdfReader`.
+- Ship only the `medred-worker` program. The other programs in `src/bin/` are for tests and measurements, and only they can choose another profile.
+- Add a memory limit, and tell the user why a document was refused.
 
 ## Guesses: llama.cpp with Metal
 
-Nothing here was tested. Use a second worker with its own profile, so that the process that parses PDFs never gets GPU access. Open the model before the sandbox starts, and start from the GPU profile in [the network blocking results](../../docs/network-blocking.md). Check whether `llama.cpp` compiles its GPU code or opens files later. Repeat all route tests with that profile, and compare output with and without the sandbox.
+Nothing here was tested. Use a second worker with its own profile, so that the process that parses PDFs never gets GPU access. Open the model before the sandbox starts, and start from the GPU profile in [the network blocking results](../../../docs/network-blocking.md). Check whether `llama.cpp` compiles its GPU code or opens files later. Repeat all route tests with that profile, and compare output with and without the sandbox.
 
 ## To test on Windows
 
