@@ -39,6 +39,7 @@ const page = (...lines: string[]): Page => ({
   lines: lines.map((line) => [plain(line)]),
   segments: lines.map((_, start) => ({ start, end: start + 1 })),
   hasHiddenText: false,
+  unread: [],
 });
 const first: Page = {
   lines: [
@@ -51,6 +52,7 @@ const first: Page = {
     { start: 2, end: 3 },
   ],
   hasHiddenText: false,
+  unread: [],
 };
 const report = {
   id: 1,

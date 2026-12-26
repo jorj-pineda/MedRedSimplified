@@ -88,6 +88,8 @@ export function PageView({ document, index, text }: Props) {
           index={index}
           text={text}
           boxes={selected?.boxes}
+          // The note about a page without text already sends the reader to the whole page.
+          unread={page.lines.length > 0 ? page.unread : []}
           failed={imageFailed}
           onFail={() => setImageFailed(true)}
         />
@@ -192,6 +194,10 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
     lines.some((line) => line.includes(unknownCharacter)) &&
       text.unknownCharacter,
     page.hasHiddenText && text.hiddenText,
+    page.unread.length > 0 &&
+      [text.unreadAreas, !imageFailed && text.unreadAreasMarked]
+        .filter(Boolean)
+        .join(" "),
     values.length > 0 && !hasPlaces && text.noPlacesOnPage,
   ].filter((warning) => warning !== false);
 
@@ -287,12 +293,13 @@ type ImageProps = {
   index: number;
   text: Strings;
   boxes?: Box[];
+  unread: Box[];
   failed: boolean;
   onFail: () => void;
 };
 
 function PageImage(props: ImageProps) {
-  const { document, index, text, boxes = [], failed, onFail } = props;
+  const { document, index, text, boxes = [], unread, failed, onFail } = props;
   const [url, setUrl] = useState<string>();
   // Until the image has its size, a mark would scroll to the wrong place.
   const [loaded, setLoaded] = useState(false);
@@ -326,6 +333,10 @@ function PageImage(props: ImageProps) {
         onError={onFail}
       />
       {loaded &&
+        unread.map((box, number) => (
+          <div key={number} className="unread" style={place(box)} />
+        ))}
+      {loaded &&
         boxes.map((box, number) => (
           <Mark
             key={`${box.left} ${box.top}`}
@@ -342,17 +353,15 @@ function Mark({ box, isFirst }: { box: Box; isFirst: boolean }) {
   useEffect(() => {
     if (isFirst) element.current?.scrollIntoView({ block: "center" });
   }, [isFirst]);
+  return <div ref={element} className="mark" style={place(box)} />;
+}
+
+function place(box: Box) {
   const percent = (fraction: number) => `${fraction * 100}%`;
-  return (
-    <div
-      ref={element}
-      className="mark"
-      style={{
-        left: percent(box.left),
-        top: percent(box.top),
-        width: percent(box.width),
-        height: percent(box.height),
-      }}
-    />
-  );
+  return {
+    left: percent(box.left),
+    top: percent(box.top),
+    width: percent(box.width),
+    height: percent(box.height),
+  };
 }

@@ -1,6 +1,6 @@
 # Baseline on the development documents
 
-Recorded on December 26, 2026, on an M1 Mac. The first record used the reader at commit `a1f4443`. The numbers below include the first fix since then, which [hides text that the page does not clearly show](#fixed).
+Recorded on December 26, 2026, on an M1 Mac. The first record used the reader at commit `a1f4443`. The numbers below include the [fixes](#fixed) since then.
 
 **These are development cases, not evidence for a release.** The nine documents are [invented](../tests/development/README.md), few, and open to everyone who works on the reader. A good number here says nothing about real documents. Only the [evaluation protocol](evaluation.md) can qualify a release.
 
@@ -38,9 +38,9 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 - **Extra words:** words that the app shows and the page does not. All 17 are a `�`.
 - **Parts** are headings, paragraphs, and table rows. The order counts only parts that are whole and appear once on their page.
 
-Of the 45 values that are mixed, lost, or split, the app marks 4 for the person who reads. Those are check boxes, which have a general note. The reader has a mark for 3 more, which the app does not show. **The other 38 have no mark.**
+Of the 45 values that are mixed, lost, or split, the app marks 7 for the person who reads. 4 stand beside check boxes, and 3 belong to the new dose over a covered one. **The other 38 have no mark.**
 
-**Unread areas.** The expected answers have 8. The reader marks all of them. The app tells about 7: both scanned pages, the old dose, the white text, and 3 boxes that a pen checked or left empty. It says nothing about the picture. It tells about the boxes only because the same page also has typed boxes, such as `[X]`. The other 24 values of the set are inside these areas, so the table leaves them out.
+**Unread areas.** The expected answers have 8. The reader marks all of them. The app tells about all of them: both scanned pages, the old dose, the white text, the picture, and 3 boxes that a pen checked or left empty. It puts a dashed outline around each on the page image, except on the two scanned pages, where the app has no text and shows another note. The other 24 values of the set are inside these areas, so the table leaves them out.
 
 **Dates.** The note about the order of day and month was right for all 35 numeric dates.
 
@@ -50,23 +50,23 @@ Of the 45 values that are mixed, lost, or split, the app marks 4 for the person 
 
 - **An old dose under a white box was shown as if it were current** (`mixed-pages`, page 1). The page says `Warfarin 2 mg tablet. Take 1 tablet every evening.`, printed over `7.5 mg tablet. Take 2 tablets every evening.` The app now shows `CONTINUE: Warfarin � � � � � � � �`, and a note that explains the symbol and says to check the original page. The right dose still comes last, after the page number, without the name of the medicine.
 - **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
+- **An instruction in a picture was left out without a word** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The app cannot read it, but now a note says that it could not read some parts of the page, and the picture has a dashed outline on the page image.
 
 ## Problems, worst first
 
 ### Silent: wrong or missing, and the app shows no mark
 
-1. **An instruction in a picture is left out** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The reader marks the picture, but the app does not say that it skipped something.
-2. **A table of times loses its columns** (`summary-table`, page 2). `Sertraline 50 mg`, with `1½ tablets` under Bedtime, becomes `Sertraline 50 mg 1½ tablets` below a line that starts with `Medicine Morning Noon`. This affects 5 doses. Nothing tells when to take them.
-3. **Test names and units that wrap are cut in half** (`lab-fixed-width`). `CREATININE, RANDOM URINE` becomes `CREATININE, RANDOM 92 mg/dL 20-320 105`, with `URINE` on the next line. This affects 4 tests with 17 values, and 3 units. The unit in two pieces also stands between hemoglobin A1C and 3 of its values. The same kind of row in `lab-table` is right, because that PDF stores each cell as a whole.
-4. **Filled fields stand apart from their labels** (`going-home-form`, page 1). The app shows `Medicine: How much:`, then `Amoxicillin`, then `875 mg` on their own lines. This affects 6 values: how much of 2 medicines to take, how often, and until when. It is a [known limit](../tests/fixtures/README.md#what-the-reader-got-wrong-before).
-5. **Two tables side by side are mixed row by row** (`lab-panels`). The app shows `HDL cholesterol 44 mg/dL >39 Free T4 0.9 ng/dL 0.8-1.8` as one line. Each result still follows its own test, so all values count as found.
+1. **A table of times loses its columns** (`summary-table`, page 2). `Sertraline 50 mg`, with `1½ tablets` under Bedtime, becomes `Sertraline 50 mg 1½ tablets` below a line that starts with `Medicine Morning Noon`. This affects 5 doses. Nothing tells when to take them.
+2. **Test names and units that wrap are cut in half** (`lab-fixed-width`). `CREATININE, RANDOM URINE` becomes `CREATININE, RANDOM 92 mg/dL 20-320 105`, with `URINE` on the next line. This affects 4 tests with 17 values, and 3 units. The unit in two pieces also stands between hemoglobin A1C and 3 of its values. The same kind of row in `lab-table` is right, because that PDF stores each cell as a whole.
+3. **Filled fields stand apart from their labels** (`going-home-form`, page 1). The app shows `Medicine: How much:`, then `Amoxicillin`, then `875 mg` on their own lines. This affects 6 values: how much of 2 medicines to take, how often, and until when. It is a [known limit](../tests/fixtures/README.md#what-the-reader-got-wrong-before).
+4. **Two tables side by side are mixed row by row** (`lab-panels`). The app shows `HDL cholesterol 44 mg/dL >39 Free T4 0.9 ng/dL 0.8-1.8` as one line. Each result still follows its own test, so all values count as found.
 
 ### With a mark, or less harmful
 
-6. **A check box comes on the line after its instruction** (`going-home-form`, page 1). The app has a general note about check boxes, but `☑` stands between two instructions. A person can match it with the wrong one.
-7. **Clear values are called not clear**, among them `below 54 mg/dL` under "Call 911", and `less than 2,000 mg` of salt.
-8. **Results in words have no highlight**, such as `Detected`, `TRACE`, and `pending`. Neither has the medicine `Potassium chloride`. Of the 35 plain values, 17 are units that stand apart from their number.
-9. **A logo counts as an unread area** (`lab-panels`). This matters only when the app starts to show these areas.
+5. **A check box comes on the line after its instruction** (`going-home-form`, page 1). The app has a general note about check boxes, but `☑` stands between two instructions. A person can match it with the wrong one.
+6. **Clear values are called not clear**, among them `below 54 mg/dL` under "Call 911", and `less than 2,000 mg` of salt.
+7. **Results in words have no highlight**, such as `Detected`, `TRACE`, and `pending`. Neither has the medicine `Potassium chloride`. Of the 35 plain values, 17 are units that stand apart from their number.
+8. **A logo counts as an unread area** (`lab-panels`). The app says that it could not read some parts of the page, and puts a dashed outline around the logo. If many pages have such a note for no reason, people may stop reading it.
 
 ## What this does not show
 

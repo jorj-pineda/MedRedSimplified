@@ -148,7 +148,8 @@ nav {
 
 .sheet {
   position: relative;
-  margin-top: 0.5rem;
+  /* The outline of an unread area can reach a little over the edge of the page. */
+  margin: 0.5rem 6px;
   border: 1px solid GrayText;
 }
 
@@ -164,6 +165,17 @@ nav {
   margin: -2px;
   border: 2px solid #b3005e;
   background: rgb(255 214 0 / 30%);
+}
+
+/* What the app could not read stays easy to see, so this has no background. */
+.unread {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -5px;
+  padding: 3px;
+  border: 2px dashed #0b57a4;
+  /* High contrast modes keep the page image white, so a white outline would disappear. */
+  forced-color-adjust: none;
 }
 
 .note {

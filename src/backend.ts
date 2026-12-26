@@ -36,6 +36,8 @@ export type Page = {
   // They follow each other and cover every line.
   segments: Segment[];
   hasHiddenText: boolean;
+  // Where the app could not read something, such as a picture.
+  unread: Box[];
 };
 
 export type OpenDocument = {
