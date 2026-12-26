@@ -90,8 +90,8 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
                 remove_explanations(&mut parts);
                 unread_lines.push(number);
             }
-            // The mark is about the word before, and the first word has none.
-            if line.tokens.iter().skip(1).any(|token| token.may_be_apart) {
+            // The first word can have the mark too, if the lines are inside it.
+            if line.tokens.iter().any(|token| token.may_be_apart) {
                 mixed_lines.push(number);
             }
             lines.push(parts);
@@ -612,12 +612,12 @@ mod tests {
     }
 
     #[test]
-    fn finds_lines_with_words_that_may_be_apart_but_ignores_the_first_word() {
+    fn finds_lines_with_words_that_may_be_apart() {
         let mut lines = vec![line("Zorvexa 5 mg"), line("Aspirin 81 mg"), line("Rest")];
         lines[0].tokens[1].may_be_apart = true;
         lines[1].tokens[0].may_be_apart = true;
         let view = page_views(vec![page(lines)]).remove(0);
-        assert_eq!(view.mixed_lines, [0]);
+        assert_eq!(view.mixed_lines, [0, 1]);
         assert_eq!(text(&view.lines[0]), "Zorvexa 5 mg");
         assert_eq!(values(&view.lines[0]), [("5 mg", "")]);
     }

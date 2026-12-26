@@ -438,13 +438,14 @@ fn is_next_line_of_paragraph(above: &Line, below: &Line) -> bool {
 }
 
 /// Two columns can share a line, as can the cells of a table. A gap after a bullet is normal. Boxes
-/// can keep two words apart also without a wide gap.
+/// can keep two words apart also without a wide gap, and the two parts of one joined word.
 fn has_wide_gap(line: &Line) -> bool {
     let start = usize::from(starts_item(line));
-    line.tokens[start..].windows(2).any(|pair| {
-        let gap = pair[1].bounds.left - pair[0].bounds.right;
-        pair[1].may_be_apart || gap > token_height(&pair[1])
-    })
+    line.tokens.iter().any(|token| token.may_be_apart)
+        || line.tokens[start..].windows(2).any(|pair| {
+            let gap = pair[1].bounds.left - pair[0].bounds.right;
+            gap > token_height(&pair[1])
+        })
 }
 
 /// A line through a word, or "STOP" written by hand beside it, can change what the text says. It can
@@ -625,10 +626,17 @@ pub mod tests {
 
     #[test]
     fn keeps_a_line_with_words_that_boxes_may_keep_apart() {
-        let mut pages = layout(&[&["Take with food.", "Rest in bed. Drink water every day."]]);
-        assert_eq!(sent_from(&pages).len(), 2);
-        pages[0].lines[1].tokens[3].may_be_apart = true;
-        assert_eq!(sent_from(&pages), ["Take with food."]);
+        let item = "• Rest in bed. Drink water every day.";
+        // The mark can be on the bullet, the word after it, or any other word.
+        for token in [0, 1, 4] {
+            let mut pages = layout(&[&["Take with food.", item]]);
+            assert_eq!(sent_from(&pages), ["Take with food.", item]);
+            pages[0].lines[1].tokens[token].may_be_apart = true;
+            assert_eq!(sent_from(&pages), ["Take with food."]);
+        }
+        let mut pages = layout(&[&["Activity"]]);
+        pages[0].lines[0].tokens[0].may_be_apart = true;
+        assert!(sent_from(&pages).is_empty());
     }
 
     #[test]
