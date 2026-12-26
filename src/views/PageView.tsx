@@ -83,11 +83,15 @@ export function PageView({ document, index, text }: Props) {
     <div className="page">
       <section className="original">
         <h3>{text.originalPage}</h3>
+        {page.unreadAreas.length > 0 && !imageFailed && (
+          <p className="legend">{text.unreadAreas}</p>
+        )}
         <PageImage
           document={document.id}
           index={index}
           text={text}
           boxes={selected?.boxes}
+          unreadAreas={page.unreadAreas}
           failed={imageFailed}
           onFail={() => setImageFailed(true)}
         />
@@ -127,6 +131,16 @@ export function PageView({ document, index, text }: Props) {
                         {spanish === null && start + number === end - 1 && (
                           <span className="kept" lang={text.language}>
                             {` ${words?.notTranslated}`}
+                          </span>
+                        )}
+                        {page.unreadLines.includes(start + number) && (
+                          <span className="line-note" lang={text.language}>
+                            {text.unreadLine}
+                          </span>
+                        )}
+                        {page.mixedLines.includes(start + number) && (
+                          <span className="line-note" lang={text.language}>
+                            {text.mixedLine}
                           </span>
                         )}
                       </p>
@@ -187,6 +201,7 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
 
   // These can change what the reader should do, so they are never behind "More about this page".
   const warnings = [
+    page.isUnread && text.unreadPage,
     lines.some((line) => checkBox.test(line)) && text.checkBoxes,
     values.some((value) => !value.explanation) && text.unclearNote,
     lines.some((line) => line.includes(unknownCharacter)) &&
@@ -287,12 +302,14 @@ type ImageProps = {
   index: number;
   text: Strings;
   boxes?: Box[];
+  unreadAreas: Box[];
   failed: boolean;
   onFail: () => void;
 };
 
 function PageImage(props: ImageProps) {
   const { document, index, text, boxes = [], failed, onFail } = props;
+  const { unreadAreas } = props;
   const [url, setUrl] = useState<string>();
   // Until the image has its size, a mark would scroll to the wrong place.
   const [loaded, setLoaded] = useState(false);
@@ -325,6 +342,9 @@ function PageImage(props: ImageProps) {
         onLoad={() => setLoaded(true)}
         onError={onFail}
       />
+      {unreadAreas.map((box, number) => (
+        <div key={number} className="unread-area" style={place(box)} />
+      ))}
       {loaded &&
         boxes.map((box, number) => (
           <Mark
@@ -342,17 +362,15 @@ function Mark({ box, isFirst }: { box: Box; isFirst: boolean }) {
   useEffect(() => {
     if (isFirst) element.current?.scrollIntoView({ block: "center" });
   }, [isFirst]);
+  return <div ref={element} className="mark" style={place(box)} />;
+}
+
+function place(box: Box) {
   const percent = (fraction: number) => `${fraction * 100}%`;
-  return (
-    <div
-      ref={element}
-      className="mark"
-      style={{
-        left: percent(box.left),
-        top: percent(box.top),
-        width: percent(box.width),
-        height: percent(box.height),
-      }}
-    />
-  );
+  return {
+    left: percent(box.left),
+    top: percent(box.top),
+    width: percent(box.width),
+    height: percent(box.height),
+  };
 }

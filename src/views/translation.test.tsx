@@ -35,10 +35,17 @@ const poBid: Part = {
     boxes: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.05 }],
   },
 };
+const nothingUnread = {
+  hasHiddenText: false,
+  isUnread: false,
+  unreadAreas: [],
+  unreadLines: [],
+  mixedLines: [],
+};
 const page = (...lines: string[]): Page => ({
   lines: lines.map((line) => [plain(line)]),
   segments: lines.map((_, start) => ({ start, end: start + 1 })),
-  hasHiddenText: false,
+  ...nothingUnread,
 });
 const first: Page = {
   lines: [
@@ -50,7 +57,7 @@ const first: Page = {
     { start: 0, end: 2 },
     { start: 2, end: 3 },
   ],
-  hasHiddenText: false,
+  ...nothingUnread,
 };
 const report = {
   id: 1,

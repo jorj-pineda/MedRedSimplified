@@ -36,6 +36,14 @@ export type Page = {
   // They follow each other and cover every line.
   segments: Segment[];
   hasHiddenText: boolean;
+  // The app could not read or check any of this page. Then the next two lists are empty.
+  isUnread: boolean;
+  // Places where the page shows something that the lines do not tell.
+  unreadAreas: Box[];
+  // Lines that such an area touches, counted from zero.
+  unreadLines: number[];
+  // Lines with words that may not belong together, counted from zero.
+  mixedLines: number[];
 };
 
 export type OpenDocument = {
