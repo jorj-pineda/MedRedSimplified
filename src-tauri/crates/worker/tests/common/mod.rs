@@ -57,8 +57,10 @@ pub fn is_running(pid: u32) -> bool {
         let filter = format!("PID eq {pid}");
         let list = Command::new("tasklist")
             .args(["/NH", "/FI", &filter])
-            .output();
-        String::from_utf8_lossy(&list.unwrap().stdout).contains(&format!(" {pid} "))
+            .output()
+            .unwrap();
+        assert!(list.status.success());
+        String::from_utf8_lossy(&list.stdout).contains(&format!(" {pid} "))
     }
 }
 
@@ -90,6 +92,12 @@ pub fn start_probe(profile: &str, route: &str, target: &str) -> Result<Worker, W
     Worker::start_command(probe(profile, route, target), PATIENT)
 }
 
+/// The variables that the worker gets on Windows. macOS has neither.
+fn system_variables() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
+    let names = ["SystemRoot", "LOCALAPPDATA"].into_iter();
+    names.filter_map(|name| Some((name, std::env::var_os(name)?)))
+}
+
 /// Sends documents to a probe without checking its sandbox, for the controls. The app cannot do
 /// this.
 pub struct Unchecked {
@@ -102,7 +110,7 @@ impl Unchecked {
     pub fn start(profile: &str, route: &str, target: &str) -> Self {
         let mut child = probe(profile, route, target)
             .env_clear()
-            .envs(std::env::var_os("SystemRoot").map(|system| ("SystemRoot", system)))
+            .envs(system_variables())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

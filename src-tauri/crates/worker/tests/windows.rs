@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use common::*;
 use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyW};
 
 /// Long enough for a message that was sent on this computer to arrive.
 const ARRIVAL: Duration = Duration::from_secs(2);
@@ -69,11 +70,15 @@ fn server() -> (String, Arc<AtomicUsize>) {
 }
 
 /// The control must arrive once, and the sandboxed try must not.
-fn arrives_only_without_sandbox(route: &str, target: &str, count: &AtomicUsize) {
+fn arrives_only_without_sandbox(route: &str, target: &str, count: &AtomicUsize, code: Option<i32>) {
     works_without_sandbox(route, target);
     thread::sleep(ARRIVAL);
     assert_eq!(count.load(Ordering::SeqCst), 1, "control: {route}");
-    fails(route, target);
+    assert_eq!(
+        try_route(SANDBOX, route, target).code(),
+        code,
+        "sandbox: {route}"
+    );
     thread::sleep(ARRIVAL);
     assert_eq!(count.load(Ordering::SeqCst), 1, "sandbox: {route}");
 }
@@ -86,19 +91,20 @@ fn the_probe_works_in_the_sandbox() {
 #[test]
 fn tcp() {
     let (address, count) = server();
-    arrives_only_without_sandbox("tcp", &address, &count);
+    // The connection never gets an answer, so the error does not name the sandbox.
+    arrives_only_without_sandbox("tcp", &address, &count, FAILED);
 }
 
 #[test]
 fn child_process() {
     let (address, count) = server();
-    arrives_only_without_sandbox("child", &format!("http://{address}/"), &count);
+    arrives_only_without_sandbox("child", &format!("http://{address}/"), &count, BLOCKED);
 }
 
 #[test]
 fn shell() {
     let (address, count) = server();
-    arrives_only_without_sandbox("shell", &format!("http://{address}/"), &count);
+    arrives_only_without_sandbox("shell", &format!("http://{address}/"), &count, BLOCKED);
 }
 
 #[test]
@@ -132,6 +138,25 @@ fn does_not_inherit_other_files() {
 fn clipboard() {
     works_without_sandbox("clipboard", "");
     is_blocked("clipboard", "");
+}
+
+/// Text in these places would stay on the computer after the worker ends.
+#[test]
+fn own_storage() {
+    is_blocked("own-folder", "");
+    works_without_sandbox("own-folder", "");
+    let file = std::env::var("LOCALAPPDATA").unwrap() + r"\medred-worker-test";
+    std::fs::remove_file(file).expect("the control wrote no file");
+
+    let key = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Storage\io.github.jorj-pineda.medred-simplified.worker\test";
+    is_blocked("own-settings", key);
+    works_without_sandbox("own-settings", key);
+    let name: Vec<u16> = key.encode_utf16().chain([0]).collect();
+    // SAFETY: the name ends in a zero.
+    assert_eq!(
+        unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, name.as_ptr()) },
+        0
+    );
 }
 
 #[test]

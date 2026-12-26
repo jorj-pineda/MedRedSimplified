@@ -4,16 +4,16 @@
 //! target. The exit code is the result, because the pipe carries only worker messages.
 
 use std::fs::File;
-use std::io::{self, ErrorKind, Read, Write};
-use std::mem::ManuallyDrop;
+use std::io::{self, ErrorKind, Write};
 use std::net::{TcpStream, UdpSocket};
-use std::os::windows::io::FromRawHandle;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::ptr::null_mut;
 
 use extraction::PdfReader;
+use windows_sys::Win32::Storage::FileSystem::ReadFile;
 use windows_sys::Win32::System::DataExchange::{CloseClipboard, OpenClipboard};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegCloseKey, RegCreateKeyW};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use worker::protocol::{Request, Response};
 use worker::serve;
@@ -60,6 +60,8 @@ fn try_route(route: &str, target: &str) -> io::Result<()> {
         "child" => run_curl(target),
         "shell" => open_with_shell(target),
         "clipboard" => open_clipboard(),
+        "own-folder" => write_own_folder(),
+        "own-settings" => write_settings(target),
         "read-file" => File::open(target).map(|_| ()),
         "write-file" => std::fs::write(target, "synthetic"),
         "inherited-file" => read_inherited(target.parse().unwrap()),
@@ -69,13 +71,19 @@ fn try_route(route: &str, target: &str) -> io::Result<()> {
 
 /// The number may belong to something else here, so only the text of the test document counts.
 fn read_inherited(handle: usize) -> io::Result<()> {
-    // SAFETY: a wrong number only makes the read fail. The file is never closed.
-    let file = unsafe { File::from_raw_handle(handle as *mut _) };
     let mut start = [0; 8];
-    let result = ManuallyDrop::new(file).read(&mut start);
-    if result.is_ok_and(|length| length == 8)
-        && start.iter().all(|byte| (b' '..=b'z').contains(byte))
-    {
+    let mut length = 0;
+    // SAFETY: the pointers are valid. Windows checks the number, and a wrong one makes this fail.
+    let result = unsafe {
+        ReadFile(
+            handle as *mut _,
+            start.as_mut_ptr(),
+            8,
+            &mut length,
+            null_mut(),
+        )
+    };
+    if result != 0 && length == 8 && start.iter().all(|byte| (b' '..=b'z').contains(byte)) {
         Ok(())
     } else {
         Err(io::Error::other("no such file"))
@@ -121,6 +129,48 @@ fn open_with_shell(url: &str) -> io::Result<()> {
         33.. => Ok(()),
         5 => Err(ErrorKind::PermissionDenied.into()),
         code => Err(io::Error::other(format!("shell error {code}"))),
+    }
+}
+
+/// Every container has a folder that stays on the computer. Works if any place in it is writable.
+fn write_own_folder() -> io::Result<()> {
+    let local = std::env::var("LOCALAPPDATA").unwrap();
+    let local = Path::new(&local);
+    let mut places = vec![local.to_path_buf(), local.join("..")];
+    for folder in ["Temp", "INetCache", "INetCookies", "INetHistory"] {
+        places.push(local.join(folder));
+    }
+    for place in [
+        "LocalCache",
+        "LocalState",
+        "RoamingState",
+        "Settings",
+        "TempState",
+    ] {
+        places.push(local.join("..").join(place));
+    }
+    let mut result = Err(ErrorKind::NotFound.into());
+    for place in places {
+        match std::fs::write(place.join("medred-worker-test"), "synthetic") {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => result = Err(error),
+        }
+    }
+    result
+}
+
+fn write_settings(key: &str) -> io::Result<()> {
+    let name: Vec<u16> = key.encode_utf16().chain([0]).collect();
+    let mut key = null_mut();
+    // SAFETY: the name ends in a zero, and the pointer is valid during the call.
+    match unsafe { RegCreateKeyW(HKEY_CURRENT_USER, name.as_ptr(), &mut key) } {
+        0 => {
+            // SAFETY: the call above opened this key.
+            unsafe { RegCloseKey(key) };
+            Ok(())
+        }
+        code => Err(io::Error::from_raw_os_error(code as i32)),
     }
 }
 
