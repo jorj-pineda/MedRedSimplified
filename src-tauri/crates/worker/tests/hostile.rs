@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::*;
-use worker::client::{Timeouts, Worker, WorkerError};
+use worker::client::{Limits, Worker, WorkerError};
 use worker::sandbox;
 
 const HOSTILE: &str = env!("CARGO_BIN_EXE_hostile");
@@ -26,10 +26,10 @@ fn hostile(action: &str) -> Command {
 }
 
 /// Gives up only on one step, so that a slow start cannot confuse a test.
-fn start_hostile(action: &str, limit: impl Fn(&mut Timeouts)) -> Worker {
-    let mut timeouts = PATIENT;
-    limit(&mut timeouts);
-    Worker::start_command(hostile(action), timeouts).unwrap()
+fn start_hostile(action: &str, limit: impl Fn(&mut Limits)) -> Worker {
+    let mut limits = PATIENT;
+    limit(&mut limits);
+    Worker::start_command(hostile(action), limits).unwrap()
 }
 
 /// Fails the test instead of waiting forever.
@@ -113,11 +113,11 @@ fn refuses_a_worker_that_shares_its_pipes() {
 #[test]
 fn stops_a_worker_that_never_gets_ready() {
     let result = soon(|| {
-        let timeouts = Timeouts {
+        let limits = Limits {
             start: SHORT,
             ..PATIENT
         };
-        Worker::start_command(hostile("never gets ready"), timeouts).err()
+        Worker::start_command(hostile("never gets ready"), limits).err()
     });
     assert_eq!(result, Some(WorkerError::TimedOut));
 }
@@ -138,6 +138,13 @@ fn stops_a_worker_that_does_not_read_or_answer() {
     let mut worker = start_hostile("reads nothing", |limits| limits.draw = SHORT);
     let result = soon(move || worker.draw(0).err());
     assert_eq!(result, Some(WorkerError::TimedOut));
+}
+
+#[test]
+fn stops_a_worker_that_uses_too_much_memory() {
+    let mut worker = start_hostile("fills its memory", |limits| limits.memory = 300_000_000);
+    let result = soon(move || worker.open(Vec::new()).err());
+    assert_eq!(result, Some(WorkerError::Stopped));
 }
 
 /// Each byte arrives in time, but the whole answer does not.

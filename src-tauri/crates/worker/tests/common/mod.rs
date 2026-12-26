@@ -7,7 +7,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use extraction::{Page, PageImage};
-use worker::client::{TIMEOUTS, Timeouts, Worker, WorkerError};
+use worker::client::{LIMITS, Limits, Worker, WorkerError};
 use worker::protocol::{Request, Response};
 
 pub const PROBE: &str = env!("CARGO_BIN_EXE_probe");
@@ -37,10 +37,10 @@ pub fn probe(profile: &str, route: &str, target: &str) -> Command {
 }
 
 /// Other tests keep the computer busy, and a probe may crash, which macOS handles slowly.
-pub const PATIENT: Timeouts = Timeouts {
+pub const PATIENT: Limits = Limits {
     start: Duration::from_secs(30),
     finish: Duration::from_secs(30),
-    ..TIMEOUTS
+    ..LIMITS
 };
 
 pub fn start_probe(profile: &str, route: &str, target: &str) -> Result<Worker, WorkerError> {
