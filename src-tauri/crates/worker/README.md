@@ -96,22 +96,24 @@ Nothing here was tested. Use a second worker with its own profile, so that the p
 
 ## Windows
 
-The app starts the worker in an AppContainer without capabilities, and puts it in a job. A process in an AppContainer has no network, and can open only files that every such container may read, such as system files and fonts.
+The app starts the worker in an AppContainer without capabilities, and puts it in a job. Windows gives such a process no network, and lets it open only files that every container may read, such as system files and fonts.
 
 **What works on GitHub's Windows Server 2025 machine.** Tests in `tests/` cover each point:
 
 - **Same output** as a direct call, for the same documents as on macOS.
 - **Blocked after the worker read a document:** child processes, starting a program through the Windows shell, the clipboard, and reading or writing the user's files. Nothing arrived over TCP or UDP. Each route worked without the sandbox.
-- **The worker gets three handles** and no other open file of the app.
+- **Nothing stays on the computer.** Windows gives every container a folder and settings that it may write to, and that outlive it. The app lets the worker only read them.
+- **The worker gets only its two pipes and an empty output.** The test shows that it cannot use another open file of the app.
 - **The app checks the sandbox.** It asks Windows whether the worker is in the right container, without capabilities, and in the job. It refuses a process without a container.
-- **Limits, cancelling, and errors** work as on macOS. Windows itself refuses more than 1 GB of memory.
+- **Time limits, cancelling, and errors** work as on macOS. They also work if another program holds a copy of a pipe. Windows itself refuses more than 1 GB of memory.
 - **The worker ends with the app**, also while PDFium is busy.
 - **Several apps can start their first worker at once.** Windows returned errors for this before the app used a lock.
 
 **What needs care:**
 
 - **Nobody has run this on Windows 11**, on a slow computer, or with an installer.
-- **Windows keeps a folder for the container** under `AppData\Local\Packages`. The worker writes nothing there, but a PDF that takes over the worker could. macOS leaves it no such place. Nothing deletes this folder yet, so an uninstaller should.
+- **Windows keeps a folder and settings for the container** in `AppData\Local\Packages` and the registry. They hold no document text, but an uninstaller should delete them.
+- **The tests try selected routes,** like on macOS. They do not prove that no other route exists.
 - **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files.
 - **There is no test for DNS**, because Windows answers for the computer's own name even in the sandbox. A real lookup was blocked in [the earlier experiment](../../../docs/network-blocking.md#windows-server-2025).
 - **No test asks Windows to open a link.** The shell test starts `curl` through the same function.

@@ -183,7 +183,13 @@ fn cancelling_works_while_the_app_waits_for_the_end() {
     let time = Instant::now();
     soon(move || canceller.cancel());
     let status = soon(move || finish.join().unwrap()).unwrap();
-    assert!(!status.success());
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(libc::SIGKILL)
+    );
+    #[cfg(windows)]
+    assert_eq!(status.code(), Some(1));
     assert!(time.elapsed() < Duration::from_secs(1));
 }
 
