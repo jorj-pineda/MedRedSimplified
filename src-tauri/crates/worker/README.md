@@ -1,6 +1,8 @@
 # Sandboxed PDF worker
 
-This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **It works on macOS. The app does not use it yet.** On Windows it only builds, and the worker program stops at once, because it has no sandbox there.
+This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **The app uses it on macOS.** Windows has no sandbox yet, so the app still reads PDFs in its own process there.
+
+The app does not ship a second program. It starts itself again with `--read-pdfs`, and [`reader.rs`](../../src/reader.rs) answers with the code of this crate before anything else runs. The programs in `src/bin/` are for tests and measurements. `medred-worker` does the same as the app with `--read-pdfs`, and only the others can choose another profile.
 
 CI runs these tests on macOS. The numbers below are from an M1 Pro with 16 GB of RAM.
 
@@ -12,6 +14,8 @@ A test in `tests/` covers each point, unless the point says otherwise.
 - **The app checks the sandbox itself.** Before `Worker::start` returns, the app asks macOS whether the worker may read files, write files, use the network, look up services, or start programs. It refuses the worker unless every answer is the expected one. It also refuses a worker that already has a child process, because the child could read from the same pipe.
 - **Every tested route is blocked** after the worker read a document: TCP, UDP, DNS, child processes, the services that open links, the clipboard, Darwin notifications, and reading or writing files. Each route worked without the sandbox. Under a profile that blocks only the network, the other routes stay open, as they should.
 - **Nothing waits forever.** Starting, opening, drawing, and finishing each have a time limit, which also covers sending the document. Cancelling works at any time after the start. After a time limit or a message that makes no sense, the worker is dead and refuses further requests.
+- **A worker that uses more than 1 GB of memory is killed.** The app measures this itself every 0.1 seconds, so the worker can go above the limit for a moment.
+- **The real app program works as the worker too.** A test starts it, and the app's check accepts its sandbox. By hand, it had the same open files as `medred-worker` before it got a document. The route tests use only the small programs.
 - **Failures stay in the worker.** The app gets an error for a killed worker and a damaged PDF. The worker stops by itself when the app dies, even while PDFium is busy.
 - **Nothing that the worker prints reaches the app's logs.** Its error output goes to `/dev/null`.
 
@@ -22,7 +26,9 @@ A test in `tests/` covers each point, unless the point says otherwise.
 | Draw page 1 | 13 ms (12 to 14) | 14 ms (12 to 15) | 14 ms (14 to 14) |
 | Peak memory of the worker (physical footprint) | 61 MB (61 to 63) | 61 MB (61 to 63) | 102 MB (101 to 105) |
 
-Measured on December 26, 2026, with macOS 26.7.3. The 265 ms start is probably the first run of a new program. The time limits are 10 s to start, 180 s to open, 20 s to draw, and 2 s to finish. They are guesses with a wide margin, because the slowest invented document took about 18 s to read. Nobody has tried them on a slow Mac. The user must be able to cancel.
+Measured on December 26, 2026, with macOS 26.7.3. The 265 ms start is probably the first run of a new program. The time limits are 10 s to start, 180 s to open, 20 s to draw, and 2 s to finish. They are guesses with a wide margin, because the slowest invented document took about 18 s to read. Nobody has tried them on a slow Mac.
+
+The table shows `medred-worker`. The app program needs 21 ms to start (21 to 844 in 10 runs), and the rest is the same. Large images need more memory. The highest peak in four invented scans was 208 MB, for a file of 104 MB.
 
 ## Limits for one document
 
@@ -34,7 +40,7 @@ Measured on December 26, 2026, with macOS 26.7.3. The 265 ms start is probably t
 | Text | 8.4 MB | 1.4 MB |
 | Unread areas | 20,000 | 0 |
 
-Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 30 MB, and decoding it took about 100 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app cannot tell the user why yet.
+Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 30 MB, and decoding it took about 100 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app only says that it could not read the PDF.
 
 The app also refuses page sizes that are not between 0 and 14,400 points, boxes that are inside out or more than 16 million points away, and control characters. It accepts `U+FFFD`, which the reader uses for unknown characters.
 
@@ -45,7 +51,7 @@ The app also refuses page sizes that are not between 0 and 14,400 points, boxes 
 - **The sandbox does not close connections that exist when it starts.** Every program starts with a few open connections to macOS services. One of them, for Darwin notifications, passes 64 bits at a time to any program on the same Mac, but not to the network. `deny default` did not stop it. The app now takes away the port that leads to these services before the worker program starts, and the notification no longer arrives. The app's check cannot see this step.
 - **Do not block Mach messages in the profile.** That also stops notifications, but macOS uses the same calls to manage memory. The worker crashed after it read 200 dense pages.
 - **`(deny default)` alone gives wrong pages without an error.** PDFium looks for system fonts when a PDF first needs one. If it cannot read them, a Chinese test page is blank. By hand, we also saw text positions change in both fixtures.
-- **PDFium remembers fonts between documents.** A PDF with an unknown font looked different after other PDFs were opened in the same process. The app has this problem today. One worker for each document avoids it. No test covers this.
+- **PDFium remembers fonts between documents.** A PDF with an unknown font looked different after other PDFs were opened in the same process. The app has this problem on Windows. One worker for each document avoids it. No test covers this.
 - **Damage inside a page is still silent.** One damaged PDF opened with 91 fields instead of 316, the same as a direct call.
 
 ## Smallest profile for PDFium
@@ -66,7 +72,7 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 - **The browser test is indirect.** The worker cannot reach five Apple services for links and apps, and Apple's library cannot find a browser from inside it. No test asks macOS to open a link, because the control would open the user's browser. The earlier experiment did, under `(deny default)`, and no link opened. One run of this test leaves a crash report of the probe in Console.
 - **The clipboard test is direct.** It writes to a clipboard with its own name and reads it from another process. It does not touch the user's clipboard, which the same service holds.
 - **Internet routes used only this computer.** The sandbox refused them with a permission error. DNS used `localhost` and the resolver's socket.
-- **Not tested:** hidden signals such as the timing of the worker's processor use, a signed and notarized app, other macOS versions, Intel Macs, a PDF that exhausts the worker's memory, and what a macOS crash report contains. The worker has no memory limit.
+- **Not tested:** hidden signals such as the timing of the worker's processor use, a signed and notarized app, other macOS versions, Intel Macs, and what a macOS crash report contains.
 
 ## Messages
 
@@ -78,11 +84,11 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 4. To cancel, kill the worker. PDFium cannot stop in the middle of a page.
 5. The app treats answers as hostile. Each kind has a size limit that the app checks before it reads the payload, and it checks each count before it reserves memory.
 
-## To connect it to the app
+## What the app still needs
 
-- `Documents` in the app would hold a `Worker` instead of a `PdfReader`.
-- Ship only the `medred-worker` program. The other programs in `src/bin/` are for tests and measurements, and only they can choose another profile.
-- Add a memory limit, and tell the user why a document was refused.
+- A button that cancels opening. Closing the window or the document already stops the worker.
+- Its own messages for a PDF that takes too long, for one that is too large to read, and for a sandbox that does not work. Today they look like a damaged file or a missing part of the app.
+- After a worker stops while it draws a page, every other page of that document also has no image until the user opens it again.
 
 ## Guesses: llama.cpp with Metal
 
