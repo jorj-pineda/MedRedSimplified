@@ -34,10 +34,11 @@ pub struct Timeouts {
     pub finish: Duration,
 }
 
-/// Guesses with a wide margin: 200 dense pages opened in 0.7 seconds on an M1 Pro.
+/// Guesses with a wide margin: 200 dense pages opened in 8 seconds on an M1 Pro, and the slowest
+/// invented document in about 18.
 pub const TIMEOUTS: Timeouts = Timeouts {
     start: Duration::from_secs(10),
-    open: Duration::from_secs(60),
+    open: Duration::from_secs(180),
     draw: Duration::from_secs(20),
     finish: Duration::from_secs(2),
 };

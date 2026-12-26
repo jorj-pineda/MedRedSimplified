@@ -18,9 +18,15 @@ const MAX_IMAGE: u32 = 8 + MAX_IMAGE_WIDTH * MAX_IMAGE_HEIGHT * 4;
 pub const MAX_LINES: usize = 100_000;
 pub const MAX_TOKENS: usize = 1_000_000;
 pub const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
+/// The reader returns at most 100 unread areas for each page.
+pub const MAX_UNREAD: usize = extraction::MAX_PAGES * 100;
 /// The size of an answer that reaches every limit above.
-const MAX_PAGES_ANSWER: u32 =
-    (4 + extraction::MAX_PAGES * 12 + MAX_LINES * 4 + MAX_TOKENS * 21 + MAX_TEXT_BYTES) as u32;
+const MAX_PAGES_ANSWER: u32 = (4
+    + extraction::MAX_PAGES * 16
+    + MAX_LINES * 5
+    + MAX_TOKENS * 21
+    + MAX_TEXT_BYTES
+    + MAX_UNREAD * 16) as u32;
 
 /// The largest page in the PDF 1.7 standard, in points. This is 200 inches.
 const MAX_PAGE_SIZE: f32 = 14_400.0;
@@ -171,14 +177,24 @@ fn encode_pages(pages: &[Page]) -> Vec<u8> {
         push_floats(&mut out, &[page.width, page.height]);
         push_length(&mut out, page.lines.len());
         for line in &page.lines {
+            out.push(line.quarter_turns as u8);
             push_length(&mut out, line.tokens.len());
             for token in &line.tokens {
-                let b = token.bounds;
-                push_floats(&mut out, &[b.left, b.bottom, b.right, b.top]);
-                out.push(token.hidden.into());
+                push_bounds(&mut out, token.bounds);
+                let marks = [token.hidden, token.is_bold, token.may_be_apart];
+                out.push(
+                    (0..)
+                        .zip(marks)
+                        .map(|(bit, mark)| u8::from(mark) << bit)
+                        .sum(),
+                );
                 push_length(&mut out, token.text.len());
                 out.extend(token.text.as_bytes());
             }
+        }
+        push_length(&mut out, page.unread.len());
+        for area in &page.unread {
+            push_bounds(&mut out, *area);
         }
     }
     out
@@ -196,6 +212,10 @@ fn push_floats(out: &mut Vec<u8>, values: &[f32]) {
     }
 }
 
+fn push_bounds(out: &mut Vec<u8>, bounds: Bounds) {
+    push_floats(out, &[bounds.left, bounds.bottom, bounds.right, bounds.top]);
+}
+
 /// Checks every count against what is left of its limit before it reserves memory.
 fn decode_pages(payload: &[u8]) -> Result<Vec<Page>, Malformed> {
     let mut fields = Fields(payload);
@@ -203,6 +223,7 @@ fn decode_pages(payload: &[u8]) -> Result<Vec<Page>, Malformed> {
     let mut lines_left = MAX_LINES;
     let mut tokens_left = MAX_TOKENS;
     let mut text_left = MAX_TEXT_BYTES;
+    let mut unread_left = MAX_UNREAD;
 
     let page_count = fields.count(&mut pages_left)?;
     let mut pages = Vec::with_capacity(page_count);
@@ -211,17 +232,30 @@ fn decode_pages(payload: &[u8]) -> Result<Vec<Page>, Malformed> {
         let line_count = fields.count(&mut lines_left)?;
         let mut lines = Vec::with_capacity(line_count);
         for _ in 0..line_count {
+            let quarter_turns = match fields.byte()? {
+                turns @ 0..=3 => turns.into(),
+                _ => return Err(Malformed),
+            };
             let token_count = fields.count(&mut tokens_left)?;
             let mut tokens = Vec::with_capacity(token_count);
             for _ in 0..token_count {
                 tokens.push(fields.token(&mut text_left)?);
             }
-            lines.push(Line { tokens });
+            lines.push(Line {
+                tokens,
+                quarter_turns,
+            });
+        }
+        let unread_count = fields.count(&mut unread_left)?;
+        let mut unread = Vec::with_capacity(unread_count);
+        for _ in 0..unread_count {
+            unread.push(fields.bounds()?);
         }
         pages.push(Page {
             width,
             height,
             lines,
+            unread,
         });
     }
     if !fields.0.is_empty() {
@@ -294,7 +328,11 @@ impl<'a> Fields<'a> {
         self.f32(-MAX_COORDINATE..=MAX_COORDINATE)
     }
 
-    fn token(&mut self, text_left: &mut usize) -> Result<Token, Malformed> {
+    fn byte(&mut self) -> Result<u8, Malformed> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn bounds(&mut self) -> Result<Bounds, Malformed> {
         let bounds = Bounds {
             left: self.coordinate()?,
             bottom: self.coordinate()?,
@@ -304,11 +342,15 @@ impl<'a> Fields<'a> {
         if bounds.left > bounds.right || bounds.bottom > bounds.top {
             return Err(Malformed);
         }
-        let hidden = match self.take(1)? {
-            [0] => false,
-            [1] => true,
-            _ => return Err(Malformed),
-        };
+        Ok(bounds)
+    }
+
+    fn token(&mut self, text_left: &mut usize) -> Result<Token, Malformed> {
+        let bounds = self.bounds()?;
+        let marks = self.byte()?;
+        if marks > 0b111 {
+            return Err(Malformed);
+        }
         let length = self.count(text_left)?;
         let text = std::str::from_utf8(self.take(length)?).map_err(|_| Malformed)?;
         // The reader replaces control characters, so none can come from an honest worker.
@@ -318,7 +360,9 @@ impl<'a> Fields<'a> {
         Ok(Token {
             text: text.to_string(),
             bounds,
-            hidden,
+            hidden: marks & 0b001 != 0,
+            is_bold: marks & 0b010 != 0,
+            may_be_apart: marks & 0b100 != 0,
         })
     }
 }
@@ -422,14 +466,18 @@ mod tests {
                 top: b[3],
             },
             hidden: false,
+            is_bold: false,
+            may_be_apart: false,
         };
         let lines = lines.iter().map(|tokens| Line {
             tokens: tokens.iter().map(token).collect(),
+            quarter_turns: 0,
         });
         encode_pages(&[Page {
             width: size[0],
             height: size[1],
             lines: lines.collect(),
+            unread: Vec::new(),
         }])
     }
 
@@ -481,7 +529,8 @@ mod tests {
             let mut payload = page([612.0, 792.0], &[]);
             payload.truncate(12);
             push_length(&mut payload, count);
-            payload.resize(payload.len() + count * 4, 0);
+            payload.resize(payload.len() + count * 5, 0);
+            push_length(&mut payload, 0);
             payload
         };
         assert!(!refuses(3, &empty_lines(MAX_LINES)));
@@ -502,6 +551,16 @@ mod tests {
         assert!(!refuses(3, &text(MAX_TEXT_BYTES)));
         assert!(refuses(3, &text(MAX_TEXT_BYTES + 2)));
 
+        let unread = |count: usize| {
+            let mut payload = page([612.0, 792.0], &[]);
+            payload.truncate(16);
+            push_length(&mut payload, count);
+            payload.resize(payload.len() + count * 16, 0);
+            payload
+        };
+        assert!(!refuses(3, &unread(MAX_UNREAD)));
+        assert!(refuses(3, &unread(MAX_UNREAD + 1)));
+
         let pages = |count: usize| {
             let mut payload = Vec::new();
             push_length(&mut payload, count);
@@ -512,6 +571,57 @@ mod tests {
         };
         assert!(!refuses(3, &pages(extraction::MAX_PAGES)));
         assert!(refuses(3, &pages(extraction::MAX_PAGES + 1)));
+    }
+
+    #[test]
+    fn keeps_every_mark_and_refuses_unknown_ones() {
+        let bounds = |left: f32| Bounds {
+            left,
+            bottom: 1.0,
+            right: 9.0,
+            top: 2.0,
+        };
+        for number in 0..8_u8 {
+            let has = |bit: u8| number >> bit & 1 == 1;
+            let token = Token {
+                text: "5".to_string(),
+                bounds: bounds(3.0),
+                hidden: has(0),
+                is_bold: has(1),
+                may_be_apart: has(2),
+            };
+            let quarter_turns = usize::from(number % 4);
+            let payload = encode_pages(&[Page {
+                width: 612.0,
+                height: 792.0,
+                lines: vec![Line {
+                    tokens: vec![token],
+                    quarter_turns,
+                }],
+                unread: vec![bounds(4.0), bounds(5.0)],
+            }]);
+            let page = &decode_pages(&payload).unwrap()[0];
+            let (line, token) = (&page.lines[0], &page.lines[0].tokens[0]);
+            assert_eq!(line.quarter_turns, quarter_turns);
+            let marks = [token.hidden, token.is_bold, token.may_be_apart];
+            assert_eq!(marks, [has(0), has(1), has(2)]);
+            let lefts: Vec<f32> = page.unread.iter().map(|area| area.left).collect();
+            assert_eq!(lefts, [4.0, 5.0]);
+
+            // The turns of the line come after the page size and the number of lines.
+            let turns = 4 + 8 + 4;
+            let marks = turns + 1 + 4 + 16;
+            for (place, wrong) in [(turns, 4), (marks, 8)] {
+                let mut payload = payload.clone();
+                payload[place] = wrong;
+                assert!(refuses(3, &payload));
+            }
+            // An unread area that is inside out.
+            let mut payload = payload.clone();
+            let last = payload.len() - 16;
+            payload[last..last + 4].copy_from_slice(&10_f32.to_le_bytes());
+            assert!(refuses(3, &payload));
+        }
     }
 
     /// Reports a signal before every read.

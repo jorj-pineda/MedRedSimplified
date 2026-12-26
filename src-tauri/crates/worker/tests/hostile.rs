@@ -1,4 +1,5 @@
 //! Runs workers that do not follow the rules. The app must refuse them, or stop them in time.
+#![cfg(target_os = "macos")]
 
 mod common;
 
@@ -10,8 +11,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::*;
-use worker_prototype::client::{Timeouts, Worker, WorkerError};
-use worker_prototype::sandbox;
+use worker::client::{Timeouts, Worker, WorkerError};
+use worker::sandbox;
 
 const HOSTILE: &str = env!("CARGO_BIN_EXE_hostile");
 const SHORT: Duration = Duration::from_millis(500);

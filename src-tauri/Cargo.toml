@@ -23,7 +23,7 @@ tauri = { version = "2.13.1", features = [] }
 serde_json = "1"
 
 [workspace]
-members = ["crates/checklist", "crates/extraction", "crates/locking", "crates/ocr", "crates/rewriting"]
+members = ["crates/checklist", "crates/extraction", "crates/locking", "crates/ocr", "crates/rewriting", "crates/worker"]
 
 # The tests of the `checklist` and `locking` crates search with many patterns. Without this, the
 # search code is slow in test builds. It does not change the release build.

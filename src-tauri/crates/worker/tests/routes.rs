@@ -1,5 +1,6 @@
 //! Tries every way out of the worker after it read a document. Each one must work without the
 //! sandbox, or the test fails. Nothing here contacts another computer or opens a browser.
+#![cfg(target_os = "macos")]
 
 mod common;
 
@@ -14,7 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use common::*;
-use worker_prototype::sandbox;
+use worker::sandbox;
 
 /// Long enough for a message that was sent on this computer to arrive.
 const ARRIVAL: Duration = Duration::from_millis(500);
@@ -158,7 +159,7 @@ fn clipboard() {
     works_without_sandbox("mach-service", "com.apple.pasteboard.1");
     service_is_blocked("com.apple.pasteboard.1");
 
-    let name = format!("worker-prototype-{}", std::process::id());
+    let name = format!("medred-worker-test-{}", std::process::id());
     let arrived = || try_route("none", "read-clipboard", &name).code() == WORKED;
     works_without_sandbox("write-clipboard", &name);
     assert!(arrived());
@@ -176,7 +177,7 @@ fn notifications() {
         fn notify_get_state(token: i32, state: *mut u64) -> u32;
         fn notify_set_state(token: i32, state: u64) -> u32;
     }
-    let name = format!("worker-prototype.synthetic.{}", std::process::id());
+    let name = format!("medred-worker-test.synthetic.{}", std::process::id());
     let text = CString::new(name.as_str()).unwrap();
     let mut token = 0;
     // SAFETY: both pointers are valid during the call.
@@ -225,7 +226,7 @@ fn blocking_only_the_network_leaves_other_routes_open() {
     }
     let link = "https://example.com/?text=synthetic";
     assert_eq!(try_it("browser-for-link", link), WORKED);
-    let clipboard = format!("worker-prototype-network-{}", std::process::id());
+    let clipboard = format!("medred-worker-test-network-{}", std::process::id());
     assert_eq!(try_it("write-clipboard", &clipboard), WORKED);
     assert_eq!(try_it("read-clipboard", &clipboard), WORKED);
     let file = fixture_path("lab-report.txt");
@@ -241,7 +242,7 @@ fn files() {
     works_without_sandbox("read-file", path.to_str().unwrap());
     is_blocked("read-file", path.to_str().unwrap());
 
-    let path = std::env::temp_dir().join(format!("worker-prototype-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("medred-worker-test-{}", std::process::id()));
     works_without_sandbox("write-file", path.to_str().unwrap());
     std::fs::remove_file(&path).expect("the control wrote no file");
     is_blocked("write-file", path.to_str().unwrap());

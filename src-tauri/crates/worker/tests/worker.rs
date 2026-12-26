@@ -1,4 +1,5 @@
 //! Compares the worker with direct calls to the `extraction` crate, and stops it in several ways.
+#![cfg(target_os = "macos")]
 
 mod common;
 
@@ -12,11 +13,11 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use extraction::{Page, PageImage, PdfError, PdfReader};
-use worker_prototype::client::{Worker, WorkerError};
-use worker_prototype::protocol::{MAX_LINES, MAX_TEXT_BYTES, MAX_TOKENS, Request, Response};
-use worker_prototype::sandbox;
+use worker::client::{Worker, WorkerError};
+use worker::protocol::{MAX_LINES, MAX_TEXT_BYTES, MAX_TOKENS, Request, Response};
+use worker::sandbox;
 
-const WORKER: &str = env!("CARGO_BIN_EXE_worker");
+const WORKER: &str = env!("CARGO_BIN_EXE_medred-worker");
 /// How long a test lets PDFium work on `slow_pdf` before it stops the worker.
 const BUSY: Duration = Duration::from_millis(500);
 
@@ -33,12 +34,17 @@ fn all_fields(pages: &[Page]) -> Vec<String> {
         let size = (page.width.to_bits(), page.height.to_bits());
         fields.push(format!("page {size:?}"));
         for line in &page.lines {
-            fields.push("line".to_string());
+            fields.push(format!("line {}", line.quarter_turns));
             for token in &line.tokens {
                 let b = token.bounds;
                 let bounds = [b.left, b.bottom, b.right, b.top].map(f32::to_bits);
-                fields.push(format!("{} {bounds:?} {}", token.text, token.hidden));
+                let marks = [token.hidden, token.is_bold, token.may_be_apart];
+                fields.push(format!("{} {bounds:?} {marks:?}", token.text));
             }
+        }
+        for b in &page.unread {
+            let bounds = [b.left, b.bottom, b.right, b.top].map(f32::to_bits);
+            fields.push(format!("unread {bounds:?}"));
         }
     }
     fields
@@ -100,6 +106,19 @@ fn accepts_unusual_positions() {
     assert!(pages[0].lines.len() > 5);
     let direct = Unchecked::start("none", "fork", "").open(pdf);
     assert!(all_fields(&pages) == all_fields(&direct));
+}
+
+#[test]
+fn keeps_every_mark_of_the_reader() {
+    let pdf = pdf_with_marks();
+    let pages = start().open(pdf.clone()).unwrap();
+    assert!(all_fields(&pages) == all_fields(&DIRECT.read(&pdf).unwrap()));
+    let page = &pages[0];
+    let tokens = || page.lines.iter().flat_map(|line| &line.tokens);
+    assert!(!page.unread.is_empty());
+    assert!(page.lines.iter().any(|line| line.quarter_turns != 0));
+    assert!(tokens().any(|token| token.is_bold));
+    assert!(tokens().any(|token| token.may_be_apart));
 }
 
 /// The numbers are in the README.

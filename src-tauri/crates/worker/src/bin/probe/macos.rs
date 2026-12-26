@@ -14,8 +14,8 @@ use std::process::{Command, Stdio};
 use std::ptr;
 
 use extraction::PdfReader;
-use worker_prototype::protocol::{Request, Response};
-use worker_prototype::{sandbox, serve};
+use worker::protocol::{Request, Response};
+use worker::{sandbox, serve};
 
 /// The tests look for this number.
 const NOTIFICATION: u64 = 0x5359_4e54_4845_5449;
@@ -26,7 +26,11 @@ const BLOCKED: i32 = 11;
 /// It failed in a way that does not name the sandbox as the cause.
 const FAILED: i32 = 12;
 
-fn main() -> io::Result<()> {
+pub fn main() {
+    run().unwrap();
+}
+
+fn run() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let library = Path::new(&args[1]);
     let reader = if args[2] == sandbox::PROFILE {

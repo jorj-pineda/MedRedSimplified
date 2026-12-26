@@ -6,10 +6,10 @@ use std::thread;
 use std::time::Duration;
 
 use extraction::PageImage;
-use worker_prototype::protocol::Response;
-use worker_prototype::sandbox;
+use worker::protocol::Response;
+use worker::sandbox;
 
-fn main() {
+pub fn main() {
     let action = std::env::args().nth(1).unwrap();
     if action == "gives its pipes to a child" {
         // SAFETY: the child only waits. It ends when the test closes the pipe.

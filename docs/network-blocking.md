@@ -2,7 +2,7 @@
 
 The app must read documents in a process that cannot send them anywhere. This page records what macOS and Windows blocked in a December 2026 experiment, and what the worker process should use.
 
-The app does not use any of this yet. A [prototype worker for macOS](../experiment/worker/README.md) reads PDFs this way.
+The app does not use any of this yet. The [`worker` crate](../src-tauri/crates/worker/README.md) reads PDFs this way on macOS.
 
 ## Decision
 

@@ -7,14 +7,14 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use extraction::{Page, PageImage};
-use worker_prototype::client::{TIMEOUTS, Timeouts, Worker, WorkerError};
-use worker_prototype::protocol::{Request, Response};
+use worker::client::{TIMEOUTS, Timeouts, Worker, WorkerError};
+use worker::protocol::{Request, Response};
 
 pub const PROBE: &str = env!("CARGO_BIN_EXE_probe");
 pub const FIXTURES: [&str; 2] = ["discharge-summary", "lab-report"];
 
 fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
 /// Download it with `node scripts/fetch-pdfium.js`.
@@ -168,6 +168,16 @@ pub fn dense_pdf() -> Vec<u8> {
         objects.push(stream("", &content));
     }
     pdf(&objects)
+}
+
+/// Bold text, sideways text, a joined word, and a medicine that is crossed out.
+pub fn pdf_with_marks() -> Vec<u8> {
+    let font = "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold>>".to_string();
+    let content = "BT /X 10 Tf 40 150 Td (Invented: take 5 mg twice daily) Tj ET \
+        BT /X 10 Tf 40 120 Td [(T) 33 (ake) -120 (10) -120 (mg twice daily)] TJ ET \
+        BT /X 10 Tf 0 1 -1 0 500 40 Tm (Invented side note) Tj ET \
+        BT /X 10 Tf 40 60 Td (Stop Zorvexa 5 mg) Tj ET 35 50 m 140 78 l S";
+    page("Font", content, vec![font])
 }
 
 /// Text that is turned, mirrored, upside down, empty, or off the page.
