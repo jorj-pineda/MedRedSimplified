@@ -37,7 +37,7 @@ fn main() {
     // The page can crash on its own. Without this, the window would stay empty.
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
-        webview.state::<Documents>().close();
+        webview.state::<Documents>().forget_everything();
         translation::free_unused_model(webview.app_handle());
         // If this fails, the reader can still close the window.
         let _ = webview.reload();
@@ -51,7 +51,7 @@ fn main() {
             if page.event() == PageLoadEvent::Started
                 && let Some(documents) = webview.try_state::<Documents>()
             {
-                documents.close();
+                documents.forget_everything();
                 translation::free_unused_model(webview.app_handle());
             }
         })
@@ -79,6 +79,8 @@ fn main() {
             document::choose_document,
             document::watch_file_drags,
             document::open_dropped,
+            document::show_document,
+            document::stop_opening,
             document::page_image,
             document::close_document,
             translation::choose_model,

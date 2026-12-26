@@ -15,7 +15,7 @@ use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, DragDropEvent, State, WebviewWindow};
 
 use crate::page_view::{PageView, page_views};
-use crate::reader::{OpenPdf, Reader};
+use crate::reader::{Canceller, OpenPdf, Reader};
 use crate::translation::{self, EnglishText};
 
 pub fn library_name() -> String {
@@ -24,7 +24,8 @@ pub fn library_name() -> String {
 
 const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
-/// The interface has a message for each of these in `src/strings.ts`.
+/// The interface has a message for each of these in `src/strings.ts`, except for `Canceled`, which
+/// it never gets.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OpenError {
@@ -36,6 +37,10 @@ pub enum OpenError {
     PasswordProtected,
     Unreadable,
     ReaderUnavailable,
+    NotProtected,
+    TooSlow,
+    #[serde(skip)]
+    Canceled,
 }
 
 impl From<PdfError> for OpenError {
@@ -89,9 +94,21 @@ impl Drop for OpenDocument {
     }
 }
 
+/// What `stop_opening` needs to know.
+#[derive(Default)]
+struct Opening {
+    /// Goes up with every stop. A document that started to open before a stop never appears.
+    stops: u32,
+    canceller: Option<Canceller>,
+    /// Waits until the interface shows it. Until then, the old document stays open.
+    ready: Option<OpenDocument>,
+}
+
 pub struct Documents {
     reader: Reader,
     drops: Mutex<Drops>,
+    /// Lock this before `open`.
+    opening: Mutex<Opening>,
     open: Mutex<Option<OpenDocument>>,
     last_id: Mutex<u32>,
 }
@@ -101,6 +118,7 @@ impl Documents {
         Self {
             reader,
             drops: Mutex::default(),
+            opening: Mutex::default(),
             open: Mutex::default(),
             last_id: Mutex::default(),
         }
@@ -129,17 +147,23 @@ impl Documents {
         id
     }
 
-    /// Replaces the open document. If this fails, the old document stays open.
-    pub fn open(&self, path: &Path) -> Result<DocumentView, OpenError> {
-        let (pages, pdf) = self.reader.open(read_file(path)?)?;
-        let pages = page_views(pages);
+    /// Gets a document ready for `show`. `stops` is the number of stops when the reader asked for this document.
+    fn open(&self, path: &Path, stops: u32) -> Result<DocumentView, OpenError> {
+        let result = self.read(path, stops);
+        let result = result.map(|(pages, pdf)| (EnglishText::new(&pages), pages, pdf));
+        let mut opening = self.opening.lock().unwrap();
+        if opening.stops != stops {
+            return Err(OpenError::Canceled);
+        }
+        opening.canceller = None;
+        let (english, pages, pdf) = result?;
 
         let mut last_id = self.last_id.lock().unwrap();
         *last_id += 1;
-        *self.open.lock().unwrap() = Some(OpenDocument {
+        opening.ready = Some(OpenDocument {
             id: *last_id,
             pdf: pdf.into(),
-            english: EnglishText::new(&pages).into(),
+            english: english.into(),
         });
         Ok(DocumentView {
             id: *last_id,
@@ -152,15 +176,50 @@ impl Documents {
         })
     }
 
+    fn read(&self, path: &Path, stops: u32) -> Result<(Vec<PageView>, OpenPdf), OpenError> {
+        let pdf = read_file(path)?;
+        let process = self.reader.start()?;
+        let mut opening = self.opening.lock().unwrap();
+        if opening.stops != stops {
+            return Err(OpenError::Canceled);
+        }
+        opening.canceller = Some(process.canceller());
+        drop(opening);
+        let (pages, pdf) = process.open(pdf)?;
+        Ok((page_views(pages), pdf))
+    }
+
+    fn stops(&self) -> u32 {
+        self.opening.lock().unwrap().stops
+    }
+
+    /// Replaces the open document with the one that is ready.
+    fn show(&self, document: u32) {
+        let mut opening = self.opening.lock().unwrap();
+        if let Some(ready) = opening.ready.take_if(|ready| ready.id == document) {
+            *self.open.lock().unwrap() = Some(ready);
+        }
+    }
+
+    /// Stops the document that opens now. The document that was open before stays.
+    fn stop_opening(&self) {
+        let mut opening = self.opening.lock().unwrap();
+        opening.stops += 1;
+        opening.ready = None;
+        if let Some(canceller) = opening.canceller.take() {
+            canceller.cancel();
+        }
+    }
+
     /// Opens the files from one drop, and forgets that drop and every earlier one.
-    fn open_dropped(&self, drop: u32) -> Result<DocumentView, OpenError> {
+    fn open_dropped(&self, drop: u32, stops: u32) -> Result<DocumentView, OpenError> {
         let mut drops = self.drops.lock().unwrap();
         let found = drops.waiting.iter().position(|(id, _)| *id == drop);
         let paths = found.map(|index| drops.waiting.swap_remove(index).1);
         drops.waiting.retain(|(id, _)| *id > drop);
         std::mem::drop(drops);
         match paths.as_deref() {
-            Some([path]) => self.open(path),
+            Some([path]) => self.open(path, stops),
             Some([_, _, ..]) => Err(OpenError::MoreThanOneFile),
             _ => Err(OpenError::CannotReadFile),
         }
@@ -186,7 +245,15 @@ impl Documents {
         Some(open.english.clone())
     }
 
+    /// For a new page of the interface, which knows nothing about earlier files.
+    pub fn forget_everything(&self) {
+        self.drops.lock().unwrap().waiting.clear();
+        self.close();
+    }
+
+    /// Also stops a document that still opens, because nobody waits for it any more.
     pub fn close(&self) {
+        self.stop_opening();
         *self.open.lock().unwrap() = None;
     }
 }
@@ -211,21 +278,32 @@ fn png(image: &PageImage) -> Result<Vec<u8>, png::EncodingError> {
     Ok(bytes)
 }
 
-/// Shows the system file picker. Returns nothing if the user cancels.
+/// Stopping is not an error for the interface.
+fn unless_canceled(
+    result: Result<DocumentView, OpenError>,
+) -> Result<Option<DocumentView>, OpenError> {
+    match result {
+        Err(OpenError::Canceled) => Ok(None),
+        result => result.map(Some),
+    }
+}
+
+/// Shows the system file picker. Returns nothing if the user cancels, also while the file opens.
 #[tauri::command]
 pub async fn choose_document(
-    app: AppHandle,
     window: WebviewWindow,
     documents: State<'_, Documents>,
 ) -> Result<Option<DocumentView>, OpenError> {
+    let stops = documents.stops();
     let file = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .add_filter("PDF", &["pdf"])
         .pick_file()
         .await;
-    let view = file.map(|file| documents.open(file.path())).transpose();
-    translation::free_unused_model(&app);
-    view
+    match file {
+        Some(file) => unless_canceled(documents.open(file.path(), stops)),
+        None => Ok(None),
+    }
 }
 
 /// Starts sending drag news to the interface. A second call replaces the first.
@@ -234,15 +312,25 @@ pub fn watch_file_drags(documents: State<Documents>, channel: Channel<FileDrag>)
     documents.drops.lock().unwrap().channel = Some(channel);
 }
 
+/// Returns nothing if the user cancels.
 #[tauri::command(async)]
 pub fn open_dropped(
-    app: AppHandle,
     documents: State<Documents>,
     drop: u32,
-) -> Result<DocumentView, OpenError> {
-    let view = documents.open_dropped(drop);
+) -> Result<Option<DocumentView>, OpenError> {
+    unless_canceled(documents.open_dropped(drop, documents.stops()))
+}
+
+/// The interface calls this right before it shows a document that it opened.
+#[tauri::command]
+pub fn show_document(app: AppHandle, documents: State<Documents>, document: u32) {
+    documents.show(document);
     translation::free_unused_model(&app);
-    view
+}
+
+#[tauri::command]
+pub fn stop_opening(documents: State<Documents>) {
+    documents.stop_opening();
 }
 
 /// Returns the page as a PNG file.
@@ -298,7 +386,16 @@ pub mod tests {
 
     /// The pages as the reader sends them to the app, with marks that `DocumentView` leaves out.
     pub fn read_pages(documents: &Documents, path: &Path) -> Vec<extraction::Page> {
-        documents.reader.open(read_file(path).unwrap()).unwrap().0
+        let process = documents.reader.start().unwrap();
+        process.open(read_file(path).unwrap()).unwrap().0
+    }
+
+    impl Documents {
+        pub fn open_now(&self, path: &Path) -> Result<DocumentView, OpenError> {
+            let view = self.open(path, self.stops())?;
+            self.show(view.id);
+            Ok(view)
+        }
     }
 
     pub fn fixture(name: &str) -> PathBuf {
@@ -311,7 +408,9 @@ pub mod tests {
     fn sends_the_exact_text_of_a_document() {
         let documents = DOCUMENTS.lock().unwrap();
         for name in ["discharge-summary", "lab-report"] {
-            let view = documents.open(&fixture(&format!("{name}.pdf"))).unwrap();
+            let view = documents
+                .open_now(&fixture(&format!("{name}.pdf")))
+                .unwrap();
             let json = serde_json::to_value(&view).unwrap();
             let pages = json["pages"].as_array().unwrap();
             let joined = |line: &serde_json::Value| -> String {
@@ -357,7 +456,9 @@ pub mod tests {
             let explanation = value.explanation.as_ref().unwrap();
             (explanation.en.clone(), explanation.es.clone())
         };
-        let view = documents.open(&fixture("discharge-summary.pdf")).unwrap();
+        let view = documents
+            .open_now(&fixture("discharge-summary.pdf"))
+            .unwrap();
         for (text, english, spanish) in [
             (
                 "PO TID",
@@ -388,7 +489,7 @@ pub mod tests {
                 .all(|(_, _, v)| v.explanation.is_some())
         );
 
-        let view = documents.open(&fixture("lab-report.pdf")).unwrap();
+        let view = documents.open_now(&fixture("lab-report.pdf")).unwrap();
         let unclear = (
             "it is not clear which number is the month".to_string(),
             "no está claro qué número es el mes".to_string(),
@@ -423,7 +524,7 @@ pub mod tests {
         let documents = DOCUMENTS.lock().unwrap();
         for name in ["discharge-summary.pdf", "lab-report.pdf"] {
             let pdf = std::fs::read(fixture(name)).unwrap();
-            let view = documents.open(&fixture(name)).unwrap();
+            let view = documents.open_now(&fixture(name)).unwrap();
             let reader = &*DIRECT;
             let images: Vec<PageImage> = (0..view.pages.len())
                 .map(|page| reader.draw(&pdf, page).unwrap())
@@ -792,10 +893,12 @@ trailer <</Root 1 0 R>>
         let documents = DOCUMENTS.lock().unwrap();
         let current = || documents.open.lock().unwrap().as_ref().unwrap().pdf.clone();
         // Like a thread that is about to draw a page.
-        documents.open(&fixture("discharge-summary.pdf")).unwrap();
+        documents
+            .open_now(&fixture("discharge-summary.pdf"))
+            .unwrap();
         let first = current();
         assert!(first.draw(0).is_ok());
-        documents.open(&fixture("lab-report.pdf")).unwrap();
+        documents.open_now(&fixture("lab-report.pdf")).unwrap();
         assert!(first.draw(0).is_err());
         let second = current();
         assert!(second.draw(0).is_ok());
@@ -803,11 +906,113 @@ trailer <</Root 1 0 R>>
         assert!(second.draw(0).is_err());
     }
 
+    /// A small file that keeps PDFium busy for a long time: six levels of forms, where each one
+    /// draws the next one twenty times.
+    fn slow_pdf() -> Vec<u8> {
+        let draw = "/X Do ".repeat(20);
+        let mut pdf = "%PDF-1.4
+1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]/Contents 4 0 R/Resources<</XObject<</X 5 0 R>>>>>> endobj
+"
+        .to_string();
+        for number in 4..11 {
+            let next = number + 1;
+            pdf += &format!(
+                "{number} 0 obj <</Type/XObject/Subtype/Form/BBox[0 0 99 99]/Resources<</XObject<</X {next} 0 R>>>>/Length {}>> stream
+{draw}
+endstream endobj
+",
+                draw.len()
+            );
+        }
+        pdf += "11 0 obj <</Type/XObject/Subtype/Form/BBox[0 0 99 99]/Length 12>> stream
+0 0 1 1 re f
+endstream endobj
+trailer <</Root 1 0 R>>
+";
+        pdf.into_bytes()
+    }
+
+    #[test]
+    fn stops_a_document_that_opens_and_keeps_the_old_one() {
+        use std::time::{Duration, Instant};
+
+        let documents = DOCUMENTS.lock().unwrap();
+        let old = documents.open_now(&fixture("lab-report.pdf")).unwrap();
+        let path = std::env::temp_dir().join(format!("medred-slow-{}.pdf", std::process::id()));
+        std::fs::write(&path, slow_pdf()).unwrap();
+        let stop_after = |stop: fn(&Documents)| {
+            std::thread::scope(|scope| {
+                let opening = scope.spawn(|| documents.open_now(&path).err());
+                std::thread::sleep(Duration::from_millis(500));
+                assert!(!opening.is_finished(), "the document was too fast");
+                let time = Instant::now();
+                stop(&documents);
+                assert_eq!(opening.join().unwrap(), Some(OpenError::Canceled));
+                assert!(time.elapsed() < Duration::from_secs(1));
+            });
+        };
+        stop_after(Documents::stop_opening);
+        assert!(documents.page_image(old.id, 0).is_ok());
+        // The page of the interface can reload while a document opens.
+        stop_after(Documents::close);
+        assert!(!documents.is_open());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn keeps_the_old_document_until_the_new_one_is_shown() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let old = documents.open_now(&fixture("lab-report.pdf")).unwrap();
+        let open = || {
+            let path = fixture("discharge-summary.pdf");
+            documents.open(&path, documents.stops()).unwrap().id
+        };
+        // The interface has not heard of the new document when the reader stops it.
+        let stopped = open();
+        assert!(documents.page_image(old.id, 0).is_ok());
+        documents.stop_opening();
+        documents.show(stopped);
+        assert!(documents.page_image(old.id, 0).is_ok());
+        assert!(documents.page_image(stopped, 0).is_err());
+
+        let shown = open();
+        documents.show(shown);
+        assert!(documents.page_image(old.id, 0).is_err());
+        assert!(documents.page_image(shown, 0).is_ok());
+    }
+
+    #[test]
+    fn a_new_page_of_the_interface_gets_no_earlier_file() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let drop = documents.remember_dropped(vec![fixture("lab-report.pdf")]);
+        documents.open_now(&fixture("lab-report.pdf")).unwrap();
+        let ready = documents.open(&fixture("lab-report.pdf"), documents.stops());
+        documents.forget_everything();
+        documents.show(ready.unwrap().id);
+        assert!(!documents.is_open());
+        let late = documents.open_dropped(drop, documents.stops()).err();
+        assert_eq!(late, Some(OpenError::CannotReadFile));
+    }
+
+    #[test]
+    fn a_stop_before_the_file_is_read_counts_too() {
+        let documents = DOCUMENTS.lock().unwrap();
+        documents.close();
+        let stops = documents.stops();
+        documents.stop_opening();
+        let result = documents.open(&fixture("lab-report.pdf"), stops);
+        assert!(matches!(unless_canceled(result), Ok(None)));
+        assert!(!documents.is_open());
+        assert!(documents.open_now(&fixture("lab-report.pdf")).is_ok());
+    }
+
     #[test]
     fn says_that_a_part_of_the_app_is_missing() {
         let error = |program: PathBuf, library: PathBuf| {
             let documents = Documents::new(Reader::new(program, library));
-            documents.open(&fixture("lab-report.pdf")).err()
+            documents.open_now(&fixture("lab-report.pdf")).err()
         };
         let app = build_folder().join(PROGRAM);
         let missing = || PathBuf::from("/no/such/file");
@@ -820,16 +1025,18 @@ trailer <</Root 1 0 R>>
     #[test]
     fn only_draws_pages_of_the_open_document() {
         let documents = DOCUMENTS.lock().unwrap();
-        let first = documents.open(&fixture("discharge-summary.pdf")).unwrap();
+        let first = documents
+            .open_now(&fixture("discharge-summary.pdf"))
+            .unwrap();
         let image = documents.page_image(first.id, 0).unwrap();
         assert!(image.starts_with(b"\x89PNG"));
 
-        let second = documents.open(&fixture("lab-report.pdf")).unwrap();
+        let second = documents.open_now(&fixture("lab-report.pdf")).unwrap();
         assert!(documents.page_image(first.id, 0).is_err());
         assert!(documents.page_image(second.id, 0).is_ok());
 
         // A close forgets the document. A file that does not open changes nothing.
-        assert!(documents.open(&fixture("lab-report.txt")).is_err());
+        assert!(documents.open_now(&fixture("lab-report.txt")).is_err());
         assert!(documents.page_image(second.id, 0).is_ok());
         assert!(documents.is_open());
         documents.close();
@@ -840,7 +1047,7 @@ trailer <</Root 1 0 R>>
     #[test]
     fn explains_why_a_file_does_not_open() {
         let documents = DOCUMENTS.lock().unwrap();
-        let error = |path: PathBuf| documents.open(&path).err();
+        let error = |path: PathBuf| documents.open_now(&path).err();
         assert_eq!(error(fixture("lab-report.txt")), Some(OpenError::NotAPdf));
         assert_eq!(error(fixture("no.pdf")), Some(OpenError::CannotReadFile));
         assert_eq!(error(fixture("")), Some(OpenError::CannotReadFile));
@@ -859,21 +1066,21 @@ trailer <</Root 1 0 R>>
         let documents = DOCUMENTS.lock().unwrap();
         let first = documents.remember_dropped(vec![fixture("lab-report.pdf")]);
         let second = documents.remember_dropped(vec![fixture("discharge-summary.pdf")]);
-        let view = documents.open_dropped(first).unwrap();
+        let view = documents.open_dropped(first, documents.stops()).unwrap();
         assert_eq!(view.name, "lab-report.pdf");
-        let view = documents.open_dropped(second).unwrap();
+        let view = documents.open_dropped(second, documents.stops()).unwrap();
         assert_eq!(view.name, "discharge-summary.pdf");
         assert!(documents.drops.lock().unwrap().waiting.is_empty());
-        let again = documents.open_dropped(second).err();
+        let again = documents.open_dropped(second, documents.stops()).err();
         assert_eq!(again, Some(OpenError::CannotReadFile));
     }
 
     #[test]
     fn a_drop_of_several_files_keeps_the_open_document() {
         let documents = DOCUMENTS.lock().unwrap();
-        let open = documents.open(&fixture("lab-report.pdf")).unwrap();
+        let open = documents.open_now(&fixture("lab-report.pdf")).unwrap();
         let drop = documents.remember_dropped(vec![fixture("a.pdf"), fixture("b.pdf")]);
-        let result = documents.open_dropped(drop).err();
+        let result = documents.open_dropped(drop, documents.stops()).err();
         assert_eq!(result, Some(OpenError::MoreThanOneFile));
         assert!(documents.page_image(open.id, 0).is_ok());
     }
@@ -889,7 +1096,7 @@ trailer <</Root 1 0 R>>
     #[test]
     fn explains_the_values_in_form_fields() {
         let documents = DOCUMENTS.lock().unwrap();
-        let view = documents.open(&fixture("form-fields.pdf")).unwrap();
+        let view = documents.open_now(&fixture("form-fields.pdf")).unwrap();
         let parts: Vec<_> = view.pages[0].lines.iter().flatten().collect();
         let value = |text: &str| {
             let part = parts.iter().find(|part| part.text == text);

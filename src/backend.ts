@@ -11,7 +11,9 @@ export type OpenError =
   | "notAPdf"
   | "passwordProtected"
   | "unreadable"
-  | "readerUnavailable";
+  | "readerUnavailable"
+  | "notProtected"
+  | "tooSlow";
 
 // Fractions of the page image, from its top-left corner.
 export type Box = { left: number; top: number; width: number; height: number };
@@ -64,11 +66,15 @@ export type TranslationProgress =
   | { stage: "translated"; segment: number; spanish: SpanishPart[] }
   | { stage: "keptOriginal"; segment: number };
 
-// These two calls reject with an OpenError.
+// These two calls reject with an OpenError, and return null if the reader cancels.
 export const chooseDocument = () =>
   invoke<OpenDocument | null>("choose_document");
 export const openDropped = (drop: number) =>
-  invoke<OpenDocument>("open_dropped", { drop });
+  invoke<OpenDocument | null>("open_dropped", { drop });
+// Call this right before showing a document that opened. It replaces the one that was open before.
+export const showDocument = (document: number) =>
+  invoke<void>("show_document", { document });
+export const stopOpening = () => invoke<void>("stop_opening");
 
 export const closeDocument = () => invoke<void>("close_document");
 

@@ -6,7 +6,8 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use extraction::{Page, PageImage};
-use worker::client::{Canceller, LIMITS, Worker, WorkerError};
+pub use worker::client::Canceller;
+use worker::client::{LIMITS, Worker, WorkerError};
 use worker::serve;
 
 use crate::document::OpenError;
@@ -28,8 +29,10 @@ pub fn serve_if_asked() {
 impl From<WorkerError> for OpenError {
     fn from(error: WorkerError) -> Self {
         match error {
-            WorkerError::CannotStart | WorkerError::SandboxFailed => OpenError::ReaderUnavailable,
-            WorkerError::Stopped | WorkerError::TimedOut => OpenError::Unreadable,
+            WorkerError::CannotStart => OpenError::ReaderUnavailable,
+            WorkerError::SandboxFailed => OpenError::NotProtected,
+            WorkerError::Stopped => OpenError::Unreadable,
+            WorkerError::TimedOut => OpenError::TooSlow,
             WorkerError::Pdf(error) => error.into(),
         }
     }
@@ -47,7 +50,7 @@ impl Reader {
 
     /// Starts a process for this document only, because PDFium remembers fonts between documents.
     /// Never reads the document in this process instead.
-    pub fn open(&self, pdf: Vec<u8>) -> Result<(Vec<Page>, OpenPdf), OpenError> {
+    pub fn start(&self) -> Result<Process, OpenError> {
         // On Windows, the sandbox applies before the process reads its own program. This changes
         // nothing in "Program Files", or after the first time.
         #[cfg(windows)]
@@ -57,13 +60,25 @@ impl Reader {
         }
         let mut command = Command::new(&self.program);
         command.arg(READ_PDFS).arg(&self.library);
-        let mut worker = Worker::start_command(command, LIMITS)?;
+        Ok(Process(Worker::start_command(command, LIMITS)?))
+    }
+}
+
+/// A process that has no document yet.
+pub struct Process(Worker);
+
+impl Process {
+    /// Stops the process at once, even while it works for another thread.
+    pub fn canceller(&self) -> Canceller {
+        self.0.canceller()
+    }
+
+    pub fn open(self, pdf: Vec<u8>) -> Result<(Vec<Page>, OpenPdf), OpenError> {
+        let canceller = self.canceller();
+        let mut worker = self.0;
         let pages = worker.open(pdf)?;
-        let open = OpenPdf {
-            canceller: worker.canceller(),
-            worker: Mutex::new(worker),
-        };
-        Ok((pages, open))
+        let worker = Mutex::new(worker);
+        Ok((pages, OpenPdf { worker, canceller }))
     }
 }
 
