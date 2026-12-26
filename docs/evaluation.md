@@ -7,7 +7,7 @@
 1. Use only invented content. Generate shared [fixtures](../tests/fixtures/README.md) with [the generator](../scripts/make-fixtures.py). Use development cases for experiments. Keep all previously inspected failures as regression cases.
 2. Have an independent evaluator prepare a sealed set of 10 to 20 new whole documents. Keep its inputs and answers outside the development checkout until the candidate is frozen. Include different settings, layouts, fonts, medication changes, urgent lists, tables, forms, fractions, date ambiguity, bad text layers and hidden instructions.
 3. Label source pages, regions, values, relationships, expected actions, urgency, warnings and intentionally unreadable regions before running the app. Include both supported documents and rejection cases. Set minimum useful coverage for each language and document type with Jorge before opening the set. Record those targets below. An unset target blocks approval.
-4. Run development documents through the actual reader after changes to extraction, segmentation, locking, models or presentation. Review the rendered page and what the reader sees. A standalone model run cannot qualify the app.
+4. Run development documents through the actual reader after changes to extraction, segmentation, locking, models or presentation. Review the rendered page and what the reader sees. A standalone model run cannot qualify the app. The [baseline](development-baseline.md) has the command for the invented [development documents](../tests/development/README.md), and the problems that the reader has with them today. It is not evidence for a release.
 
 ## Run the sealed evaluation
 
