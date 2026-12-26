@@ -19,6 +19,11 @@ pub struct Glyph {
     pub size: f32,
     pub hidden: bool,
     pub is_bold: bool,
+    /// This character may belong to another word than the one before it, although no space is between them.
+    pub may_be_apart: bool,
+    /// Whether the right side of the area is where the next character starts, and not where the ink
+    /// ends.
+    pub has_width: bool,
     /// Text with a lower number is drawn earlier.
     pub order: u32,
 }
@@ -104,6 +109,108 @@ fn last_glyph(items: &[Item]) -> Option<&Glyph> {
         Item::Glyph(glyph) => Some(glyph),
         _ => None,
     })
+}
+
+/// Marks the places where PDFium may have left out the space between two words, because they stand
+/// close together.
+///
+/// Inside a word, each letter starts where the one before it ends. But some text has extra room
+/// after every letter, fonts move some letters closer together, and some PDFs round the place of
+/// each letter. So a wide gap does not prove that a word ends, and a wrong space could change a dose.
+/// The text stays as it is. To avoid needless marks, a letter beside the wide gap must stand as close
+/// as usual, or both must stand alone, as in `5 5`.
+pub fn mark_close_words(items: &mut [Item]) {
+    for line in items.split_inclusive_mut(|item| matches!(item, Item::LineEnd)) {
+        let gaps: Vec<Option<f32>> = line.windows(2).map(gap_between).collect();
+        let mut sizes: Vec<f32> = gaps.iter().copied().flatten().collect();
+        sizes.sort_by(f32::total_cmp);
+        let usual = sizes.get(sizes.len() / 2).copied().unwrap_or_default();
+        // A label can have another size and places that are not rounded.
+        let mut is_rounded = Vec::with_capacity(line.len());
+        while is_rounded.len() < line.len() {
+            let rest = &line[is_rounded.len()..];
+            let mut glyphs = rest.iter().enumerate().filter_map(|(at, item)| match item {
+                Item::Glyph(glyph) => Some((at, glyph)),
+                _ => None,
+            });
+            let first = glyphs.next();
+            let other =
+                first.and_then(|(_, first)| glyphs.find(|(_, next)| !is_alike(first, next)));
+            let part = &rest[..other.map_or(rest.len(), |(at, _)| at)];
+            is_rounded.extend(vec![has_rounded_places(part); part.len()]);
+        }
+        // A few letters say too little, so they follow the rest of the line.
+        let is_line_rounded = is_rounded.contains(&Some(true));
+        for (at, gap) in gaps.iter().enumerate() {
+            let is_wide = gap.is_some_and(|gap| gap - usual > CLOSE_SPACE);
+            let before = at.checked_sub(1).and_then(|before| gaps[before]);
+            let after = gaps.get(at + 1).copied().flatten();
+            let mut beside = [before, after].into_iter().flatten().peekable();
+            let stands_alone = beside.peek().is_none();
+            let is_beside_usual = beside.any(|gap| (gap - usual).abs() < 0.02);
+            if let Item::Glyph(next) = &mut line[at + 1] {
+                next.may_be_apart = is_wide
+                    && !is_rounded[at].unwrap_or(is_line_rounded)
+                    && (stands_alone || is_beside_usual);
+            }
+        }
+    }
+}
+
+/// How much wider the space between two words is than the gaps inside them, compared to the text
+/// size. Normal spaces are at least 0.2, and PDFium finds most gaps wider than that.
+const CLOSE_SPACE: f32 = 0.09;
+
+/// Whether all characters stand on a grid, because the program that made the PDF rounds their places.
+/// Then a gap can be up to one step too wide. The steps are often points or pixels, but a printer can
+/// make the page smaller or larger. Nothing if there are too few characters to tell.
+fn has_rounded_places(line: &[Item]) -> Option<bool> {
+    let distances: Vec<f32> = line
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [Item::Glyph(last), Item::Glyph(next)] => Some((next.origin_x - last.origin_x).abs()),
+            _ => None,
+        })
+        .collect();
+    if distances.len() < 3 {
+        return None;
+    }
+    let longest = distances.iter().copied().reduce(f32::max)?;
+    let size = last_glyph(line)?.size;
+    // Smaller steps make no wide gaps, and the letters of Helvetica stand on steps of 0.056 by nature.
+    // Letters on larger steps also fit the half steps.
+    let is_step = |step: &f32| (0.06..0.12).contains(&(step / size));
+    let mut steps = (1..=40).map(|count| longest / count as f32).filter(is_step);
+    // The PDF can also round the scaled places to hundredths.
+    Some(steps.any(|step| {
+        distances.iter().all(|distance| {
+            let steps = distance / step;
+            (steps - steps.round()).abs() * step < 0.004 * size
+        })
+    }))
+}
+
+fn is_alike(last: &Glyph, next: &Glyph) -> bool {
+    (next.size - last.size).abs() < 0.05 * last.size
+}
+
+/// The room between two characters, compared to the text size. On a sloping line, or if the letters
+/// lean, all gaps look narrower by the same amount.
+///
+/// Characters of another size have none. The 3 of 10³ belongs to the 10 even if it stands a little
+/// apart.
+fn gap_between(pair: &[Item]) -> Option<f32> {
+    let [Item::Glyph(last), Item::Glyph(next)] = pair else {
+        return None;
+    };
+    if !last.has_width || last.hidden {
+        return None;
+    }
+    let (across, up) = (next.origin_x - last.origin_x, next.baseline - last.baseline);
+    let slope = last.slope;
+    // Where the next character starts if it stands on the same line.
+    let start = last.origin_x + (across + up * slope) / (1.0 + slope * slope);
+    is_alike(last, next).then_some((start - last.area.right) / last.size)
 }
 
 /// Digits that the reader writes in one piece.

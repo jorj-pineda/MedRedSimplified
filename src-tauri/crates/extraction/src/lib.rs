@@ -78,7 +78,8 @@ pub struct Token {
     /// two boxes do. Then a dose may not belong to the medicine before it. PDFs do not name their
     /// boxes, so the cells of a table can also have this mark. Without it, the tokens can still
     /// belong apart. If the letters of one token stand far apart, the lines can also be inside it,
-    /// so the first token of a line can have the mark.
+    /// so the first token of a line can have the mark. A token also has it if a gap inside is wide
+    /// for one word, as in `Take10mg` or `55`, because the PDF may show `Take 10 mg` or `5 5`.
     pub may_be_apart: bool,
 }
 
@@ -308,9 +309,10 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
     })
 }
 
-fn read_lines(items: Vec<Item>, mut rules: Rules) -> Vec<Line> {
+fn read_lines(mut items: Vec<Item>, mut rules: Rules) -> Vec<Line> {
     let mut lines = LineBuilder::default();
     let mut last: Option<Glyph> = None;
+    layout::mark_close_words(&mut items);
     let items = layout::keep_raised_digits(&items);
     for item in layout::separate_sloping_rows(&items) {
         match item {
@@ -328,8 +330,9 @@ fn read_lines(items: Vec<Item>, mut rules: Rules) -> Vec<Line> {
                     lines.end_line();
                     last = None;
                 }
-                let is_apart =
-                    last.is_some_and(|last| layout::may_be_apart(&last, &glyph, &mut rules));
+                let is_apart = last
+                    .is_some_and(|last| layout::may_be_apart(&last, &glyph, &mut rules))
+                    || glyph.may_be_apart;
                 last = Some(glyph);
                 lines.push(glyph, is_apart);
             }
@@ -537,6 +540,9 @@ fn read_glyph(
         size: source.unscaled_font_size().value.abs() * or_zero(height),
         hidden: is_hidden(source)?,
         is_bold: is_bold(source),
+        may_be_apart: false,
+        // PDFium only knows the ink of a character that the PDF names in another way.
+        has_width: source.tight_bounds()? != source.loose_bounds()?,
         order: order::number_of(source)?,
     })
 }
