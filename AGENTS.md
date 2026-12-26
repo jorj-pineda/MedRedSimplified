@@ -34,7 +34,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Language model.** Run Gemma 4 E4B through `llama.cpp`, with Qwen3.5 4B as the backup. The file is a 5.2 GB download. Its translations are not good enough to release yet. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage after v0.1.** Use encrypted SQLite, with the key in the OS keychain.
 
-The prototype runs in one process. Test isolation early. For public builds, run PDF parsing, OCR and inference in a sandboxed worker behind one Rust interface. Refuse processing if the sandbox cannot start.
+On macOS, the app reads each PDF in its own sandboxed process. On Windows, PDF parsing still runs inside the app, and so does inference on both platforms. For public builds, run PDF parsing, OCR and inference in a sandboxed worker behind one Rust interface. Refuse processing if the sandbox cannot start.
 
 Use GPU acceleration when it is available, but never require it. Unload the OCR engine before loading the language model.
 
@@ -89,7 +89,8 @@ Items marked "planned" do not exist yet.
 ```text
 .
 ├── src-tauri/
-│   ├── src/              App entry point, document.rs, which opens files and answers the frontend, page_view.rs, which places
+│   ├── src/              App entry point, document.rs, which opens files and answers the frontend, reader.rs, which reads PDFs
+│   │                     in a separate process on macOS and inside the app on Windows, page_view.rs, which places
 │   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together
 │   │                     and the line that each part depends on, doses.rs, which finds the lines about a medicine that do not
 │   │                     say if the reader still takes it, translation.rs, which loads the model and sends each verified
@@ -105,7 +106,7 @@ Items marked "planned" do not exist yet.
 │   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
 │   │   ├── ocr/          Reads text and its position from page images, and marks what needs care
 │   │   ├── rewriting/    Runs the language model, checks each translation, and falls back to the original
-│   │   └── worker/       Reads PDFs in a separate process that can reach only system fonts. macOS only. The app does not use it yet.
+│   │   └── worker/       Reads PDFs in a separate process that can reach only system fonts. macOS only.
 │   │                     Planned crate: storage
 │   ├── ocr-files/        Downloaded OCR models and ONNX Runtime library, not committed
 │   └── pdfium/           Downloaded PDFium library, not committed

@@ -9,12 +9,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use extraction::{PageImage, PdfError, PdfReader};
+use extraction::{PageImage, PdfError};
 use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, DragDropEvent, State, WebviewWindow};
 
 use crate::page_view::{PageView, page_views};
+use crate::reader::{OpenPdf, Reader};
 use crate::translation::{self, EnglishText};
 
 pub fn library_name() -> String {
@@ -77,19 +78,26 @@ struct Drops {
 
 struct OpenDocument {
     id: u32,
-    pdf: Arc<[u8]>,
+    pdf: Arc<OpenPdf>,
     english: Arc<EnglishText>,
 }
 
+impl Drop for OpenDocument {
+    /// Another thread may still draw a page of this document. Nobody needs that page any more.
+    fn drop(&mut self) {
+        self.pdf.stop();
+    }
+}
+
 pub struct Documents {
-    reader: Option<PdfReader>,
+    reader: Reader,
     drops: Mutex<Drops>,
     open: Mutex<Option<OpenDocument>>,
     last_id: Mutex<u32>,
 }
 
 impl Documents {
-    pub fn new(reader: Option<PdfReader>) -> Self {
+    pub fn new(reader: Reader) -> Self {
         Self {
             reader,
             drops: Mutex::default(),
@@ -123,9 +131,8 @@ impl Documents {
 
     /// Replaces the open document. If this fails, the old document stays open.
     pub fn open(&self, path: &Path) -> Result<DocumentView, OpenError> {
-        let reader = self.reader.as_ref().ok_or(OpenError::ReaderUnavailable)?;
-        let pdf = read_file(path)?;
-        let pages = page_views(reader.read(&pdf)?);
+        let (pages, pdf) = self.reader.open(read_file(path)?)?;
+        let pages = page_views(pages);
 
         let mut last_id = self.last_id.lock().unwrap();
         *last_id += 1;
@@ -161,12 +168,11 @@ impl Documents {
 
     /// The document id stops an image of one document from appearing beside the text of another.
     fn page_image(&self, document: u32, page: usize) -> Result<Vec<u8>, OpenError> {
-        let reader = self.reader.as_ref().ok_or(OpenError::ReaderUnavailable)?;
         let pdf = match &*self.open.lock().unwrap() {
             Some(open) if open.id == document => open.pdf.clone(),
             _ => return Err(OpenError::Unreadable),
         };
-        png(&reader.draw(&pdf, page)?).map_err(|_| OpenError::Unreadable)
+        png(&pdf.draw(page)?).map_err(|_| OpenError::Unreadable)
     }
 
     pub fn is_open(&self) -> bool {
@@ -259,16 +265,28 @@ pub fn close_document(app: AppHandle, documents: State<Documents>) {
 pub mod tests {
     use super::*;
     use crate::page_view::{ImageBox, Value};
+    use extraction::PdfReader;
     use std::sync::LazyLock;
 
     pub static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
-        // The build puts the copy that ships with the app in a folder above the test program.
-        // How far above depends on the version of Cargo.
-        let program = std::env::current_exe().unwrap();
-        let mut copies = program.ancestors().map(|dir| dir.join(library_name()));
-        let library = copies.find(|copy| copy.exists()).expect("no PDFium copy");
-        Mutex::new(Documents::new(Some(PdfReader::load(&library).unwrap())))
+        // Cargo also builds the app for the test in the `tests` folder.
+        let app = build_folder().join("medred-simplified");
+        let reader = Reader::new(app, build_folder().join(library_name()));
+        Mutex::new(Documents::new(reader))
     });
+
+    /// Reads in this process, for tests that do not need `Documents`.
+    static DIRECT: LazyLock<PdfReader> =
+        LazyLock::new(|| PdfReader::load(&build_folder().join(library_name())).unwrap());
+
+    /// The folder with the PDFium copy that ships with the app. It is somewhere above the test
+    /// program. How far above depends on the version of Cargo.
+    fn build_folder() -> PathBuf {
+        let program = std::env::current_exe().unwrap();
+        let mut folders = program.ancestors();
+        let folder = folders.find(|folder| folder.join(library_name()).exists());
+        folder.expect("no PDFium copy").to_path_buf()
+    }
 
     pub fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -393,7 +411,7 @@ pub mod tests {
         for name in ["discharge-summary.pdf", "lab-report.pdf"] {
             let pdf = std::fs::read(fixture(name)).unwrap();
             let view = documents.open(&fixture(name)).unwrap();
-            let reader = documents.reader.as_ref().unwrap();
+            let reader = &*DIRECT;
             let images: Vec<PageImage> = (0..view.pages.len())
                 .map(|page| reader.draw(&pdf, page).unwrap())
                 .collect();
@@ -426,8 +444,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn puts_the_box_on_the_ink_of_a_rotated_or_cropped_page() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         for settings in [
             "/MediaBox[0 0 612 792]",
             "/MediaBox[0 0 612 792]/Rotate 90",
@@ -464,8 +481,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn finds_the_same_values_on_a_turned_page() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         // The text of each part with its Spanish explanation.
         let parts = |pdf: &[u8]| -> Vec<(String, Option<String>)> {
             let views = page_views(reader.read(pdf).unwrap());
@@ -501,8 +517,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn puts_the_box_on_the_ink_of_a_page_far_from_the_zero_point() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         let settings = "/MediaBox[750000 0 750612 792]";
         let read = |digits: &str| {
             let pdf = small_pdf(settings, &format!("BT /F1 12 Tf {digits} ET"));
@@ -525,8 +540,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn puts_one_box_around_all_words_of_a_value_on_a_turned_page() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         for rotation in [0, 90, 180, 270] {
             let settings = format!("/MediaBox[0 0 612 792]/Rotate {rotation}");
             let text = |text: &str| {
@@ -570,8 +584,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn puts_a_form_field_that_does_not_turn_with_its_page_last_without_a_box() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         for (rotation, flags, count) in [
             (0, 20, 1),
             (90, 4, 1),
@@ -622,8 +635,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn puts_the_box_on_the_ink_of_a_crooked_page() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         // Three degrees. The value is far from the zero point, where a wrong turn moves it most.
         let commands = "BT /F1 12 Tf 0.99863 0.05234 -0.05234 0.99863 400 700 Tm (BID) Tj ET";
         let pdf = small_pdf("/MediaBox[0 0 612 792]", commands);
@@ -638,8 +650,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn puts_the_box_on_the_ink_of_a_line_that_repeats() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         // PDFium leaves out the second and third line on most of these pages. The lines slope by
         // three degrees.
         let lines: String = (0..3)
@@ -715,8 +726,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn explains_a_value_on_a_page_that_is_stored_sideways() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         // The text runs up the stored page, and /Rotate turns it upright.
         let settings = "/MediaBox[0 0 612 792]/Rotate 90";
         let commands = "BT /F1 12 Tf 0 1 -1 0 300 200 Tm (Take it every 6 hours) Tj ET";
@@ -733,8 +743,7 @@ trailer <</Root 1 0 R>>
 
     #[test]
     fn tells_a_column_from_a_wide_space() {
-        let documents = DOCUMENTS.lock().unwrap();
-        let reader = documents.reader.as_ref().unwrap();
+        let reader = &*DIRECT;
         // The Spanish of each value on a page with "every 6 hours".
         let explained = |commands: String| -> Vec<Option<String>> {
             let pdf = small_pdf("/MediaBox[0 0 612 792]", &commands);
@@ -761,6 +770,46 @@ trailer <</Root 1 0 R>>
                     format!("BT /F1 {size} Tf 50 700 Td (every) Tj {next} 0 Td (6 hours) Tj ET");
                 assert_eq!(explained(commands), [None, None], "{size} {gap}");
             }
+        }
+    }
+
+    /// Closing must not wait for a page, and must not leave a process with the document behind.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn closing_a_document_stops_its_process() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let current = || documents.open.lock().unwrap().as_ref().unwrap().pdf.clone();
+        // Like a thread that still draws a page.
+        documents.open(&fixture("discharge-summary.pdf")).unwrap();
+        let first = current();
+        assert!(first.draw(0).is_ok());
+        documents.open(&fixture("lab-report.pdf")).unwrap();
+        assert!(first.draw(0).is_err());
+        let second = current();
+        assert!(second.draw(0).is_ok());
+        documents.close();
+        assert!(second.draw(0).is_err());
+    }
+
+    #[test]
+    fn says_that_a_part_of_the_app_is_missing() {
+        let error = |program: PathBuf, library: PathBuf| {
+            let documents = Documents::new(Reader::new(program, library));
+            documents.open(&fixture("lab-report.pdf")).err()
+        };
+        let app = build_folder().join("medred-simplified");
+        let missing = || PathBuf::from("/no/such/file");
+        let expected = Some(OpenError::ReaderUnavailable);
+        assert_eq!(error(app, missing()), expected);
+        #[cfg(target_os = "macos")]
+        {
+            let library = build_folder().join(library_name());
+            assert_eq!(error(missing(), library.clone()), expected);
+            // A program without a sandbox never gets the document.
+            assert_eq!(
+                error("/bin/cat".into(), library),
+                Some(OpenError::Unreadable)
+            );
         }
     }
 

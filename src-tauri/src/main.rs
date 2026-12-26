@@ -5,6 +5,7 @@ mod closing;
 mod document;
 mod doses;
 mod page_view;
+mod reader;
 mod segments;
 mod translation;
 
@@ -12,13 +13,16 @@ use std::time::Instant;
 
 use closing::Closing;
 use document::Documents;
-use extraction::PdfReader;
+use reader::Reader;
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
 use tauri::{Manager, RunEvent, Window, WindowEvent, Wry};
 use translation::Translator;
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    reader::serve_if_asked();
+
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(mac_menu).on_menu_event(|app, event| {
@@ -54,7 +58,10 @@ fn main() {
             app.manage(Translator::new(app.path().app_config_dir().ok()));
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
-            app.manage(Documents::new(PdfReader::load(&library).ok()));
+            app.manage(Documents::new(Reader::new(
+                std::env::current_exe()?,
+                library,
+            )));
             Ok(())
         })
         .on_window_event(|window, event| match event {
