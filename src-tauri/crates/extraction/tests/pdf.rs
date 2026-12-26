@@ -2583,6 +2583,7 @@ fn finds_medicines_that_are_crossed_out() {
         ),
         ("a steep line", "100 652 m 108 712 l S", &all),
         ("a dashed slash", "[3 2] 0 d 55 652 m 190 712 l S", &all),
+        ("even dashes", "[2] 0 d 55 652 m 190 712 l S", &all),
         (
             "a slash from the corner of a box",
             "55 648 145 66 re S 55 714 m 164 699 l S",
@@ -2613,6 +2614,11 @@ fn finds_medicines_that_are_crossed_out() {
             "a scribble",
             "90 684 m 92 695 94 682 97 692 c 99 695 101 682 104 684 c 106 695 108 682 111 692 c S",
             &all[1..2],
+        ),
+        (
+            "a long curve over the page",
+            "20 600 m 600 1000 1200 400 590 760 c S",
+            &all,
         ),
         (
             "one curve",
@@ -2715,6 +2721,14 @@ fn ignores_lines_that_the_page_does_not_show_over_the_text() {
         ),
         ("a white line", "1 G 55 652 m 190 712 l S".to_string()),
         (
+            "a slash that ends with the header",
+            "0 730 612 62 re W n .9 G .5 w 0 600 m 612 906 l S".to_string(),
+        ),
+        (
+            "a covered slash",
+            "40 652 m 170 712 l S 1 g 0 600 240 150 re f".to_string(),
+        ),
+        (
             "the open side of a filled shape",
             ".92 g .7 G 40 640 m 40 730 l 230 730 l 230 640 l B".to_string(),
         ),
@@ -2729,6 +2743,39 @@ fn ignores_lines_that_the_page_does_not_show_over_the_text() {
     assert!(!areas.is_empty());
     for [left, _, right, _] in areas {
         assert!(right < 55.0 || left > 245.0);
+    }
+}
+
+#[test]
+fn does_not_take_letters_for_a_line_that_the_page_does_not_show() {
+    for shift in 0..40 {
+        for color in ["1 G", "1 G 2 w"] {
+            let (from, to) = (20 + 3 * shift, 150 + 3 * shift);
+            let line = format!("{color} {from} 652 m {to} 712 l S");
+            let areas = areas_with("/MediaBox[0 0 612 792]", &line, "");
+            assert_eq!(areas, [[0.0; 4]; 0], "{line}");
+        }
+    }
+    // Many letters of this size are as far apart as the dashes.
+    for (shift, across) in (0..30).flat_map(|shift| [12.0, 60.0, 260.0].map(|x| (shift, x))) {
+        let x = 15.0 + 3.3 * shift as f32;
+        let pdf = small_pdf(&format!(
+            "q 0 158 300 2 re W n [3 2] 0 d {x} 52 m {} 120 l S Q BT /F1 13 Tf 16 TL 20 110 Td
+            (Take Zorvexa 5 mg BID with food and water) Tj T*
+            (Take Aspirin 81 mg BID at 08:00 and 20:00) Tj T*
+            (Take Lisinopril 10 mg BID by mouth) Tj T* (Stop Metoprolol 25 mg BID today) Tj ET",
+            x + across
+        ));
+        assert!(read(&pdf)[0].unread.is_empty(), "{x} {across}");
+    }
+}
+
+#[test]
+fn does_not_take_a_side_that_is_not_drawn_for_a_mark() {
+    let page = "/MediaBox[0 0 612 792]";
+    let shape = "1 g 0 G 40 652 m 20 730 l 200 730 l 170 712 l";
+    for [left, _, right, _] in areas_with(page, &format!("{shape} B"), "") {
+        assert!(right - left < 100.0);
     }
 }
 

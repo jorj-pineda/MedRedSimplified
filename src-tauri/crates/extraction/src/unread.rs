@@ -39,9 +39,6 @@ const CELL: usize = 6;
 /// A drawn line is checked in pieces of this many pixels.
 const PIECE: usize = 24;
 
-/// Soft edges make the color of a thin line this much paler.
-const OWN_COLOR: u8 = 60;
-
 /// A page with more areas counts as one unread area.
 const MOST_AREAS: usize = 100;
 
@@ -136,7 +133,8 @@ impl Drawing {
         is_on_page.then(|| self.colors[row as usize * self.width + column as usize])
     }
 
-    /// Whether a person can see this line. Letters around it can have the same color.
+    /// Whether a person can see this line. The letters that it crosses can have the same color, but
+    /// they leave gaps.
     fn shows_line(&self, line: &Rule) -> bool {
         let length = length(line);
         let steps = self.steps(length);
@@ -158,12 +156,11 @@ impl Drawing {
             return false;
         };
         let ink = |colors: &[[u8; 3]]| 1.0 - share(colors, background);
-        // Many lines of a scribble can lie side by side.
-        let is_own_color = |color: &&[u8; 3]| difference(**color, line.color) <= OWN_COLOR;
-        let own = on_line.iter().filter(is_own_color).count();
-        let is_dense =
-            difference(background, line.color) > OWN_COLOR && 10 * own >= 9 * on_line.len();
-        ink(&on_line) - ink(&left).max(ink(&right)) > 0.2 || is_dense
+        // The letters around a dashed line can leave gaps like its own.
+        let is_solid = line.inked == 1.0;
+        let is_darker = ink(&on_line) - ink(&left).max(ink(&right)) > 0.2;
+        // Soft ends can hide a pixel.
+        ink(&on_line) >= 0.95 * line.inked && (is_solid || is_darker)
     }
 
     /// How many pixels a line of this length has.
@@ -615,6 +612,8 @@ fn crossed_out(
 
 /// The part of a line on the page, as straight pieces of a few letters each.
 fn short_pieces(rule: &Rule, drawing: &Drawing) -> Vec<Rule> {
+    // The gaps between dashes look like those between letters, unless there are many of them.
+    let longest = if rule.inked < 1.0 { 3 * PIECE } else { PIECE };
     let mut pieces = Vec::new();
     for piece in straight_pieces(rule) {
         let page = drawing.page;
@@ -624,7 +623,7 @@ fn short_pieces(rule: &Rule, drawing: &Drawing) -> Vec<Rule> {
         };
         let count = drawing
             .steps(length(&piece) * (end - start))
-            .div_ceil(PIECE);
+            .div_ceil(longest);
         let at = |step: usize| {
             let part = start + (end - start) * step as f32 / count as f32;
             let between = |from: f32, to: f32| from + part * (to - from);
@@ -647,8 +646,15 @@ fn straight_pieces(rule: &Rule) -> Vec<Rule> {
     let Some([a, b]) = rule.bend else {
         return vec![*rule];
     };
-    let at = |step: i32| {
-        let (part, left) = (step as f32 / 8.0, 1.0 - step as f32 / 8.0);
+    // A long curve needs more pieces, so that each one stays on the drawn line.
+    let way: f32 = [(rule.from, a), (a, b), (b, rule.to)]
+        .map(|(from, to)| (to.0 - from.0).hypot(to.1 - from.1))
+        .iter()
+        .sum();
+    let count = (way / 10.0).ceil().clamp(8.0, 100.0) as usize;
+    let at = |step: usize| {
+        let part = step as f32 / count as f32;
+        let left = 1.0 - part;
         let mix = |from: f32, a: f32, b: f32, to: f32| {
             left.powi(3) * from
                 + 3.0 * left.powi(2) * part * a
@@ -666,7 +672,7 @@ fn straight_pieces(rule: &Rule) -> Vec<Rule> {
         bend: None,
         ..*rule
     };
-    (0..8).map(piece).collect()
+    (0..count).map(piece).collect()
 }
 
 /// Whether a line crosses the middle of a letter, where all letters have ink. A straight line along
@@ -766,7 +772,7 @@ fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
             to: at(step + 1),
             bend: None,
             width: 0.0,
-            color: [0; 3],
+            inked: 1.0,
         })
     })
 }
@@ -790,7 +796,7 @@ fn point(at: (f32, f32)) -> Rule {
         to: at,
         bend: None,
         width: 0.0,
-        color: [0; 3],
+        inked: 1.0,
     }
 }
 
