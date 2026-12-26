@@ -71,7 +71,7 @@ export const chooseDocument = () =>
   invoke<OpenDocument | null>("choose_document");
 export const openDropped = (drop: number) =>
   invoke<OpenDocument | null>("open_dropped", { drop });
-// Only this closes the document that was open before.
+// Call this right before showing a document that opened. It replaces the one that was open before.
 export const showDocument = (document: number) =>
   invoke<void>("show_document", { document });
 export const stopOpening = () => invoke<void>("stop_opening");

@@ -509,6 +509,18 @@ test.each([
   expect(times("show_document")).toBe(1);
 });
 
+test("does not say that a PDF is opening while it asks about the next one", async () => {
+  await openReport();
+  const finish = openSlowly("open_dropped");
+  await drop(1);
+  await yes();
+  await drop(2);
+  await finish(Promise.reject("notAPdf"));
+  expect(screen.getByRole("dialog")).toBeDefined();
+  expect(isShown(strings.en.opening)).toBe(false);
+  expect(isShown(strings.en.stopOpening)).toBe(false);
+});
+
 test("says that another PDF is opening until it can no longer stop", async () => {
   await openReport();
   const finish = openSlowly("choose_document");
