@@ -9,6 +9,7 @@ import {
   type FileDrag,
   type OpenDocument,
   type OpenError,
+  type Page,
 } from "../backend";
 import type { Strings } from "../strings";
 import { CloseDialog } from "./CloseDialog";
@@ -140,6 +141,7 @@ export function DocumentView({ text }: { text: Strings }) {
               {text.close}
             </button>
           </div>
+          <UnreadPages pages={open.document.pages} text={text} />
           {open.document.pages.length > 1 && (
             <nav>
               <button
@@ -180,4 +182,30 @@ export function DocumentView({ text }: { text: Strings }) {
       )}
     </main>
   );
+}
+
+function UnreadPages({ pages, text }: { pages: Page[]; text: Strings }) {
+  const whole = pageNumbers(pages, (page) => page.isUnread);
+  const partly = pageNumbers(pages, (page) => page.unreadAreas.length > 0);
+  if (!whole && !partly) return null;
+  return (
+    <div className="note">
+      {whole && <p>{text.unreadPages(whole)}</p>}
+      {partly && <p>{text.pagesWithUnreadAreas(partly)}</p>}
+    </div>
+  );
+}
+
+// Writes the numbers of the matching pages, such as "1, 3–5".
+function pageNumbers(pages: Page[], matches: (page: Page) => boolean): string {
+  const ranges: { first: number; last: number }[] = [];
+  pages.forEach((page, index) => {
+    if (!matches(page)) return;
+    const range = ranges.at(-1);
+    if (range?.last === index) range.last = index + 1;
+    else ranges.push({ first: index + 1, last: index + 1 });
+  });
+  return ranges
+    .map(({ first, last }) => (first === last ? first : `${first}–${last}`))
+    .join(", ");
 }

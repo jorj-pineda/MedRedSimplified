@@ -809,6 +809,32 @@ trailer <</Root 1 0 R>>
     }
 
     #[test]
+    fn does_not_explain_a_struck_out_medicine_but_keeps_the_next_one() {
+        let reader = &*DIRECT;
+        let text =
+            "BT /F1 11 Tf 13 TL 60 700 Td (Zorvexa 5 mg BID) Tj T* (Aspirin 81 mg BID) Tj ET";
+        let line = "58 703.5 m 170 703.5 l S";
+        let pdf = small_pdf("/MediaBox[0 0 612 792]", &format!("{text} {line}"));
+        let view = page_views(reader.read(&pdf).unwrap()).remove(0);
+        let parts = |line: usize| -> Vec<(&str, Option<&str>)> {
+            let values = view.lines[line].iter().filter_map(|part| {
+                let explanation = part.value.as_ref()?.explanation.as_ref();
+                Some((part.text.as_str(), explanation.map(|text| text.es.as_str())))
+            });
+            values.collect()
+        };
+        assert_eq!(parts(0), [("5 mg", Some("")), ("BID", None)]);
+        let next = [
+            ("Aspirin", Some("")),
+            ("81 mg", Some("")),
+            ("BID", Some("dos veces al día")),
+        ];
+        assert_eq!(parts(1), next);
+        assert_eq!(view.unread_lines, [0]);
+        assert_eq!(view.unread_areas.len(), 1);
+    }
+
+    #[test]
     fn only_draws_pages_of_the_open_document() {
         let documents = DOCUMENTS.lock().unwrap();
         let first = documents.open(&fixture("discharge-summary.pdf")).unwrap();

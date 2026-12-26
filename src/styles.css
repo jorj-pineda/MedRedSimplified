@@ -166,6 +166,19 @@ nav {
   background: rgb(255 214 0 / 30%);
 }
 
+/* Dashed and without a fill, so that it does not look like a selected value or cover the page. Keep
+   it this close to the area: further out, it looks like a line through the next row. */
+.unread-area {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -2px;
+  border: 2px dashed #37474f;
+}
+
+.legend {
+  margin: 0.25rem 0 0;
+}
+
 .note {
   margin: 0.5rem 0;
   padding: 0.5rem 0.75rem;
@@ -255,7 +268,8 @@ progress {
   font-style: italic;
 }
 
-.no-place {
+.no-place,
+.line-note {
   display: block;
   padding-inline-start: 0.75rem;
   border-inline-start: 4px solid var(--unclear);

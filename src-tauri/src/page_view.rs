@@ -22,6 +22,16 @@ pub struct PageView {
     pub segments: Vec<Segment>,
     /// The PDF contains text that the page does not show, and `lines` leaves it out.
     pub has_hidden_text: bool,
+    /// The app could not read or check any of this page. Then the two lists below are empty.
+    pub is_unread: bool,
+    /// Places where the page shows something that `lines` does not tell. See `Page::unread`.
+    pub unread_areas: Vec<ImageBox>,
+    /// The lines that such an area touches, counted from zero. The interface must send the reader
+    /// to the page for them.
+    pub unread_lines: Vec<usize>,
+    /// The lines with words that may not belong together, counted from zero. See
+    /// `Token::may_be_apart`.
+    pub mixed_lines: Vec<usize>,
 }
 
 #[derive(Serialize)]
@@ -69,18 +79,74 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let mut views = Vec::new();
     let pages = pages.iter().zip(segments).zip(has_hidden_text);
     for ((page, segments), has_hidden_text) in pages {
+        let is_unread = page.unread.iter().any(|area| is_whole_page(page, area));
         let mut lines = Vec::new();
-        for (line, (text, values)) in page.lines.iter().zip(&mut found) {
+        let mut unread_lines = Vec::new();
+        let mut mixed_lines = Vec::new();
+        for (number, (line, (text, values))) in page.lines.iter().zip(&mut found).enumerate() {
             let place = |range: &Range<usize>| boxes(page, line, range);
-            lines.push(parts(&text.text, values, place));
+            let mut parts = parts(&text.text, values, place);
+            if touches_unread_area(page, line) {
+                remove_explanations(&mut parts);
+                unread_lines.push(number);
+            }
+            // The first word can have the mark too, if the lines are inside it.
+            if line.tokens.iter().any(|token| token.may_be_apart) {
+                mixed_lines.push(number);
+            }
+            lines.push(parts);
+        }
+        let mut unread_areas: Vec<ImageBox> = page
+            .unread
+            .iter()
+            .map(|area| image_box(page, area))
+            .collect();
+        if is_unread {
+            // One notice for the page says it all.
+            unread_areas.clear();
+            unread_lines.clear();
         }
         views.push(PageView {
             lines,
             segments,
             has_hidden_text,
+            is_unread,
+            unread_areas,
+            unread_lines,
+            mixed_lines,
         });
     }
     views
+}
+
+fn is_whole_page(page: &Page, area: &Bounds) -> bool {
+    area.left <= 0.0 && area.bottom <= 0.0 && area.right >= page.width && area.top >= page.height
+}
+
+/// Whether an unread area lies on a word of the line. They must share more than a quarter of the
+/// height of the lower one, because the boxes of two close rows can overlap a little. An area
+/// beside the words, such as a logo, does not count.
+fn touches_unread_area(page: &Page, line: &Line) -> bool {
+    page.unread.iter().any(|area| {
+        let area = area.turned_upright(line.quarter_turns);
+        line.tokens.iter().any(|token| {
+            let word = token.bounds.turned_upright(line.quarter_turns);
+            let shared_width = word.right.min(area.right) - word.left.max(area.left);
+            let shared_height = word.top.min(area.top) - word.bottom.max(area.bottom);
+            let lower = (word.top - word.bottom).min(area.top - area.bottom);
+            shared_width > 0.0 && shared_height > lower / 4.0
+        })
+    })
+}
+
+/// The interface says "not clear" where an explanation was. A value that needs none stays as it is.
+fn remove_explanations(parts: &mut [Part]) {
+    for value in parts.iter_mut().filter_map(|part| part.value.as_mut()) {
+        value.explanation = value
+            .explanation
+            .take()
+            .filter(|text| text.en.is_empty() && text.es.is_empty());
+    }
 }
 
 /// PDFium joins columns that share a row into one line, so "once" in one column can come before
@@ -185,13 +251,16 @@ fn boxes(page: &Page, line: &Line, range: &Range<usize>) -> Vec<ImageBox> {
         }
         start = end + 1;
     }
-    let image_box = |run: &Bounds| ImageBox {
-        left: run.left / page.width,
-        top: 1.0 - run.top / page.height,
-        width: (run.right - run.left) / page.width,
-        height: (run.top - run.bottom) / page.height,
-    };
-    runs.iter().map(image_box).collect()
+    runs.iter().map(|run| image_box(page, run)).collect()
+}
+
+fn image_box(page: &Page, area: &Bounds) -> ImageBox {
+    ImageBox {
+        left: area.left / page.width,
+        top: 1.0 - area.top / page.height,
+        width: (area.right - area.left) / page.width,
+        height: (area.top - area.bottom) / page.height,
+    }
 }
 
 pub fn is_on_page(page: &Page, token: &Token) -> bool {
@@ -450,5 +519,106 @@ mod tests {
             let view = page_views(vec![page(vec![row])]).remove(0);
             assert_eq!(values(&view.lines[0]), [(expected, "")]);
         }
+    }
+
+    fn area(left: f32, bottom: f32, right: f32, top: f32) -> Bounds {
+        Bounds {
+            left,
+            bottom,
+            right,
+            top,
+        }
+    }
+
+    /// The words stand from 0 to 296 points across, and from 700 to 710 points up.
+    fn with_unread(unread: Bounds) -> PageView {
+        let mut page = page(vec![line("Take Zorvexa 5 mg once daily")]);
+        page.unread = vec![unread];
+        page_views(vec![page]).remove(0)
+    }
+
+    #[test]
+    fn takes_explanations_away_only_where_an_unread_area_is_on_the_words() {
+        for (place, unread, is_on_line) in [
+            ("on a word", area(50.0, 700.0, 96.0, 710.0), true),
+            (
+                "a small mark on a word",
+                area(60.0, 703.0, 66.0, 708.0),
+                true,
+            ),
+            (
+                "across the lower half",
+                area(0.0, 690.0, 300.0, 705.0),
+                true,
+            ),
+            (
+                "a logo far to the side",
+                area(500.0, 680.0, 560.0, 740.0),
+                false,
+            ),
+            (
+                "just beside the last word",
+                area(297.0, 700.0, 330.0, 710.0),
+                false,
+            ),
+            (
+                "the row above, a little too low",
+                area(0.0, 708.0, 300.0, 718.0),
+                false,
+            ),
+            ("the row below", area(0.0, 686.0, 300.0, 696.0), false),
+        ] {
+            let view = with_unread(unread);
+            assert_eq!(text(&view.lines[0]), "Take Zorvexa 5 mg once daily");
+            let spanish = if is_on_line {
+                "unclear"
+            } else {
+                "una vez al día"
+            };
+            // The dose stays exact and needs no explanation.
+            assert_eq!(
+                values(&view.lines[0]),
+                [("5 mg", ""), ("once daily", spanish)],
+                "{place}"
+            );
+            assert_eq!(view.unread_lines.len(), usize::from(is_on_line), "{place}");
+            assert_eq!(view.unread_areas.len(), 1, "{place}");
+            assert!(!view.is_unread, "{place}");
+        }
+    }
+
+    #[test]
+    fn compares_sideways_text_with_unread_areas_along_its_own_rows() {
+        // The row is 10 points wide on the page, and 46 points long.
+        let word = area(300.0, 400.0, 310.0, 446.0);
+        let next_row = area(309.0, 400.0, 319.0, 446.0);
+        for (unread, expected) in [(word, vec![0]), (next_row, vec![])] {
+            let mut page = page(vec![line("BID")]);
+            page.lines[0].quarter_turns = 1;
+            page.lines[0].tokens[0].bounds = word;
+            page.unread = vec![unread];
+            assert_eq!(page_views(vec![page])[0].unread_lines, expected);
+        }
+    }
+
+    #[test]
+    fn gives_one_notice_instead_of_marks_when_the_whole_page_is_unread() {
+        let view = with_unread(area(0.0, 0.0, 612.0, 792.0));
+        assert!(view.is_unread);
+        assert!(view.unread_areas.is_empty() && view.unread_lines.is_empty());
+        assert_eq!(text(&view.lines[0]), "Take Zorvexa 5 mg once daily");
+        let expected = [("5 mg", ""), ("once daily", "unclear")];
+        assert_eq!(values(&view.lines[0]), expected);
+    }
+
+    #[test]
+    fn finds_lines_with_words_that_may_be_apart() {
+        let mut lines = vec![line("Zorvexa 5 mg"), line("Aspirin 81 mg"), line("Rest")];
+        lines[0].tokens[1].may_be_apart = true;
+        lines[1].tokens[0].may_be_apart = true;
+        let view = page_views(vec![page(lines)]).remove(0);
+        assert_eq!(view.mixed_lines, [0, 1]);
+        assert_eq!(text(&view.lines[0]), "Zorvexa 5 mg");
+        assert_eq!(values(&view.lines[0]), [("5 mg", "")]);
     }
 }

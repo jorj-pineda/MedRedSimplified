@@ -22,6 +22,10 @@ fn english(pages: &[&[&str]]) -> EnglishText {
             lines: page.lines.iter().map(line).collect(),
             segments,
             has_hidden_text: false,
+            is_unread: false,
+            unread_areas: Vec::new(),
+            unread_lines: Vec::new(),
+            mixed_lines: Vec::new(),
         }
     };
     let views: Vec<PageView> = pages.iter().zip(segments).map(view).collect();

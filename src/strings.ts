@@ -36,6 +36,15 @@ export type Strings = {
   compareWithPage: string;
   noText: string;
   hiddenText: string;
+  /** Pages are numbers such as "1, 3–5". */
+  pagesWithUnreadAreas: (pages: string) => string;
+  unreadPages: (pages: string) => string;
+  unreadPage: string;
+  unreadAreas: string;
+  /** Stands below a line that an unread area touches. */
+  unreadLine: string;
+  /** Stands below a line with words that may not belong together. */
+  mixedLine: string;
   unknownCharacter: string;
   errors: Record<OpenError, string>;
   /** Null in English, because the app does not translate into English. */
@@ -110,6 +119,18 @@ export const strings: Record<Language, Strings> = {
       "The app found no text it can read on this page. The page may be a scan or a photo, and the app cannot read those yet.",
     hiddenText:
       "This PDF has hidden text on this page. It is not included here, because it may not match what you see.",
+    pagesWithUnreadAreas: (pages) =>
+      `Pages with something that the app could not read: ${pages}. Check each place on the original page: it may be only a logo, or it may be an instruction.`,
+    unreadPages: (pages) =>
+      `Pages that the app could not read or check: ${pages}. Read the original, or ask your care team.`,
+    unreadPage:
+      "The app could not check this page. The text here may be wrong or incomplete. Read the original page, or ask your care team.",
+    unreadAreas:
+      "The boxes with a dashed border show places with something that the app could not read.",
+    unreadLine:
+      "The page shows something here that the app could not read. Read this line on the original page, or ask your care team.",
+    mixedLine:
+      "Some words on this line may not belong together. Check the original page.",
     unknownCharacter:
       "The symbol � marks a place where the app could not read the text or left out hidden text. Check the original page.",
     errors: {
@@ -171,6 +192,18 @@ export const strings: Record<Language, Strings> = {
       "La aplicación no encontró texto que pueda leer en esta página. Puede ser una página escaneada o una foto, y la aplicación todavía no puede leerlas.",
     hiddenText:
       "Este PDF tiene texto oculto en esta página. No se incluye aquí porque puede no coincidir con lo que usted ve.",
+    pagesWithUnreadAreas: (pages) =>
+      `Páginas con algo que la aplicación no pudo leer: ${pages}. Revise cada lugar en la página original: puede ser solo un logotipo o puede ser una indicación.`,
+    unreadPages: (pages) =>
+      `Páginas que la aplicación no pudo leer o revisar: ${pages}. Lea el original o pregunte a su equipo de atención médica.`,
+    unreadPage:
+      "La aplicación no pudo revisar esta página. Es posible que este texto tenga errores o esté incompleto. Lea la página original o pregunte a su equipo de atención médica.",
+    unreadAreas:
+      "Los cuadros con borde de rayas muestran lugares con algo que la aplicación no pudo leer.",
+    unreadLine:
+      "Aquí la página muestra algo que la aplicación no pudo leer. Lea esta línea en la página original o pregunte a su equipo de atención médica.",
+    mixedLine:
+      "Es posible que algunas palabras de esta línea no vayan juntas. Revise la página original.",
     unknownCharacter:
       "El símbolo � marca un lugar donde la aplicación no pudo leer el texto o dejó fuera texto oculto. Revise la página original.",
     errors: {
