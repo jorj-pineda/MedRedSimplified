@@ -158,6 +158,7 @@ impl Shown {
                 .hidden
                 .push(hidden.map(|token| token.bounds).collect());
             assert_eq!(view.has_hidden_text, !shown.hidden[number].is_empty());
+            assert_eq!(view.unread.len(), page.unread.len(), "an area is not shown");
             // The view leaves out the same lines.
             let lines = page
                 .lines
@@ -212,6 +213,18 @@ impl Shown {
             |value: &ShownValue| value.spanish.is_none() && overlap(&value.range, place);
         self.values.iter().any(is_unclear)
             || self.text[self.line_of(place)].contains(UNKNOWN_CHARACTER)
+            || self.is_in_unread_area(place)
+    }
+
+    /// The app marks these areas on the page image, with a note.
+    fn is_in_unread_area(&self, place: &Range<usize>) -> bool {
+        let mut tokens = self.tokens.iter();
+        tokens.any(|token| {
+            overlap(&token.range, place)
+                && self.unread[token.page]
+                    .iter()
+                    .any(|area| touch(area, &token.bounds))
+        })
     }
 
     /// Whether the app marks that it left something out in a line with these words.
@@ -224,14 +237,9 @@ impl Shown {
     /// Whether the reader found a doubt here that the app does not show yet.
     fn has_silent_mark(&self, place: &Range<usize>) -> bool {
         let line_start = self.line_of(place).start;
-        self.tokens.iter().any(|token| {
-            let is_apart = token.may_be_apart && overlap(&token.range, &(line_start..place.end));
-            let is_unread = overlap(&token.range, place)
-                && self.unread[token.page]
-                    .iter()
-                    .any(|area| touch(area, &token.bounds));
-            is_apart || is_unread
-        })
+        self.tokens
+            .iter()
+            .any(|token| token.may_be_apart && overlap(&token.range, &(line_start..place.end)))
     }
 }
 
@@ -322,7 +330,6 @@ struct Report {
 
 struct UnreadArea {
     about: String,
-    is_whole_page: bool,
     marked: Marked,
     /// Whether the app tells the person about it.
     is_shown: bool,
@@ -706,10 +713,6 @@ impl Comparison<'_> {
         for (page, answers) in self.answers.pages.iter().enumerate() {
             let found = &self.shown.unread[page];
             let text = &self.shown.text[self.shown.pages[page].clone()];
-            // `PageView.tsx` shows a note about check boxes for these characters.
-            let has_box_note = ["☑", "☐", "[X]", "[ ]"]
-                .iter()
-                .any(|mark| text.contains(mark));
             for area in &answers.unread {
                 let is_inside = |bounds: &Bounds| is_middle_inside(bounds, &area.bounds());
                 let inside = self
@@ -720,9 +723,8 @@ impl Comparison<'_> {
                 let mut inside = inside.map(|token| &self.shown.text[token.range.clone()]);
                 let has_gap = inside.any(|word| word.contains(UNKNOWN_CHARACTER));
                 let is_left_out = has_gap || self.shown.hidden[page].iter().any(is_inside);
-                let is_shown = text.is_empty()
-                    || is_left_out
-                    || area.what.contains("check box") && has_box_note;
+                let is_marked = found.iter().any(|mark| touch(mark, &area.bounds()));
+                let is_shown = text.is_empty() || is_left_out || is_marked;
                 let words: Vec<Bounds> = self
                     .shown
                     .tokens
@@ -733,7 +735,6 @@ impl Comparison<'_> {
                     .collect();
                 report.unread.push(UnreadArea {
                     about: format!("page {}: {}", page + 1, area.what),
-                    is_whole_page: area.what.contains("scanned page"),
                     marked: marked(&area.bounds(), &words, found),
                     is_shown,
                 });
@@ -974,8 +975,7 @@ fn reports_what_the_reader_finds_in_the_development_documents() {
         );
         assert!(!has(Outcome::Wrong), "{name} has a wrong value");
         assert!(report.wrong_dates.is_empty(), "{name}: date order");
-        let must_show = |area: &&UnreadArea| area.is_whole_page || area.about.contains("white");
-        for area in report.unread.iter().filter(must_show) {
+        for area in &report.unread {
             assert!(area.marked == Marked::Yes && area.is_shown, "{name}");
         }
         if [
