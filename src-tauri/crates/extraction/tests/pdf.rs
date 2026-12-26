@@ -2473,6 +2473,8 @@ fn knows_a_bold_font_by_its_name_or_its_flag() {
         "Arial-Black",
         "Avenir-Heavy",
         "AvantGarde-DemiOblique",
+        "HelveticaNeueLTStd-Bd",
+        "HelveticaNeueLTStd-BlkIt",
         &flags(32 + (1 << 18)),
     ] {
         assert!(with_font(font), "{font}");
@@ -2480,6 +2482,7 @@ fn knows_a_bold_font_by_its_name_or_its_flag() {
     for font in [
         "Calibri",
         "Calibri-Italic",
+        "BOLDAB+Calibri",
         "Black-Regular",
         "Heavy",
         "OpenSans-Light",

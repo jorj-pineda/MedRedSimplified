@@ -637,12 +637,14 @@ fn is_hidden(character: &PdfPageTextChar) -> Result<bool, PdfiumError> {
 /// has, such as Helvetica-Bold.
 fn is_bold(character: &PdfPageTextChar) -> bool {
     let name = character.font_name().to_lowercase();
+    // A PDF that holds only some letters of a font puts six random letters and a plus before the name.
+    let name = name.rsplit('+').next().unwrap_or_default();
     // A family can have such a word in its name, but the style comes last.
     let style = name.rsplit(['-', ',', ' ']).next().unwrap_or_default();
     character.font_is_bold_reenforced()
         || name.contains("bold")
         || (style.len() < name.len()
-            && ["black", "heavy", "demi"]
+            && ["black", "blk", "heavy", "demi", "bd"]
                 .iter()
                 .any(|bold| style.starts_with(bold)))
 }
