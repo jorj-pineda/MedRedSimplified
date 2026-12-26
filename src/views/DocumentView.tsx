@@ -6,6 +6,7 @@ import {
   onFileDrag,
   onWindowClose,
   openDropped,
+  stopOpening,
   type FileDrag,
   type OpenDocument,
   type OpenError,
@@ -17,6 +18,10 @@ import { PageView } from "./PageView";
 type Request = () => Promise<OpenDocument | "closed" | "canceled">;
 
 const choose: Request = async () => (await chooseDocument()) ?? "canceled";
+const openDrop =
+  (drop: number): Request =>
+  async () =>
+    (await openDropped(drop)) ?? "canceled";
 const close: Request = async () => {
   await closeDocument();
   return "closed";
@@ -29,6 +34,7 @@ export function DocumentView({ text }: { text: Strings }) {
   const [dragging, setDragging] = useState(false);
   const [asking, setAsking] = useState(false);
 
+  const openButton = useRef<HTMLButtonElement>(null);
   const busy = useRef(false);
   // The latest drop that arrived during a question or while another document was opening.
   const waitingDrop = useRef<number>(undefined);
@@ -61,7 +67,7 @@ export function DocumentView({ text }: { text: Strings }) {
       if (closingWindow.current) break;
       // A file that arrived during the question is what the reader wants now.
       next = takeWaitingDrop() ?? next;
-      setOpening(true);
+      setOpening(next !== close);
       isOpen = await show(next, isOpen);
       next = takeWaitingDrop();
     }
@@ -76,10 +82,18 @@ export function DocumentView({ text }: { text: Strings }) {
     void change(request);
   }
 
+  // Whatever opens now ends as "canceled". A file that arrived after it must not open either.
+  function stop() {
+    waitingDrop.current = undefined;
+    // The button that the reader pressed disappears.
+    openButton.current?.focus();
+    void stopOpening();
+  }
+
   function takeWaitingDrop(): Request | undefined {
     const drop = waitingDrop.current;
     waitingDrop.current = undefined;
-    return drop === undefined ? undefined : () => openDropped(drop);
+    return drop === undefined ? undefined : openDrop(drop);
   }
 
   // Returns whether a document is open now. If the new file fails, the old document stays.
@@ -101,7 +115,7 @@ export function DocumentView({ text }: { text: Strings }) {
     setDragging(drag.stage === "over");
     if (drag.stage !== "dropped") return;
     if (busy.current) waitingDrop.current = drag.drop;
-    else void change(() => openDropped(drag.drop));
+    else void change(openDrop(drag.drop));
   });
   useEffect(() => onFileDrag((drag) => handleDrag(drag)), []);
 
@@ -128,11 +142,13 @@ export function DocumentView({ text }: { text: Strings }) {
           <div className="toolbar">
             <h2>{open.document.name}</h2>
             <button
+              ref={openButton}
               aria-disabled={opening}
               onClick={(event) => press(event.currentTarget, choose)}
             >
               {text.openAnother}
             </button>
+            {opening && <button onClick={stop}>{text.stopOpening}</button>}
             <button
               aria-disabled={opening}
               onClick={(event) => press(event.currentTarget, close)}
@@ -171,11 +187,13 @@ export function DocumentView({ text }: { text: Strings }) {
           {error && <p role="alert">{text.errors[error]}</p>}
           <p>{text.openPrompt}</p>
           <button
+            ref={openButton}
             aria-disabled={opening}
             onClick={(event) => press(event.currentTarget, choose)}
           >
             {opening ? text.opening : text.openFile}
           </button>
+          {opening && <button onClick={stop}>{text.stopOpening}</button>}
         </div>
       )}
     </main>

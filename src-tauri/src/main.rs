@@ -79,6 +79,7 @@ fn main() {
             document::choose_document,
             document::watch_file_drags,
             document::open_dropped,
+            document::stop_opening,
             document::page_image,
             document::close_document,
             translation::choose_model,

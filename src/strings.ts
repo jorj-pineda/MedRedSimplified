@@ -17,6 +17,7 @@ export type Strings = {
   /** Comes before the reason, which is one of `errors`. */
   stillOpen: string;
   opening: string;
+  stopOpening: string;
   previousPage: string;
   nextPage: string;
   pageNumber: (page: number, count: number) => string;
@@ -82,6 +83,7 @@ export const strings: Record<Language, Strings> = {
     confirmClose: "Yes, close it",
     stillOpen: "This document is still open. The other file did not open:",
     opening: "Opening…",
+    stopOpening: "Stop opening the PDF",
     previousPage: "Previous page",
     nextPage: "Next page",
     pageNumber: (page, count) => `Page ${page} of ${count}`,
@@ -124,6 +126,10 @@ export const strings: Record<Language, Strings> = {
         "The app could not read all of this PDF. The file may be damaged.",
       readerUnavailable:
         "A part of the app that reads PDFs is missing. Install the app again.",
+      notProtected:
+        "The app did not open this PDF, because the protection that keeps harmful files away from your computer did not start.",
+      tooSlow:
+        "The app stopped reading this PDF because it took too long. The file may be too complex.",
     },
     translation: null,
   },
@@ -143,6 +149,7 @@ export const strings: Record<Language, Strings> = {
     confirmClose: "Sí, cerrarlo",
     stillOpen: "Este documento sigue abierto. El otro archivo no se abrió:",
     opening: "Abriendo…",
+    stopOpening: "Dejar de abrir el PDF",
     previousPage: "Página anterior",
     nextPage: "Página siguiente",
     pageNumber: (page, count) => `Página ${page} de ${count}`,
@@ -186,6 +193,10 @@ export const strings: Record<Language, Strings> = {
         "La aplicación no pudo leer todo este PDF. Es posible que el archivo esté dañado.",
       readerUnavailable:
         "Falta una parte de la aplicación que lee los PDF. Instale la aplicación de nuevo.",
+      notProtected:
+        "La aplicación no abrió este PDF porque no se activó la protección que evita que un archivo dañino afecte su computadora.",
+      tooSlow:
+        "La aplicación dejó de leer este PDF porque tardaba demasiado. Es posible que el archivo sea demasiado complejo.",
     },
     translation: {
       noModel:

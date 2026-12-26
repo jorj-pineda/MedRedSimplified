@@ -444,6 +444,47 @@ test("Escape in the question keeps the selected value", async () => {
   expect(pressed()).toEqual([]);
 });
 
+// The backend answers null for a file that the reader stopped.
+function openSlowly(command: string) {
+  let finish: (document: null) => void = () => {};
+  answers[command] = () => new Promise((resolve) => (finish = resolve));
+  answers.stop_opening = () => finish(null);
+}
+
+test.each(["en", "es"] as const)(
+  "stops opening the first document in %s",
+  async (language) => {
+    const text = strings[language];
+    render(<DocumentView text={text} />);
+    expect(isShown(text.stopOpening)).toBe(false);
+    openSlowly("choose_document");
+    await press(text.openFile);
+    expect(isShown(text.opening)).toBe(true);
+    await press(text.stopOpening);
+    expect(isShown(text.stopOpening)).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement?.textContent).toBe(text.openFile);
+
+    answers.choose_document = report;
+    await press(text.openFile);
+    expect(isShown("Take 5 mg BID")).toBe(true);
+  },
+);
+
+test("stopping keeps the old document and forgets a file that arrived later", async () => {
+  await openReport();
+  openSlowly("open_dropped");
+  await drop(1);
+  await yes();
+  await drop(2);
+  await press(strings.en.stopOpening);
+  expect(isShown("Take 5 mg BID")).toBe(true);
+  expect(isShown(strings.en.stopOpening)).toBe(false);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(times("open_dropped")).toBe(1);
+  expect(document.activeElement?.textContent).toBe(strings.en.openAnother);
+});
+
 test("keeps the open document when the reader cancels the file picker", async () => {
   await openReport();
   answers.choose_document = null;

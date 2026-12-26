@@ -900,7 +900,7 @@ fn compare(name: &str) -> Option<Report> {
     let pdf = folder().join(format!("{name}.pdf"));
 
     let documents = DOCUMENTS.lock().unwrap();
-    let view = match (documents.open(&pdf), &answers.refused) {
+    let view = match (documents.open_now(&pdf), &answers.refused) {
         (Ok(view), None) => view,
         (Err(error), Some(expected)) => {
             assert_eq!(serde_json::to_value(error).unwrap(), **expected, "{name}");
