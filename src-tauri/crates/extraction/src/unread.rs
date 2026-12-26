@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use pdfium_render::prelude::*;
 
-use crate::rules::{Rule, Rules, hide_strokes, spend};
+use crate::rules::{Rule, Rules, hide_paths, spend};
 use crate::{Bounds, Line, Token, UNKNOWN_CHARACTER};
 
 /// Pixels for each point, on pages up to this many pixels wide and high.
@@ -39,6 +39,9 @@ const CELL: usize = 6;
 /// A drawn line is checked in pieces of this many pixels.
 const PIECE: usize = 24;
 
+/// The lines of one mark can be this far apart. In points.
+const REACH: f32 = 2.0;
+
 /// A piece of a line is visible if more than this part of it is. Its dashes can be far apart.
 const SHOWN: f32 = 0.1;
 
@@ -54,7 +57,7 @@ pub struct Drawing {
     page: Bounds,
     /// Red, green and blue.
     colors: Vec<[u8; 3]>,
-    /// The colors of the page without its lines. Empty if no line can cross out text.
+    /// The colors of the page without the lines that can cross out text. Empty if there are none.
     without_lines: Vec<[u8; 3]>,
     /// The difference between each pixel and the ones before it.
     ink: Vec<u8>,
@@ -79,14 +82,14 @@ fn draw(page: &PdfPage, scale: f32) -> Result<(usize, usize, Vec<[u8; 3]>), Pdfi
 }
 
 impl Drawing {
-    /// Draws the page with and without its lines. This hides the lines in the copy of the page in
-    /// memory, if some of them can cross out text.
+    /// Draws the page with and without the lines that can cross out text. This hides them in the copy
+    /// of the page in memory.
     pub fn new(page: &mut PdfPage, rules: Option<&[Rule]>) -> Result<Self, PdfiumError> {
         let (page_width, page_height) = (page.width().value, page.height().value);
         let scale = SCALE.min(MOST_PIXELS / page_width.max(page_height));
         let (width, height, colors) = draw(page, scale)?;
         let without_lines = if rules.is_some_and(|rules| rules.iter().any(is_stroke)) {
-            hide_strokes(page)?;
+            hide_paths(page, is_stroke)?;
             draw(page, scale)?.2
         } else {
             Vec::new()
@@ -421,8 +424,9 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
 
     let watermark_size = WATERMARK_SIZE.max(WATERMARK_RATIO * small_size);
     let mut marks: Vec<Bounds> = Vec::new();
-    for group in connected(strokes.iter().collect()) {
-        if is_box(&group) {
+    // The sides of a frame can reach a little too far.
+    for group in connected(strokes.iter().collect(), REACH) {
+        if is_frame(&group) {
             continue;
         }
         let mark = crossed_out(&group, &letters_at, watermark_size, &drawing, checks_left)?;
@@ -496,7 +500,8 @@ fn borders<'a>(
     let sides = rules.iter().filter(|rule| can_be_side(rule)).collect();
     // Lines that share their ends form boxes. A check box has only short sides and no text.
     let mut borders = Vec::new();
-    for group in connected(sides) {
+    // Ends in the same place can differ by the last bit.
+    for group in connected(sides, 0.1) {
         let is_long = |rule: &&Rule| rule.bend.is_none() && length(rule) >= LONG_LINE;
         let area = group.iter().map(|rule| box_of(rule)).reduce(Bounds::union);
         // Small boxes beside each other, for each digit of a date.
@@ -542,11 +547,9 @@ fn is_along(rule: &Rule, slopes: &HashSet<i32>) -> bool {
     (slope - 1..=slope + 1).any(|slope| slopes.contains(&slope))
 }
 
-/// Puts lines together that share their ends.
-fn connected(rules: Vec<&Rule>) -> Vec<Vec<&Rule>> {
-    // Ends in the same place can differ by the last bit. Positions on a page rarely fall between
-    // two of these numbers.
-    let place = |length: f32| (3.7 * length).round() as i32;
+/// Puts lines together whose ends are about as close as this, in points.
+fn connected(rules: Vec<&Rule>, reach: f32) -> Vec<Vec<&Rule>> {
+    let place = |length: f32| (length / reach).floor() as i32;
     let ends = |rule: &Rule| [rule.from, rule.to].map(|end| (place(end.0), place(end.1)));
     let mut at_corner: HashMap<_, Vec<usize>> = HashMap::new();
     for (index, rule) in rules.iter().enumerate() {
@@ -562,8 +565,11 @@ fn connected(rules: Vec<&Rule>) -> Vec<Vec<&Rule>> {
         while let Some(index) = open.pop() {
             if std::mem::replace(&mut is_open[index], false) {
                 group.push(rules[index]);
-                for end in ends(rules[index]) {
-                    open.extend(at_corner.remove(&end).unwrap_or_default());
+                for (x, y) in ends(rules[index]) {
+                    for (across, up) in (-1..=1).flat_map(|x| [(x, -1), (x, 0), (x, 1)]) {
+                        let near = (x.saturating_add(across), y.saturating_add(up));
+                        open.extend(at_corner.remove(&near).unwrap_or_default());
+                    }
                 }
             }
         }
@@ -581,21 +587,34 @@ fn is_stroke(rule: &Rule) -> bool {
     rule.width > 0.0 && (rule.bend.is_some() || is_slanted(rule.from, rule.to))
 }
 
-/// Whether some connected lines form a box, such as the frame around a tilted stamp. It can stand
-/// behind the text. Two lines that cross are not connected.
-fn is_box(group: &[&Rule]) -> bool {
-    let mut sides = group.iter().filter(|rule| rule.bend.is_none());
-    let Some(first) = sides.next() else {
+/// Whether some lines form a frame, such as the one around a tilted stamp. It can stand behind the
+/// text. The lines of an X are not connected, and a zigzag does not go around anything.
+fn is_frame(group: &[&Rule]) -> bool {
+    let sides = || group.iter().filter(|rule| rule.bend.is_none());
+    let Some(longest) = sides().max_by(|a, b| length(a).total_cmp(&length(b))) else {
         return false;
     };
-    let turn = |rule: &Rule| {
-        let ((a, b), (c, d)) = (along(first), along(rule));
-        (a * c + b * d).abs() / (length(first) * length(rule))
+    let size = length(longest);
+    let (x, y) = along(longest);
+    // Places along the longest side, and at a right angle to it.
+    let turned = |at: (f32, f32)| [(at.0 * x + at.1 * y) / size, (at.1 * x - at.0 * y) / size];
+    let sides: Vec<[[f32; 2]; 2]> = sides()
+        .map(|side| [turned(side.from), turned(side.to)])
+        .collect();
+    let places = |axis: usize| sides.iter().flatten().map(move |end| end[axis]);
+    let edges = [0, 1].map(|axis| {
+        (
+            places(axis).fold(f32::MAX, f32::min),
+            places(axis).fold(f32::MIN, f32::max),
+        )
+    });
+    let has_side = |axis: usize, edge: f32| {
+        let is_at_edge = |at: &[f32; 2]| (at[axis] - edge).abs() < REACH;
+        sides.iter().any(|side| side.iter().all(is_at_edge))
     };
-    let turns: Vec<f32> = sides.map(|rule| turn(rule)).collect();
-    turns.iter().all(|turn| *turn < 0.02 || *turn > 0.98)
-        && turns.iter().any(|turn| *turn < 0.02)
-        && turns.iter().any(|turn| *turn > 0.98)
+    let found = [0, 1].map(|axis| [edges[axis].0, edges[axis].1].map(|edge| has_side(axis, edge)));
+    let is_wide = edges.iter().all(|(start, end)| end - start > 2.0 * REACH);
+    is_wide && found.iter().flatten().all(|found| *found)
 }
 
 /// The area of some connected lines and the letters under them, if the page shows them across the
@@ -721,13 +740,22 @@ fn runs_through(piece: &Rule, is_curve: bool, letter: &Letter) -> bool {
     };
     let (from, to) = (place(piece.from), place(piece.to));
     let core = [(-half, half), (0.1 * letter.size, 0.5 * letter.size)];
-    (is_curve || is_slanted(from, to)) && part_inside(from, to, core).is_some()
+    // A wide stroke along the text is a highlighter. If it hid the text, the letters would be missing.
+    let is_marker = is_curve && piece.width > 0.5 * letter.size;
+    let least = if is_marker { 0.3 } else { 0.1 };
+    let is_across = is_curve && !is_marker || slant(from, to) > least;
+    is_across && part_inside(from, to, core).is_some()
 }
 
 /// Whether a line is clearly not level and not upright.
 fn is_slanted(from: (f32, f32), to: (f32, f32)) -> bool {
+    slant(from, to) > 0.1
+}
+
+/// How far a line is from level or upright. This is 0 along or up the page, and 1 halfway between.
+fn slant(from: (f32, f32), to: (f32, f32)) -> f32 {
     let (across, up) = ((to.0 - from.0).abs(), (to.1 - from.1).abs());
-    across.min(up) > 0.1 * across.max(up)
+    across.min(up) / across.max(up).max(f32::MIN_POSITIVE)
 }
 
 /// The part of the way from one point to another that is inside a box, from 0 to 1.
