@@ -306,7 +306,8 @@ fn read_group(
             }
             let to_page = path.matrix()?.multiply(to_page);
             let width = if is_stroked {
-                path.stroke_width()?.value * to_page.a().hypot(to_page.b())
+                // Without a width, the page draws the thinnest line it can.
+                (path.stroke_width()?.value * to_page.a().hypot(to_page.b())).max(0.01)
             } else {
                 0.0
             };

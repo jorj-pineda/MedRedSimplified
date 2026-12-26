@@ -38,7 +38,7 @@ pub struct Page {
     /// same as two tests.
     pub lines: Vec<Line>,
     /// Areas that a person must read on the page itself: scans, pictures, handwriting, drawn check
-    /// boxes, comments, and text that is covered, too pale, or struck out. This is one box for the whole page
+    /// boxes, comments, and text that is covered, too pale, or crossed out. This is one box for the whole page
     /// if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
     /// and other drawings count too. An area can miss small marks, and marks on top of text.
     pub unread: Vec<Bounds>,

@@ -377,8 +377,37 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
         areas.extend(words);
     }
 
+    let slopes = letters.iter().map(|letter| slope_step(letter.slope));
+    let slopes: HashSet<i32> = slopes.collect();
+    let mut other_rules = Vec::new();
+    let mut marks: Vec<Bounds> = Vec::new();
+    for group in connected(rules.iter().collect()) {
+        let Some(mut mark) = crossed_out(&group, &slopes, &letters_at, page, checks_left)? else {
+            other_rules.extend(group);
+            continue;
+        };
+        // The two lines of an X become one area.
+        spend(checks_left, marks.len())?;
+        marks.retain(|other| {
+            let is_apart = other.left > mark.right
+                || other.right < mark.left
+                || other.bottom > mark.top
+                || other.top < mark.bottom;
+            if !is_apart {
+                mark = mark.union(*other);
+            }
+            is_apart
+        });
+        marks.push(mark);
+    }
+    for mark in &marks {
+        spend(checks_left, drawing.work(*mark, 1.5))?;
+        drawing.erase(*mark, 1.5);
+    }
+    areas.extend(marks);
+
     drawing.erase_long_lines();
-    for rule in borders(&rules, letters, lines, checks_left)? {
+    for rule in borders(other_rules, &slopes, lines, checks_left)? {
         for piece in level_pieces(rule, drawing.scale) {
             let margin = 1.5 + (rule.width / 2.0).min(MOST_WIDTH);
             spend(checks_left, drawing.work(piece, margin))?;
@@ -406,58 +435,23 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
 /// crooked. Other lines can cross out a part of the page.
 /// Nothing if that takes too much work.
 fn borders<'a>(
-    rules: &'a [Rule],
-    letters: &[Letter],
+    rules: Vec<&'a Rule>,
+    slopes: &HashSet<i32>,
     lines: &[Line],
     checks_left: &mut usize,
 ) -> Option<Vec<&'a Rule>> {
-    let step = |slope: f32| (200.0 * slope).round() as i32;
-    let slopes: HashSet<i32> = letters.iter().map(|letter| step(letter.slope)).collect();
-    let is_along = |rule: &Rule| {
-        let (across, up) = (rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
-        let slope = step(if across.abs() > up.abs() {
-            up / across
-        } else {
-            -across / up
-        });
-        (slope - 1..=slope + 1).any(|slope| slopes.contains(&slope))
-    };
     // The end of a box can be round.
     let can_be_side = |rule: &Rule| {
         if rule.is_curve {
             length(rule) < 3.0 * LONG_LINE
         } else {
-            is_along(rule)
+            is_along(rule, slopes)
         }
     };
-    let sides: Vec<&Rule> = rules.iter().filter(|rule| can_be_side(rule)).collect();
-    // Ends in the same place can differ by the last bit. Positions on a page rarely fall between
-    // two of these numbers.
-    let place = |length: f32| (3.7 * length).round() as i32;
-    let ends = |rule: &Rule| [rule.from, rule.to].map(|end| (place(end.0), place(end.1)));
-    let mut at_corner: HashMap<_, Vec<usize>> = HashMap::new();
-    for (index, rule) in sides.iter().enumerate() {
-        for end in ends(rule) {
-            at_corner.entry(end).or_default().push(index);
-        }
-    }
+    let sides = rules.into_iter().filter(|rule| can_be_side(rule)).collect();
     // Lines that share their ends form boxes. A check box has only short sides and no text.
     let mut borders = Vec::new();
-    let mut is_open = vec![true; sides.len()];
-    for first in 0..sides.len() {
-        let mut group = Vec::new();
-        let mut open = vec![first];
-        while let Some(index) = open.pop() {
-            if std::mem::replace(&mut is_open[index], false) {
-                group.push(sides[index]);
-                for end in ends(sides[index]) {
-                    open.extend(at_corner.remove(&end).unwrap_or_default());
-                }
-            }
-        }
-        if group.is_empty() {
-            continue;
-        }
+    for group in connected(sides) {
         let is_long = |rule: &&Rule| !rule.is_curve && length(rule) >= LONG_LINE;
         let area = group.iter().map(|rule| box_of(rule)).reduce(Bounds::union);
         // Small boxes beside each other, for each digit of a date.
@@ -486,6 +480,116 @@ fn borders<'a>(
 fn center(area: Bounds) -> (f32, f32) {
     let (x, y) = (area.left + area.right, area.bottom + area.top);
     (x / 2.0, y / 2.0)
+}
+
+fn slope_step(slope: f32) -> i32 {
+    (200.0 * slope).round() as i32
+}
+
+/// Whether a line runs along some text of the page, or at a right angle to it.
+fn is_along(rule: &Rule, slopes: &HashSet<i32>) -> bool {
+    let (across, up) = (rule.to.0 - rule.from.0, rule.to.1 - rule.from.1);
+    let slope = slope_step(if across.abs() > up.abs() {
+        up / across
+    } else {
+        -across / up
+    });
+    (slope - 1..=slope + 1).any(|slope| slopes.contains(&slope))
+}
+
+/// Puts lines together that share their ends.
+fn connected(rules: Vec<&Rule>) -> Vec<Vec<&Rule>> {
+    // Ends in the same place can differ by the last bit. Positions on a page rarely fall between
+    // two of these numbers.
+    let place = |length: f32| (3.7 * length).round() as i32;
+    let ends = |rule: &Rule| [rule.from, rule.to].map(|end| (place(end.0), place(end.1)));
+    let mut at_corner: HashMap<_, Vec<usize>> = HashMap::new();
+    for (index, rule) in rules.iter().enumerate() {
+        for end in ends(rule) {
+            at_corner.entry(end).or_default().push(index);
+        }
+    }
+    let mut groups = Vec::new();
+    let mut is_open = vec![true; rules.len()];
+    for first in 0..rules.len() {
+        let mut group = Vec::new();
+        let mut open = vec![first];
+        while let Some(index) = open.pop() {
+            if std::mem::replace(&mut is_open[index], false) {
+                group.push(rules[index]);
+                for end in ends(rules[index]) {
+                    open.extend(at_corner.remove(&end).unwrap_or_default());
+                }
+            }
+        }
+        if !group.is_empty() {
+            groups.push(group);
+        }
+    }
+    groups
+}
+
+/// The area of some connected lines and the letters under them, if a person drew them across the
+/// text: a slash, one line of an X, or a scribble. The outer nothing means too much work.
+///
+/// Lines along the text are borders, or `is_struck_out` finds them. The sides of a filled shape can
+/// be the background of the text.
+fn crossed_out(
+    group: &[&Rule],
+    slopes: &HashSet<i32>,
+    letters: &LettersByPlace,
+    page: Bounds,
+    checks_left: &mut usize,
+) -> Option<Option<Bounds>> {
+    let mut area = group
+        .iter()
+        .map(|rule| box_of(rule))
+        .reduce(Bounds::union)?;
+    let mut is_crossing = false;
+    for rule in group {
+        if rule.width == 0.0 || !rule.is_curve && is_along(rule, slopes) {
+            continue;
+        }
+        for letter in letters.near(box_of(rule), page, checks_left)? {
+            if runs_through(rule, letter) {
+                area = area.union(letter.area);
+                is_crossing = true;
+            }
+        }
+    }
+    Some(is_crossing.then_some(area))
+}
+
+/// Whether a line crosses the middle of a letter, where all letters have ink.
+fn runs_through(rule: &Rule, letter: &Letter) -> bool {
+    let area = letter.area.turned_upright(letter.quarter_turns);
+    let line = area.bottom + letter.base;
+    let upright = |at: (f32, f32)| {
+        let at = box_of(&point(at)).turned_upright(letter.quarter_turns);
+        (at.left, at.bottom)
+    };
+    let (from, to) = (upright(rule.from), upright(rule.to));
+    let (mut start, mut end) = (0.0_f32, 1.0_f32);
+    for (from, to, low, high) in [
+        (from.0, to.0, area.left, area.right),
+        (
+            from.1,
+            to.1,
+            line + 0.1 * letter.size,
+            line + 0.5 * letter.size,
+        ),
+    ] {
+        if from == to {
+            if !(low..high).contains(&from) {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((low - from) / (to - from), (high - from) / (to - from));
+        start = start.max(a.min(b));
+        end = end.min(a.max(b));
+    }
+    start < end
 }
 
 /// Whether some lines form more than one box, in rows and columns. Then each row has a corner in each
@@ -583,6 +687,22 @@ impl<'a> LettersByPlace<'a> {
 
     fn square(length: f32) -> i32 {
         (length / Self::SIDE).floor() as i32
+    }
+
+    /// The letters that can touch an area of the page. Nothing if that takes too much work.
+    fn near(&self, area: Bounds, page: Bounds, checks_left: &mut usize) -> Option<Vec<&Letter>> {
+        let squares = |from: f32, to: f32, most: f32| {
+            Self::square(from.max(0.0)) - 1..=Self::square(to.min(most)) + 1
+        };
+        let mut found = Vec::new();
+        for column in squares(area.left, area.right, page.right) {
+            for row in squares(area.bottom, area.top, page.top) {
+                let letters = self.0.get(&(column, row)).map_or(&[][..], |found| found);
+                spend(checks_left, 1 + letters.len())?;
+                found.extend(letters);
+            }
+        }
+        Some(found)
     }
 
     /// The letters in an area of the page, also those of other words. Nothing if that takes too much
