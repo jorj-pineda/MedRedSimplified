@@ -32,10 +32,10 @@ use windows_sys::Win32::Security::Isolation::{
 };
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_FLAGS, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid,
-    FreeSid, GetAce, GetTokenInformation, NO_INHERITANCE, PSID, SECURITY_CAPABILITIES,
-    SECURITY_MAX_SID_SIZE, SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_APPCONTAINER_INFORMATION,
-    TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities,
-    TokenIsAppContainer, WinBuiltinAnyPackageSid,
+    FreeSid, GetAce, GetTokenInformation, INHERIT_ONLY_ACE, NO_INHERITANCE, PSID,
+    SECURITY_CAPABILITIES, SECURITY_MAX_SID_SIZE, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    TOKEN_APPCONTAINER_INFORMATION, TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
+    TokenAppContainerSid, TokenCapabilities, TokenIsAppContainer, WinBuiltinAnyPackageSid,
 };
 use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
 use windows_sys::Win32::System::IO::CancelSynchronousIo;
@@ -337,6 +337,8 @@ impl Rules {
                 }
                 let rule = rule.cast::<ACCESS_ALLOWED_ACE>();
                 (*rule).Header.AceType == ALLOWED
+                    // Such a rule is only for files inside a folder.
+                    && u32::from((*rule).Header.AceFlags) & INHERIT_ONLY_ACE == 0
                     && (*rule).Mask & rights == rights
                     && EqualSid((&raw mut (*rule).SidStart).cast(), sid) != 0
             })

@@ -144,5 +144,5 @@ The app starts the worker in an AppContainer without capabilities, and puts it i
 - **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files. It opens no PDF where that is impossible, such as on many USB sticks, network drives, and read-only disks.
 - **There is no test for DNS**, because Windows answers for the computer's own name even in the sandbox. A real lookup was blocked in [the earlier experiment](../../../docs/network-blocking.md#windows-server-2025).
 - **No test asks Windows to open a link.** The shell test starts `curl` through the same function.
-- **An AppContainer can still read system files** and talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.
+- **An AppContainer can still read system files**, and files that the user or a program has opened to every container. It can also talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.
 - **Not measured:** memory on Windows, and the time to read and draw documents there.
