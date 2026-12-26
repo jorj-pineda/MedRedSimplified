@@ -18,9 +18,6 @@ rewriting = { path = "crates/rewriting" }
 rfd = { version = "0.18.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.13.1", features = [] }
-
-# On Windows, the reader still runs inside the app.
-[target.'cfg(target_os = "macos")'.dependencies]
 worker = { path = "crates/worker" }
 
 [dev-dependencies]

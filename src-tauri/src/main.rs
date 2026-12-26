@@ -20,7 +20,6 @@ use tauri::{Manager, RunEvent, Window, WindowEvent, Wry};
 use translation::Translator;
 
 fn main() {
-    #[cfg(target_os = "macos")]
     reader::serve_if_asked();
 
     let builder = tauri::Builder::default();

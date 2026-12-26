@@ -1,6 +1,6 @@
 # Sandboxed PDF worker
 
-This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. **The app uses it on macOS.** The worker also runs in a sandbox on Windows, but the app does not use it there yet. [Windows](#windows) lists what differs. Everything else on this page is about macOS, unless it says otherwise.
+This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. The app uses it on macOS and Windows. [Windows](#windows) lists what differs. Everything else on this page is about macOS, unless it says otherwise.
 
 The app does not ship a second program. It starts itself again with `--read-pdfs`, and [`reader.rs`](../../src/reader.rs) answers with the code of this crate before anything else in `main`. The programs in `src/bin/` are for tests and measurements. `medred-worker` does the same as the app with `--read-pdfs`, and only the others can choose another profile.
 
@@ -51,7 +51,7 @@ The app also refuses page sizes that are not between 0 and 14,400 points, boxes 
 - **The sandbox does not close connections that exist when it starts.** Every program starts with a few open connections to macOS services. One of them, for Darwin notifications, passes 64 bits at a time to any program on the same Mac, but not to the network. `deny default` did not stop it. The app now takes away the port that leads to these services before the worker program starts, and the notification no longer arrives. The app's check cannot see this step.
 - **Do not block Mach messages in the profile.** That also stops notifications, but macOS uses the same calls to manage memory. The worker crashed after it read 200 dense pages.
 - **`(deny default)` alone gives wrong pages without an error.** PDFium looks for system fonts when a PDF first needs one. If it cannot read them, a Chinese test page is blank. By hand, we also saw text positions change in both fixtures.
-- **PDFium remembers fonts between documents.** A PDF with an unknown font looked different after other PDFs were opened in the same process. The app has this problem on Windows. One worker for each document avoids it. No test covers this.
+- **PDFium remembers fonts between documents.** A PDF with an unknown font looked different after other PDFs were opened in the same process. One worker for each document avoids it. No test covers this.
 - **Damage inside a page is still silent.** One damaged PDF opened with 91 fields instead of 316, the same as a direct call.
 
 ## Smallest profile for PDFium
@@ -108,14 +108,15 @@ The app starts the worker in an AppContainer without capabilities, and puts it i
 - **Time limits, cancelling, and errors** work as on macOS. They also work if another program holds a copy of a pipe. Windows itself refuses more than 1 GB of memory.
 - **The worker ends with the app**, also while PDFium is busy.
 - **Several apps can start their first worker at once.** Windows returned errors for this before the app used a lock.
+- **The real app program works as the worker too.** Its tests passed by hand as a release build as well, which CI does not repeat. That build was ready for a document after about 22 ms (12 starts), including the check of its file permissions.
 
 **What needs care:**
 
 - **Nobody has run this on Windows 11**, on a slow computer, with an installer, or as a user without administrator rights. GitHub's machine uses an administrator.
 - **Windows keeps a folder and settings for the container** in `AppData\Local\Packages` and the registry. They hold no document text, but an uninstaller should delete them.
 - **The tests try selected routes,** like on macOS. They do not prove that no other route exists.
-- **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files.
+- **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files. If it may not do that, it opens no PDF.
 - **There is no test for DNS**, because Windows answers for the computer's own name even in the sandbox. A real lookup was blocked in [the earlier experiment](../../../docs/network-blocking.md#windows-server-2025).
 - **No test asks Windows to open a link.** The shell test starts `curl` through the same function.
 - **An AppContainer can still read system files** and talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.
-- **Not measured:** time and memory on Windows.
+- **Not measured:** memory on Windows, and the time to read and draw documents there.
