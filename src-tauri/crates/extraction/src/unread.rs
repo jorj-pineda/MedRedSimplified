@@ -588,7 +588,8 @@ fn is_stroke(rule: &Rule) -> bool {
 }
 
 /// Whether some lines form a frame, such as the one around a tilted stamp. It can stand behind the
-/// text. The lines of an X are not connected, and a zigzag does not go around anything.
+/// text. Its middle is free. The lines of an X are not connected, and a zigzag does not go around
+/// anything.
 fn is_frame(group: &[&Rule]) -> bool {
     let sides = || group.iter().filter(|rule| rule.bend.is_none());
     let Some(longest) = sides().max_by(|a, b| length(a).total_cmp(&length(b))) else {
@@ -614,7 +615,23 @@ fn is_frame(group: &[&Rule]) -> bool {
     };
     let found = [0, 1].map(|axis| [edges[axis].0, edges[axis].1].map(|edge| has_side(axis, edge)));
     let is_wide = edges.iter().all(|(start, end)| end - start > 2.0 * REACH);
-    is_wide && found.iter().flatten().all(|found| *found)
+    if !is_wide || !found.iter().flatten().all(|found| *found) {
+        return false;
+    }
+    // A scribble, or a slash that starts at a corner, goes through the middle. A line between two
+    // parts of a stamp does too, but it runs along the sides.
+    let middle = edges.map(|(start, end)| {
+        let third = (end - start) / 3.0;
+        (start + third, end - third)
+    });
+    let is_through = |piece: &Rule| {
+        let ([x1, y1], [x2, y2]) = (turned(piece.from), turned(piece.to));
+        let (across, up) = ((x2 - x1).abs(), (y2 - y1).abs());
+        let is_along = across.min(up) <= 0.1 * across.max(up);
+        !is_along && part_inside((x1, y1), (x2, y2), middle).is_some()
+    };
+    let mut pieces = group.iter().flat_map(|rule| straight_pieces(rule));
+    !pieces.any(|piece| is_through(&piece))
 }
 
 /// The area of some connected lines and the letters under them, if the page shows them across the
