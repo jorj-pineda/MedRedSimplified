@@ -94,7 +94,8 @@ Items marked "planned" do not exist yet.
 │   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together
 │   │                     and the line that each part depends on, doses.rs, which finds the lines about a medicine that do not
 │   │                     say if the reader still takes it, translation.rs, which loads the model and sends each verified
-│   │                     translation, and closing.rs, which asks before the window closes
+│   │                     translation, closing.rs, which asks before the window closes, and development.rs, a test that
+│   │                     reports what the reader finds in the development documents
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
@@ -117,8 +118,9 @@ Items marked "planned" do not exist yet.
 │   └── views/            Document and page views, the translation of a page, and the question before closing. Planned: checklist view
 ├── tests/
 │   ├── check-boxes.json  Marks that the Rust and frontend tests both read
+│   ├── development/      Invented whole documents with expected answers, to find problems in the reader
 │   └── fixtures/         Synthetic discharge summary and lab report, with expected values and fake scans
-├── scripts/              CI checks, the PDFium and OCR downloads, and the test document generator
+├── scripts/              CI checks, the PDFium and OCR downloads, and the generators of the test and development documents
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
@@ -196,6 +198,12 @@ To change the test documents or the fake scans, edit `scripts/make-fixtures.py`,
 
 ```bash
 uv run scripts/make-fixtures.py # Write the PDFs, fake scans, expected text, and expected values
+```
+
+To see what the reader gets right and wrong in the [development documents](tests/development/README.md), run this from `src-tauri/`. The [baseline](docs/development-baseline.md) explains the report. To change the documents, edit `scripts/make-development-documents.py`, and run it with `uv run` from the repository root:
+
+```bash
+cargo test --locked --bin medred-simplified development -- --nocapture
 ```
 
 Mark a command as working only after the pull request that makes it work lands.
