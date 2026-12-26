@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use pdfium_render::prelude::*;
 
-use crate::rules::{Rule, Rules, spend};
+use crate::rules::{Rule, Rules, hide_strokes, spend};
 use crate::{Bounds, Line, Token, UNKNOWN_CHARACTER};
 
 /// Pixels for each point, on pages up to this many pixels wide and high.
@@ -39,6 +39,9 @@ const CELL: usize = 6;
 /// A drawn line is checked in pieces of this many pixels.
 const PIECE: usize = 24;
 
+/// A piece of a line is visible if more than this part of it is. Its dashes can be far apart.
+const SHOWN: f32 = 0.1;
+
 /// A page with more areas counts as one unread area.
 const MOST_AREAS: usize = 100;
 
@@ -51,28 +54,43 @@ pub struct Drawing {
     page: Bounds,
     /// Red, green and blue.
     colors: Vec<[u8; 3]>,
+    /// The colors of the page without its lines. Empty if no line can cross out text.
+    without_lines: Vec<[u8; 3]>,
     /// The difference between each pixel and the ones before it.
     ink: Vec<u8>,
 }
 
+/// The width, the height, and the colors of the drawn page.
+fn draw(page: &PdfPage, scale: f32) -> Result<(usize, usize, Vec<[u8; 3]>), PdfiumError> {
+    let pixels = |length: f32| (length * scale).round().max(1.0) as i32;
+    let size = PdfRenderConfig::new()
+        .set_fixed_size(pixels(page.width().value), pixels(page.height().value))
+        // Notes that a reader program adds are listed on their own.
+        .render_annotations(false);
+    let bitmap = page.render_with_config(&size)?;
+    let bytes = bitmap.as_rgba_bytes();
+    let pixels = bytes.as_chunks::<4>().0.iter();
+    let colors = pixels.map(|pixel| [pixel[0], pixel[1], pixel[2]]);
+    Ok((
+        bitmap.width() as usize,
+        bitmap.height() as usize,
+        colors.collect(),
+    ))
+}
+
 impl Drawing {
-    pub fn new(page: &PdfPage) -> Result<Self, PdfiumError> {
+    /// Draws the page with and without its lines. This hides the lines in the copy of the page in
+    /// memory, if some of them can cross out text.
+    pub fn new(page: &mut PdfPage, rules: Option<&[Rule]>) -> Result<Self, PdfiumError> {
         let (page_width, page_height) = (page.width().value, page.height().value);
         let scale = SCALE.min(MOST_PIXELS / page_width.max(page_height));
-        let pixels = |length: f32| (length * scale).round().max(1.0) as i32;
-        let size = PdfRenderConfig::new()
-            .set_fixed_size(pixels(page_width), pixels(page_height))
-            // Notes that a reader program adds are listed on their own.
-            .render_annotations(false);
-        let bitmap = page.render_with_config(&size)?;
-        let (width, height) = (bitmap.width() as usize, bitmap.height() as usize);
-        let bytes = bitmap.as_rgba_bytes();
-        let colors: Vec<[u8; 3]> = bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|pixel| [pixel[0], pixel[1], pixel[2]])
-            .collect();
+        let (width, height, colors) = draw(page, scale)?;
+        let without_lines = if rules.is_some_and(|rules| rules.iter().any(is_stroke)) {
+            hide_strokes(page)?;
+            draw(page, scale)?.2
+        } else {
+            Vec::new()
+        };
         let difference = |a: usize, b: usize| difference(colors[a], colors[b]);
         let mut ink = vec![0; width * height];
         for y in 1..height {
@@ -87,6 +105,7 @@ impl Drawing {
             scale,
             page: whole(page_width, page_height),
             colors,
+            without_lines,
             ink,
         })
     }
@@ -126,41 +145,29 @@ impl Drawing {
         })
     }
 
-    fn color_at(&self, (x, y): (f32, f32)) -> Option<[u8; 3]> {
+    fn color_at(&self, at: (f32, f32)) -> Option<[u8; 3]> {
+        self.pixel_at(at).map(|at| self.colors[at])
+    }
+
+    fn pixel_at(&self, (x, y): (f32, f32)) -> Option<usize> {
         let (column, row) = (x * self.scale, (self.page.top - y) * self.scale);
         let is_on_page =
             (0.0..self.width as f32).contains(&column) && (0.0..self.height as f32).contains(&row);
-        is_on_page.then(|| self.colors[row as usize * self.width + column as usize])
+        is_on_page.then(|| row as usize * self.width + column as usize)
     }
 
-    /// Whether a person can see this line. The letters that it crosses can have the same color, but
-    /// they leave gaps.
+    /// Whether a person can see this line. It is visible if the page looks different without it. The
+    /// letters that it crosses can hide a part of it.
     fn shows_line(&self, line: &Rule) -> bool {
-        let length = length(line);
-        let steps = self.steps(length);
+        let steps = self.steps(length(line));
         let (across, up) = (line.to.0 - line.from.0, line.to.1 - line.from.1);
-        let beside = line.width / 2.0 + 2.0 / self.scale;
-        let colors = |side: f32| -> Vec<[u8; 3]> {
-            let points = (0..steps).map(|step| {
-                let part = (step as f32 + 0.5) / steps as f32;
-                let away = side * beside / length;
-                (
-                    line.from.0 + part * across - away * up,
-                    line.from.1 + part * up + away * across,
-                )
-            });
-            points.filter_map(|at| self.color_at(at)).collect()
-        };
-        let (on_line, left, right) = (colors(0.0), colors(1.0), colors(-1.0));
-        let Some(background) = most_common(left.iter().chain(&right).copied()) else {
-            return false;
-        };
-        let ink = |colors: &[[u8; 3]]| 1.0 - share(colors, background);
-        // The letters around a dashed line can leave gaps like its own.
-        let is_solid = line.inked == 1.0;
-        let is_darker = ink(&on_line) - ink(&left).max(ink(&right)) > 0.2;
-        // Soft ends can hide a pixel.
-        ink(&on_line) >= 0.95 * line.inked && (is_solid || is_darker)
+        let points = (0..steps).filter_map(|step| {
+            let part = (step as f32 + 0.5) / steps as f32;
+            self.pixel_at((line.from.0 + part * across, line.from.1 + part * up))
+        });
+        let changed =
+            points.filter(|at| difference(self.colors[*at], self.without_lines[*at]) > INK);
+        changed.count() as f32 > SHOWN * steps as f32
     }
 
     /// How many pixels a line of this length has.
@@ -415,6 +422,9 @@ fn find_areas(shown: Shown) -> Option<Vec<Bounds>> {
     let watermark_size = WATERMARK_SIZE.max(WATERMARK_RATIO * small_size);
     let mut marks: Vec<Bounds> = Vec::new();
     for group in connected(strokes.iter().collect()) {
+        if is_box(&group) {
+            continue;
+        }
         let mark = crossed_out(&group, &letters_at, watermark_size, &drawing, checks_left)?;
         let Some(mut mark) = mark else {
             continue;
@@ -571,6 +581,23 @@ fn is_stroke(rule: &Rule) -> bool {
     rule.width > 0.0 && (rule.bend.is_some() || is_slanted(rule.from, rule.to))
 }
 
+/// Whether some connected lines form a box, such as the frame around a tilted stamp. It can stand
+/// behind the text. Two lines that cross are not connected.
+fn is_box(group: &[&Rule]) -> bool {
+    let mut sides = group.iter().filter(|rule| rule.bend.is_none());
+    let Some(first) = sides.next() else {
+        return false;
+    };
+    let turn = |rule: &Rule| {
+        let ((a, b), (c, d)) = (along(first), along(rule));
+        (a * c + b * d).abs() / (length(first) * length(rule))
+    };
+    let turns: Vec<f32> = sides.map(|rule| turn(rule)).collect();
+    turns.iter().all(|turn| *turn < 0.02 || *turn > 0.98)
+        && turns.iter().any(|turn| *turn < 0.02)
+        && turns.iter().any(|turn| *turn > 0.98)
+}
+
 /// The area of some connected lines and the letters under them, if the page shows them across the
 /// text: a slash, one line of an X, or a scribble. The outer nothing means too much work.
 fn crossed_out(
@@ -599,7 +626,7 @@ fn crossed_out(
     let mut area: Option<Bounds> = None;
     let mut is_crossing = false;
     for (piece, crossed) in pieces {
-        spend(checks_left, 3 * drawing.steps(length(&piece)))?;
+        spend(checks_left, drawing.steps(length(&piece)))?;
         if drawing.shows_line(&piece) {
             is_crossing |= crossed.is_some();
             for shown in [Some(box_of(&piece)), crossed].into_iter().flatten() {
@@ -612,8 +639,6 @@ fn crossed_out(
 
 /// The part of a line on the page, as straight pieces of a few letters each.
 fn short_pieces(rule: &Rule, drawing: &Drawing) -> Vec<Rule> {
-    // The gaps between dashes look like those between letters, unless there are many of them.
-    let longest = if rule.inked < 1.0 { 3 * PIECE } else { PIECE };
     let mut pieces = Vec::new();
     for piece in straight_pieces(rule) {
         let page = drawing.page;
@@ -623,7 +648,7 @@ fn short_pieces(rule: &Rule, drawing: &Drawing) -> Vec<Rule> {
         };
         let count = drawing
             .steps(length(&piece) * (end - start))
-            .div_ceil(longest);
+            .div_ceil(PIECE);
         let at = |step: usize| {
             let part = start + (end - start) * step as f32 / count as f32;
             let between = |from: f32, to: f32| from + part * (to - from);
@@ -772,9 +797,12 @@ fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
             to: at(step + 1),
             bend: None,
             width: 0.0,
-            inked: 1.0,
         })
     })
+}
+
+fn along(rule: &Rule) -> (f32, f32) {
+    (rule.to.0 - rule.from.0, rule.to.1 - rule.from.1)
 }
 
 fn length(rule: &Rule) -> f32 {
@@ -796,7 +824,6 @@ fn point(at: (f32, f32)) -> Rule {
         to: at,
         bend: None,
         width: 0.0,
-        inked: 1.0,
     }
 }
 

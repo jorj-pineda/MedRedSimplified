@@ -2545,7 +2545,11 @@ const MEDICINES: &str = "BT 0 g /F1 10 Tf 14 TL 60 700 Td (Take Zorvexa 5 mg BID
 
 /// The first word of each medicine that has an unread area over some of its words.
 fn marked_medicines(drawn: &str) -> Vec<String> {
-    let page = &read(&small_pdf(&format!("{MEDICINES}{drawn}")))[0];
+    marked_between("", drawn)
+}
+
+fn marked_between(below: &str, above: &str) -> Vec<String> {
+    let page = &read(&small_pdf(&format!("q {below} Q {MEDICINES} {above}")))[0];
     let is_marked = |token: &Token| {
         let word = token.bounds;
         page.unread.iter().any(|area| {
@@ -2633,6 +2637,16 @@ fn finds_medicines_that_are_crossed_out() {
     ] {
         assert_eq!(marked_medicines(drawn), expected, "{name}");
     }
+}
+
+#[test]
+fn finds_a_slash_in_a_group() {
+    // The group draws everything at half the size.
+    let commands = format!("1 0 0 1 -90 -480 cm {MEDICINES} 55 652 m 190 712 l S");
+    let page = &read(&sloped(&commands, 0.0, true))[0];
+    assert_eq!(page.lines.len(), 4);
+    let is_whole = |area: &Bounds| area.right - area.left > 60.0 && area.top - area.bottom > 25.0;
+    assert!(page.unread.iter().any(is_whole));
 }
 
 #[test]
@@ -2767,6 +2781,81 @@ fn does_not_take_letters_for_a_line_that_the_page_does_not_show() {
             x + across
         ));
         assert!(read(&pdf)[0].unread.is_empty(), "{x} {across}");
+    }
+}
+
+#[test]
+fn does_not_take_lines_behind_the_text_for_a_mark() {
+    let gradient: String = (0..50)
+        .map(|band| {
+            let color = 0.2 + 0.016 * band as f32;
+            format!("{color} {color} 1 rg {} 645 4 100 re f ", 50 + 4 * band)
+        })
+        .collect();
+    let clipped = "0 730 612 62 re W n";
+    let frame = |size: i32, width: i32, height: i32, text: &str| {
+        format!(
+            ".866 .5 -.5 .866 60 640 cm .88 G .88 g 1.5 w 0 0 {width} {height} re S
+            BT /Bold {size} Tf 15 8 Td ({text}) Tj ET"
+        )
+    };
+    for (name, below) in [
+        (
+            "an open shape with a color",
+            ".9 .95 1 rg 0 G 40 652 m 20 730 l 200 730 l 170 712 l B".to_string(),
+        ),
+        (
+            "an open banner",
+            ".88 .94 1 rg .2 .4 .7 RG 40 650 m 40 730 l 220 730 l 220 710 190 710 180 712 c B"
+                .to_string(),
+        ),
+        (
+            "a clipped line at the edge of a color",
+            format!("q .9 g 50 645 200 58 re f Q {clipped} 55 695 m 190 710 l S"),
+        ),
+        (
+            "a covered line at the edge of a color",
+            "55 695 m 190 710 l S 1 g 50 703 200 20 re f .9 g 50 645 200 58 re f".to_string(),
+        ),
+        (
+            "a wide clipped line on a gradient",
+            format!("{gradient} {clipped} 20 w 55 652 m 190 712 l S"),
+        ),
+        ("a framed stamp", frame(34, 180, 42, "DRAFT")),
+        ("a small framed stamp", frame(22, 130, 30, "COPY")),
+    ] {
+        assert_eq!(marked_between(&below, ""), [""; 0], "{name}");
+    }
+}
+
+#[test]
+fn finds_marks_on_colors_and_dense_marks() {
+    let all = ["Zorvexa", "Aspirin", "Lisinopril", "Metoprolol"];
+    let rows = ".92 g 50 695 200 14 re f 50 667 200 14 re f";
+    let zigzag = |step: f32| {
+        let peak = |at: i32| {
+            let x = 52.0 + step * at as f32;
+            format!("{x} 685 l {} 694 l ", x + step / 2.0)
+        };
+        let peaks: String = (0..(120.0 / step) as i32).map(peak).collect();
+        format!("2 w 52 685 m {peaks} S")
+    };
+    let slash = "55 652 m 190 712 l S";
+    for (name, below, above, expected) in [
+        ("a slash on rows", rows, slash.to_string(), &all[..]),
+        ("dashes on rows", rows, format!("[3] 0 d {slash}"), &all),
+        ("dots on rows", rows, format!("[2 4] 0 d {slash}"), &all),
+        ("long dashes", "", format!("[18] 18 d {slash}"), &all),
+        ("a dense zigzag", "", zigzag(1.8), &all[1..2]),
+        ("a zigzag", "", zigzag(3.0), &all[1..2]),
+        (
+            "a line that the page stretches",
+            "",
+            "q 1 0 0 10 0 0 cm 55 65.2 m 190 71.2 l S Q".to_string(),
+            &all,
+        ),
+    ] {
+        assert_eq!(marked_between(below, &above), expected, "{name}");
     }
 }
 

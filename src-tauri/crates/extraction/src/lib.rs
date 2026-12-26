@@ -222,8 +222,9 @@ fn open_error(error: PdfiumError) -> PdfError {
 fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, PdfiumError> {
     let (width, height) = (page.width().value, page.height().value);
     let drawn = Placement::on_drawn_page(page)?;
-    // The steps below change the copy of the page in memory.
-    let drawing = Drawing::new(page);
+    let rules = rules::read_rules(page, checks_left)?;
+    // This and the steps below change the copy of the page in memory.
+    let drawing = Drawing::new(page, rules.as_deref());
     let page_turns = match page.rotation()? {
         PdfPageRenderRotation::None => 0,
         PdfPageRenderRotation::Degrees90 => 1,
@@ -232,7 +233,6 @@ fn read_page(page: &mut PdfPage, checks_left: &mut usize) -> Result<Page, Pdfium
     };
     repeats::keep_repeated_text(page);
     order::number_text(page)?;
-    let rules = rules::read_rules(page, checks_left)?;
     let mut lines = Vec::new();
     let mut letters = Vec::new();
     // The fields go with the first text only.
