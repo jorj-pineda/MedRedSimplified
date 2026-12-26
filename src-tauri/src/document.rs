@@ -270,7 +270,7 @@ pub mod tests {
 
     pub static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
         // Cargo also builds the app for the test in the `tests` folder.
-        let app = build_folder().join("medred-simplified");
+        let app = build_folder().join(PROGRAM);
         let reader = Reader::new(app, build_folder().join(library_name()));
         Mutex::new(Documents::new(reader))
     });
@@ -278,6 +278,12 @@ pub mod tests {
     /// Reads in this process, for tests that do not need `Documents`.
     static DIRECT: LazyLock<PdfReader> =
         LazyLock::new(|| PdfReader::load(&build_folder().join(library_name())).unwrap());
+
+    const PROGRAM: &str = if cfg!(windows) {
+        "medred-simplified.exe"
+    } else {
+        "medred-simplified"
+    };
 
     /// The folder with the PDFium copy that ships with the app. It is somewhere above the test
     /// program. How far above depends on the version of Cargo.
@@ -774,7 +780,6 @@ trailer <</Root 1 0 R>>
     }
 
     /// The `worker` crate tests that stopping also works in the middle of a document.
-    #[cfg(target_os = "macos")]
     #[test]
     fn closing_a_document_stops_its_process() {
         let documents = DOCUMENTS.lock().unwrap();
@@ -797,15 +802,12 @@ trailer <</Root 1 0 R>>
             let documents = Documents::new(Reader::new(program, library));
             documents.open(&fixture("lab-report.pdf")).err()
         };
-        let app = build_folder().join("medred-simplified");
+        let app = build_folder().join(PROGRAM);
         let missing = || PathBuf::from("/no/such/file");
         let expected = Some(OpenError::ReaderUnavailable);
         assert_eq!(error(app, missing()), expected);
-        #[cfg(target_os = "macos")]
-        {
-            let library = build_folder().join(library_name());
-            assert_eq!(error(missing(), library), expected);
-        }
+        let library = build_folder().join(library_name());
+        assert_eq!(error(missing(), library), expected);
     }
 
     #[test]

@@ -23,7 +23,7 @@ Check a box only when the work lands on the default branch. Link the evidence fo
 - [x] macOS and Windows CI checks builds, tests, licenses and networking dependencies. Windows automation checks the window title.
 - [x] Pick or drop a PDF, limit it to 100 MB and 200 pages, and render each page beside its extracted text.
 - [x] Read text and positions with PDFium. Warn about hidden characters, missing text and unreadable files. Compare both synthetic PDFs with expected text and values in [extraction tests](src-tauri/crates/extraction/tests/pdf.rs).
-- [x] On macOS, read and draw each PDF in its own process, which can reach only system fonts. Refuse the PDF if the sandbox does not work. Windows has no such process yet. See the [worker results](src-tauri/crates/worker/README.md).
+- [x] Read and draw each PDF in its own process, without access to the user's files or the network. Refuse the PDF if the sandbox does not work. Nobody has tested this on Windows 11 yet. See the [worker results](src-tauri/crates/worker/README.md).
 - [x] Mark values, dates, frequencies and known medicines in the text. Explain them in English or Spanish, or say that they are not clear. Select one to see its place on the page.
 - [x] Ask before an open document closes or is replaced, and before the window closes. Keep the old document when a new file does not open. The app does not ask when the reader logs out, shuts down, or chooses "Quit" in the macOS Dock menu.
 - [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader does not use the checklist or the OCR.
