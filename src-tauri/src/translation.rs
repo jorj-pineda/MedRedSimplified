@@ -497,7 +497,7 @@ mod tests {
             translator.translate_page(&documents, document, 0, request, send);
             sent.into_inner()
         };
-        let first = documents.open(&fixture("lab-report.pdf")).unwrap().id;
+        let first = documents.open_now(&fixture("lab-report.pdf")).unwrap().id;
         translator.start(1);
         assert_eq!(run(first, 1), [json!({ "stage": "noModel" })]);
         // The reader stopped this one.
@@ -509,7 +509,7 @@ mod tests {
         assert_eq!(run(first, 1), [loading, failed]);
 
         let second = documents
-            .open(&fixture("discharge-summary.pdf"))
+            .open_now(&fixture("discharge-summary.pdf"))
             .unwrap()
             .id;
         assert!(run(first, 1).is_empty());
@@ -547,7 +547,7 @@ mod tests {
     fn translates_exactly_the_lines_that_the_interface_groups() {
         let documents = DOCUMENTS.lock().unwrap();
         for name in ["discharge-summary.pdf", "lab-report.pdf"] {
-            let view = documents.open(&fixture(name)).unwrap();
+            let view = documents.open_now(&fixture(name)).unwrap();
             let english = documents.english(view.id).unwrap();
             // What the interface receives.
             let view = serde_json::to_value(&view).unwrap();
@@ -579,7 +579,7 @@ mod tests {
     fn chooses_what_to_translate_in_the_test_documents() {
         let documents = DOCUMENTS.lock().unwrap();
         let id = documents
-            .open(&fixture("discharge-summary.pdf"))
+            .open_now(&fixture("discharge-summary.pdf"))
             .unwrap()
             .id;
         let english = documents.english(id).unwrap();
@@ -603,7 +603,7 @@ mod tests {
         assert_eq!(kept[0], "Call your doctor if you have");
 
         // The rows and headers of the lab tables stay in the original.
-        let id = documents.open(&fixture("lab-report.pdf")).unwrap().id;
+        let id = documents.open_now(&fixture("lab-report.pdf")).unwrap().id;
         let english = documents.english(id).unwrap();
         let kept = texts(&english, 0, false);
         assert_eq!(kept.len(), 21);
@@ -611,7 +611,7 @@ mod tests {
         assert!(kept.iter().all(is_row));
 
         // A marked and an empty check box.
-        let id = documents.open(&fixture("form-fields.pdf")).unwrap().id;
+        let id = documents.open_now(&fixture("form-fields.pdf")).unwrap().id;
         let english = documents.english(id).unwrap();
         let kept = texts(&english, 0, false);
         for item in ["Do not drive for 48 hours.", "Stay in bed for 3 days."] {

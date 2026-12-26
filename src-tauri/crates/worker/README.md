@@ -86,8 +86,7 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 
 ## What the app still needs
 
-- A button that cancels opening. Closing the window already stops it. If the page reloads or crashes while a PDF opens, the PDF still opens in the background, and the user does not see it.
-- Its own messages for a PDF that takes too long, for one that is too large to read, and for a sandbox that does not work. Today they look like a damaged file or a missing part of the app.
+- Its own message for a PDF that has too much text or needs too much memory. Today the app says that the file may be damaged.
 - After a worker stops while it draws a page, every other page of that document also has no image until the user opens it again.
 
 ## Guesses: llama.cpp with Metal
