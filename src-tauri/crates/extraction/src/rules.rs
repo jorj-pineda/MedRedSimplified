@@ -109,8 +109,6 @@ pub struct Rule {
     pub bend: Option<[(f32, f32); 2]>,
     /// How wide the page draws it. The sides of a filled shape have no width.
     pub width: f32,
-    /// Which part of the line has ink, from 0 to 1. The gaps of a dashed line have none.
-    pub inked: f32,
 }
 
 impl Rule {
@@ -313,18 +311,11 @@ fn read_group(
             } else {
                 0.0
             };
-            let dashes: Vec<f32> = path
-                .dash_array()
-                .unwrap_or_default()
-                .iter()
-                .map(|dash| dash.value)
-                .collect();
             let look = Rule {
                 from: (0.0, 0.0),
                 to: (0.0, 0.0),
                 bend: None,
                 width,
-                inked: inked_part(&dashes),
             };
             read_path(path, is_filled, look, to_page, rules);
         }
@@ -332,18 +323,24 @@ fn read_group(
     Ok(true)
 }
 
-/// Which part of a line with these dashes and gaps has ink. A line without them has ink everywhere.
-fn inked_part(dashes: &[f32]) -> f32 {
-    let ink: f32 = dashes.iter().step_by(2).sum();
-    let all: f32 = dashes.iter().sum();
-    // With an odd number of lengths, dashes and gaps change places each time.
-    if all <= 0.0 {
-        1.0
-    } else if dashes.len() % 2 == 1 {
-        0.5
-    } else {
-        ink / all
+/// Leaves out the lines around and through things when the page is drawn again. This changes the copy
+/// of the page in memory.
+pub fn hide_strokes(page: &mut PdfPage) -> Result<(), PdfiumError> {
+    page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
+    hide_in(page.objects().iter())
+}
+
+fn hide_in(objects: PdfPageObjectsIterator) -> Result<(), PdfiumError> {
+    for mut object in objects {
+        if let Some(group) = object.as_x_object_form_object() {
+            hide_in(group.iter())?;
+        } else if let Some(path) = object.as_path_object_mut()
+            && path.is_stroked()?
+        {
+            path.set_fill_and_stroke_mode(path.fill_mode()?, false)?;
+        }
     }
+    Ok(())
 }
 
 /// Adds the sides of a path. Each one looks like this line.
