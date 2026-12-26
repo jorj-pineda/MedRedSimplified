@@ -133,6 +133,8 @@ struct Shown {
     tokens: Vec<ShownToken>,
     values: Vec<ShownValue>,
     unread: Vec<Vec<Bounds>>,
+    /// The text of each page that the app leaves out. A note on the page tells about it.
+    hidden: Vec<Vec<Bounds>>,
 }
 
 impl Shown {
@@ -146,9 +148,16 @@ impl Shown {
             tokens: Vec::new(),
             values: Vec::new(),
             unread: pages.iter().map(|page| page.unread.clone()).collect(),
+            hidden: Vec::new(),
         };
         for (number, (page, view)) in pages.iter().zip(views).enumerate() {
             let page_start = shown.text.len();
+            let tokens = page.lines.iter().flat_map(|line| &line.tokens);
+            let hidden = tokens.filter(|token| token.hidden);
+            shown
+                .hidden
+                .push(hidden.map(|token| token.bounds).collect());
+            assert_eq!(view.has_hidden_text, !shown.hidden[number].is_empty());
             // The view leaves out the same lines.
             let lines = page
                 .lines
@@ -203,6 +212,13 @@ impl Shown {
             |value: &ShownValue| value.spanish.is_none() && overlap(&value.range, place);
         self.values.iter().any(is_unclear)
             || self.text[self.line_of(place)].contains(UNKNOWN_CHARACTER)
+    }
+
+    /// Whether the app marks that it left something out in a line with these words.
+    fn has_gap_beside(&self, words: &str, page: Range<usize>) -> bool {
+        places(&self.text, words, page)
+            .iter()
+            .any(|place| self.text[self.line_of(place)].contains(UNKNOWN_CHARACTER))
     }
 
     /// Whether the reader found a doubt here that the app does not show yet.
@@ -544,6 +560,13 @@ impl Comparison<'_> {
                             self.mark(word),
                             Some(self.shown.line_of(word)),
                         ),
+                        None if owner.is_some_and(|owner| {
+                            let page = self.shown.pages[value.page - 1].clone();
+                            self.shown.has_gap_beside(owner, page)
+                        }) =>
+                        {
+                            (Outcome::Missing, Mark::Shown, None)
+                        }
                         None if self.has_every_word(value) => (Outcome::Split, Mark::None, None),
                         None => (Outcome::Missing, Mark::None, None),
                     }
@@ -688,13 +711,24 @@ impl Comparison<'_> {
                 .iter()
                 .any(|mark| text.contains(mark));
             for area in &answers.unread {
-                let is_shown = text.is_empty() || area.what.contains("check box") && has_box_note;
+                let is_inside = |bounds: &Bounds| is_middle_inside(bounds, &area.bounds());
+                let inside = self
+                    .shown
+                    .tokens
+                    .iter()
+                    .filter(|token| token.page == page && is_inside(&token.bounds));
+                let mut inside = inside.map(|token| &self.shown.text[token.range.clone()]);
+                let has_gap = inside.any(|word| word.contains(UNKNOWN_CHARACTER));
+                let is_left_out = has_gap || self.shown.hidden[page].iter().any(is_inside);
+                let is_shown = text.is_empty()
+                    || is_left_out
+                    || area.what.contains("check box") && has_box_note;
                 let words: Vec<Bounds> = self
                     .shown
                     .tokens
                     .iter()
                     .filter(|token| token.page == page)
-                    .filter(|token| is_middle_inside(&token.bounds, &area.bounds()))
+                    .filter(|token| is_inside(&token.bounds))
                     .map(|token| token.bounds)
                     .collect();
                 report.unread.push(UnreadArea {
@@ -932,10 +966,16 @@ fn reports_what_the_reader_finds_in_the_development_documents() {
     for report in &reports {
         let name = &report.name;
         let has = |outcome| report.findings.iter().any(|found| found.outcome == outcome);
-        assert!(!has(Outcome::Missing), "{name} misses a value");
+        let is_missing =
+            |found: &Finding| found.outcome == Outcome::Missing && found.mark != Mark::Shown;
+        assert!(
+            !report.findings.iter().any(is_missing),
+            "{name} misses a value"
+        );
         assert!(!has(Outcome::Wrong), "{name} has a wrong value");
         assert!(report.wrong_dates.is_empty(), "{name}: date order");
-        for area in report.unread.iter().filter(|area| area.is_whole_page) {
+        let must_show = |area: &&UnreadArea| area.is_whole_page || area.about.contains("white");
+        for area in report.unread.iter().filter(must_show) {
             assert!(area.marked == Marked::Yes && area.is_shown, "{name}");
         }
         if [
