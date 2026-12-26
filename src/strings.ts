@@ -149,7 +149,7 @@ export const strings: Record<Language, Strings> = {
     confirmClose: "Sí, cerrarlo",
     stillOpen: "Este documento sigue abierto. El otro archivo no se abrió:",
     opening: "Abriendo…",
-    stopOpening: "Dejar de abrir el PDF",
+    stopOpening: "Cancelar la apertura del PDF",
     previousPage: "Página anterior",
     nextPage: "Página siguiente",
     pageNumber: (page, count) => `Página ${page} de ${count}`,

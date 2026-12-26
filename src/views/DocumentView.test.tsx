@@ -444,11 +444,11 @@ test("Escape in the question keeps the selected value", async () => {
   expect(pressed()).toEqual([]);
 });
 
-// The backend answers null for a file that the reader stopped.
+// The backend opens a file until the test calls the result.
 function openSlowly(command: string) {
-  let finish: (document: null) => void = () => {};
+  let finish: (document: unknown) => void = () => {};
   answers[command] = () => new Promise((resolve) => (finish = resolve));
-  answers.stop_opening = () => finish(null);
+  return (document: unknown) => act(async () => finish(document));
 }
 
 test.each(["en", "es"] as const)(
@@ -483,6 +483,48 @@ test("stopping keeps the old document and forgets a file that arrived later", as
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(times("open_dropped")).toBe(1);
   expect(document.activeElement?.textContent).toBe(strings.en.openAnother);
+});
+
+test.each([
+  ["a document", other],
+  ["nothing", null],
+  ["an error", "tooSlow"],
+])("a stop counts when the backend answers late with %s", async (_, late) => {
+  await openReport();
+  const finish = openSlowly("choose_document");
+  await press("Open another PDF");
+  await yes();
+  let confirmStop: () => void = () => {};
+  answers.stop_opening = () =>
+    new Promise<void>((resolve) => (confirmStop = resolve));
+  await press(strings.en.stopOpening);
+  await finish(late === "tooSlow" ? Promise.reject(late) : late);
+  // No other file can open before the backend knows about the stop.
+  expect(isShown(strings.en.stopOpening)).toBe(true);
+  await act(async () => confirmStop());
+  expect(isShown(strings.en.stopOpening)).toBe(false);
+  expect(isShown("Take 5 mg BID")).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+  // Only the first document was ever shown.
+  expect(times("show_document")).toBe(1);
+});
+
+test("says that another PDF is opening until it can no longer stop", async () => {
+  await openReport();
+  const finish = openSlowly("choose_document");
+  await press("Open another PDF");
+  await yes();
+  expect(isShown(strings.en.opening)).toBe(true);
+  let show: () => void = () => {};
+  answers.show_document = () =>
+    new Promise<void>((resolve) => (show = resolve));
+  await finish(other);
+  expect(isShown(strings.en.opening)).toBe(false);
+  expect(isShown(strings.en.stopOpening)).toBe(false);
+  expect(isShown("Take 5 mg BID")).toBe(true);
+  await act(async () => show());
+  expect(isShown("Take 5 mg BID")).toBe(false);
+  expect(calls).toContainEqual(["show_document", { document: other.id }]);
 });
 
 test("keeps the open document when the reader cancels the file picker", async () => {
