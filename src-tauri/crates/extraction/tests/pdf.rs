@@ -2889,6 +2889,21 @@ fn does_not_take_lines_behind_the_text_for_a_mark() {
             stamp("2 2 m 60 2 120 2 178 2 c 178 40 l 120 40 60 40 2 40 c h S"),
         ),
         (
+            "a stamp with a wavy side",
+            outline(
+                "0 0 m 60 0 l 66 1 l 72 0 l 78 1 l 84 0 l 90 1 l 96 0 l 102 1 l 108 0 l 114 1 l
+                120 0 l 180 0 l 180 42 l 0 42 l h S",
+            ),
+        ),
+        (
+            "a stamp with two parts side by side",
+            outline("0 0 90 42 re S 90 0 90 42 re S"),
+        ),
+        (
+            "a stamp with a crooked line between two parts",
+            outline("0 0 180 42 re S 0 0 m 0 18 l 60 18 l 120 22 l 180 22 l 180 42 l S"),
+        ),
+        (
             "a stamp with two parts",
             stamp("0 21 m 180 21 l S 0 0 180 21 re S"),
         ),
@@ -2984,6 +2999,12 @@ fn finds_marks_on_colors_and_dense_marks() {
             "a slash from the corner of a stamp",
             &stamp,
             format!("q {turned} 0 0 m 120 30 l S Q"),
+            &all,
+        ),
+        (
+            "a short slash from the corner of a stamp",
+            &stamp,
+            format!("q {turned} 0 0 m 75 26 l S Q"),
             &all,
         ),
         (
