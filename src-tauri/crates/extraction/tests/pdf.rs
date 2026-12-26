@@ -238,7 +238,7 @@ fn small_pdf(commands: &str) -> Vec<u8> {
         "%PDF-1.4
 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
 2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
-3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 8 0 R/Bold<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>/TimesBold<</Type/Font/Subtype/Type1/BaseFont/Times-Bold>>/Times<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>/Courier<</Type/Font/Subtype/Type1/BaseFont/Courier>>/Arial<</Type/Font/Subtype/TrueType/BaseFont/ArialMT>>/Calibri<</Type/Font/Subtype/TrueType/BaseFont/Calibri>>>>/ExtGState<</Clear 10 0 R>>>>>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 8 0 R/Bold<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>/TimesBold<</Type/Font/Subtype/Type1/BaseFont/Times-Bold>>/Times<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>/Courier<</Type/Font/Subtype/Type1/BaseFont/Courier>>/Arial<</Type/Font/Subtype/TrueType/BaseFont/ArialMT>>/Calibri<</Type/Font/Subtype/TrueType/BaseFont/Calibri>>>>/ExtGState<</Clear 10 0 R/Faint<</ca .05>>>>>>>> endobj
 4 0 obj <</Length {length}>> stream
 {commands}
 endstream endobj
@@ -2034,7 +2034,7 @@ fn hides_words_that_the_page_does_not_clearly_show() {
         (
             "a new dose on a box over the old one",
             format!("{old} BT 0 g /F1 10 Tf 97.4 600 Td (2 mg at bedtime) Tj ET"),
-            "Take 5 mg daily Warfarin � � � 2 mg at bedtime",
+            "Take 5 mg daily Warfarin � � � � � � �",
         ),
         (
             "a new dose in larger letters",
@@ -2136,14 +2136,14 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 2 mg daily) Tj ET 1 g 89.6 597 24.2 13 re f
             BT 0 g /F1 10 Tf 90.56 600 Td (2.5 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � daily 2.5 mg",
+            "Take 5 mg daily Warfarin � � daily � �",
         ),
         (
             "a new dose with one more digit",
             "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 5 mg daily) Tj ET 1 g 89.6 597 24.2 13 re f
             BT 0 g /F1 10 Tf 90.56 600 Td (50 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � daily 50 mg",
+            "Take 5 mg daily Warfarin � � daily � �",
         ),
         (
             "a new number that is longer than the old one",
@@ -2163,49 +2163,49 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "BT 0 g /Courier 12 Tf 50 600 Td (Take 10 mg daily) Tj ET 1 g 85 596 155 17 re f
             BT 0 g /Courier 12 Tf 86 600 Td (10 mg twice daily) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Take � � � 10 mg twice daily",
+            "Take 5 mg daily Take � � � � mg � daily",
         ),
         (
             "a new dose beside the same frequency",
             "BT 0 g /F1 12 Tf 50 600 Td (Take 10 mg daily) Tj ET 1 g 79 596 155 17 re f
             BT 0 g /F1 12 Tf 80.02 600 Td (25 mg daily) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Take � � � 25 mg daily",
+            "Take 5 mg daily Take � � � � mg daily",
         ),
         (
             "a new dose that starts in the place of the old one",
             "BT 0 g /Courier 10 Tf 50 600 Td (Warfarin 2 mg daily) Tj ET 1 g 103 597 26 13 re f
             BT 0 g /Courier 10 Tf 104 600 Td (2.5 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � daily 2.5 mg",
+            "Take 5 mg daily Warfarin � � daily � �",
         ),
         (
             "a new dose that is a part of the old one",
             "BT 0 g /Courier 10 Tf 50 600 Td (Warfarin 2.5 mg daily) Tj ET 1 g 103 597 36 13 re f
             BT 0 g /Courier 10 Tf 104 600 Td (2 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � daily 2 mg",
+            "Take 5 mg daily Warfarin � � daily � �",
         ),
         (
             "a new sign",
             "BT 0 g /F1 10 Tf 50 600 Td (Troponin <0.01 ng) Tj ET 1 g 91 597 8 13 re f
             BT 0 g /F1 10 Tf 92 600 Td (>) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Troponin � ng >",
+            "Take 5 mg daily Troponin � ng �",
         ),
         (
             "a new dose that is a little higher",
             "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 5 mg daily) Tj ET 1 g 88 597 26 18 re f
             BT 0 g /F1 10 Tf 90 605.1 Td (2 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � daily 2 mg",
+            "Take 5 mg daily Warfarin � � daily � �",
         ),
         (
             "a new dose that is drawn twice to make it bold",
             "BT 0 g /F1 10 Tf 50 600 Td (Warfarin 5 mg daily) Tj ET 1 g 88 597 26 13 re f
             BT 0 g /F1 10 Tf 90 600 Td (2 mg) Tj .3 0 Td (2 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � daily 2 mg",
+            "Take 5 mg daily Warfarin � � daily � mg",
         ),
         // PDFium reads only the "2" of "25", because the "5" stands on the old one.
         (
@@ -2213,7 +2213,7 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj ET 1 g 50 597 90 13 re f
             BT 0 g /F1 10 Tf 54 600 Td (25 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily � mg �",
+            "Take 5 mg daily � � �",
         ),
         (
             "a longer dose in the same place",
@@ -2234,14 +2234,14 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj ET BT /F1 10 Tf 120 600 Td (5 mg) Tj ET
             1 g 118 597 60 13 re f BT 0 g /F1 10 Tf 120 600 Td (5) Tj 5.56 0 Td (0 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin � � � mg",
+            "Take 5 mg daily Warfarin � � � �",
         ),
         (
             "the same dose with a frequency",
             "BT 0 g /F1 10 Tf 54 600 Td (Warfarin) Tj ET BT /F1 10 Tf 120 600 Td (5 mg) Tj ET
             1 g 118 597 60 13 re f BT 0 g /F1 10 Tf 120 600 Td (5 mg BID) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Warfarin 5 mg BID",
+            "Take 5 mg daily Warfarin � � �",
         ),
         (
             "a clear dose with an outline on the number only",
@@ -2286,6 +2286,467 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "Take 5 mg daily Warfarin � �",
         ),
         (
+            "a new dose stored letter by letter over an old one that is bold",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose:) Tj 66 0 Td (5 mg) Tj .22 0 Td (5 mg) Tj ET
+            1 g 118 596 48 15 re f
+            BT 0 g /F1 10 Tf 120 600 Td (5) Tj 5.56 0 Td (0) Tj 8.56 0 Td (mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Dose: � � � �",
+        ),
+        (
+            "only a new number over an old dose",
+            "BT 0 g /Courier 10 Tf 54 600 Td (Dose:) Tj 66 0 Td (5 mg) Tj ET
+            1 g 118 596 48 15 re f
+            BT 0 g /Courier 10 Tf 120 600 Td (50) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Dose: � � �",
+        ),
+        (
+            "a new dose with a point over an old one",
+            "BT 0 g /Courier 10 Tf 54 600 Td (Dose:) Tj 66 0 Td (5 mg) Tj ET
+            1 g 118 596 48 15 re f BT 0 g /Courier 10 Tf 120 600 Td (5.5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Dose: � � � �",
+        ),
+        (
+            "a new dose over an old one with wide spaces",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose:) Tj ET BT 0 g /Courier 10 Tf 120 600 Td (1   mg) Tj ET
+            1 g 118 594 170 22 re f BT 0 g /Courier 10 Tf 120 600 Td (1) Tj (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Dose: � � �",
+        ),
+        (
+            "a new number in words",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose:) Tj ET BT 0 g /Courier 10 Tf 120 600 Td (two mg) Tj ET
+            1 g 118 594 170 22 re f BT 0 g /Courier 10 Tf 120 600 Td (tw) Tj 12 0 Td (elve mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Dose: � � � mg",
+        ),
+        (
+            "a new dose over a sideways one",
+            "BT 0 g /F1 10 Tf 0 1 -1 0 300 300 Tm (5 mg) Tj ET 1 g 288 298 15 48 re f
+            BT 0 g /F1 10 Tf 0 1 -1 0 300 300 Tm (50 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "a clear number beside a pale unit",
+            "BT 0 g /F1 10 Tf 54 600 Td (Glucose 98 ) Tj .97 g (mg/dL) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Glucose 98 �",
+        ),
+        (
+            "a clear dose over a very pale title",
+            "BT .95 g /F1 14.4 Tf 54 602.7 Td (Discharge) Tj ET
+            BT 0 g /F1 9 Tf 54 600 Td (\\(10 mg\\) at 8 AM) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � (10 mg) at 8 AM",
+        ),
+        (
+            "a clear dose over a transparent title",
+            "q /Faint gs BT 0 g /F1 14.4 Tf 54 602.7 Td (Discharge) Tj ET Q
+            BT 0 g /F1 9 Tf 54 600 Td (\\(10 mg\\) at 8 AM) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � (10 mg) at 8 AM",
+        ),
+        (
+            "a clear number beside a small unit that is a little less pale",
+            "BT 0 g /Courier 6 Tf 54 600 Td (Glucose 98 ) Tj .92 g (mg/dL) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Glucose 98 �",
+        ),
+        (
+            "a new dose over a white one on a dark bar",
+            "0 g 50 595 100 15 re f BT 1 g /Courier 10 Tf 54 600 Td (1   mg) Tj ET
+            1 g 50 595 100 15 re f BT 0 g /Courier 10 Tf 54 600 Td (1) Tj (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � �",
+        ),
+        (
+            "a new digit in the space after the old dose",
+            "BT 0 g /F1 10 Tf 94.56 600 Td (5) Tj 5.56 0 Td ( mg) Tj ET 1 g 93.56 597.5 37 10.5 re f
+            BT 0 g /F1 10 Tf 94.56 600 Td (5) Tj 5.56 0 Td (0) Tj 5.56 0 Td ( mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "a new dose over an almost white one on a dark bar",
+            "0 g 50 595 100 15 re f BT .96 g /F1 10 Tf 54 600 Td (15 mg) Tj ET
+            1 g 50 595 100 15 re f BT 0 g /F1 10 Tf 54 600 Td (2) Tj 5.56 0 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � �",
+        ),
+        (
+            "a new dose over a pale one",
+            "BT .89 g /F1 10 Tf 54 600 Td (15 mg) Tj ET 1 g 50 597 90 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (2) Tj 5.56 0 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � �",
+        ),
+        (
+            "clear doses on a pale outlined watermark",
+            "BT 1 Tr .95 G /F1 48 Tf .707 .707 -.707 .707 100 500 Tm (CONFIDENTIAL) Tj ET
+            BT 0 Tr 0 g /F1 10 Tf 54 600 Td (Warfarin 5 mg daily) Tj 0 -15 Td (Metformin 500 mg BID) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � Warfarin 5 mg daily Metformin 500 mg BID",
+        ),
+        (
+            "clear doses on a watermark in a shaded box",
+            ".9 g 40 560 400 60 re f BT .85 g /F1 36 Tf 54 580 Td (COPY) Tj ET
+            BT 0 g /F1 10 Tf 54 600 Td (Warfarin 5 mg daily) Tj 0 -15 Td (Metformin 500 mg BID) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � Warfarin 5 mg daily Metformin 500 mg BID",
+        ),
+        (
+            "the same dose again",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take ) Tj 30 0 Td (15 mg) Tj 0 -40 Td (Stop) Tj ET
+            1 g 83 595 60 16 re f BT 0 g /F1 12 Tf 84 600 Td (15 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 15 mg Stop",
+        ),
+        (
+            "the same dose again on a box that leaves the lower edge of the old one",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take 1) Tj 36.684 0 Td (5 mg) Tj 0 -40 Td (Next) Tj ET
+            1 g 90.584 598 32.2 14 re f BT 0 g /F1 12 Tf 90.684 600 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � � Next",
+        ),
+        (
+            "a label before a covered dose",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose: 15 mg) Tj ET 1 g 84 597 12 13 re f
+            BT 0 g /F1 10 Tf 84.3 600 Td (20) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Dose: � mg �",
+        ),
+        (
+            "a clear digit in a large letter of a watermark",
+            "BT .8 g /F1 36 Tf 93.8 591 Td (O) Tj ET BT 0 g /F1 10 Tf 54 600 Td (Take daily 5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take daily 5 mg O",
+        ),
+        (
+            "an accent that is a piece of its own",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take caf) Tj 38 0 Td (e) Tj 1.2 0 Td (\\302) Tj 10 0 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take cafe´ 5 mg",
+        ),
+        (
+            "a new digit at the end of the PDF after the same first one",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take ) Tj 25 0 Td (5) Tj 12 0 Td (mg) Tj 0 -20 Td (Follow up in 2 weeks.) Tj ET
+            1 g 78 597 13 13 re f BT 0 g /F1 10 Tf 79 600 Td (5) Tj 5.56 0 Td (0) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg Follow up in 2 weeks. �",
+        ),
+        (
+            "a new number at the end of a longer PDF with the same first digit",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take ) Tj 25 0 Td (5) Tj 12 0 Td (mg) Tj 0 -15 Td (a) Tj 0 -15 Td (b) Tj 0 -15 Td (c) Tj
+            0 -15 Td (d) Tj 0 -15 Td (e) Tj 0 -15 Td (f) Tj ET
+            1 g 78 597 13 13 re f BT 0 g /F1 10 Tf 79 600 Td (5) Tj 5.56 0 Td (0) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg a b c d e f �",
+        ),
+        (
+            "clear slanted letters that are stored in two pieces",
+            "BT 0 g /F1 10 Tf 1 0 .213 1 54 600 Tm (dai) Tj 1 0 .213 1 67.09 600 Tm (ly) Tj ET"
+                .to_string(),
+            "Take 5 mg daily daily",
+        ),
+        (
+            "a clear dose on a very pale watermark that is twice as large",
+            "BT .95 g /F1 24 Tf .707 .707 -.707 .707 54 570 Tm (CONFIDENTIAL) Tj ET
+            BT 0 g /F1 12 Tf 54 600 Td (Warfarin 5 mg daily) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � Warfarin 5 mg daily",
+        ),
+        (
+            "a clear dose on a watermark that is twice as large",
+            "BT .8 g /F1 24 Tf 54 594 Td (CONFIDENTIAL) Tj ET
+            BT 0 g /F1 12 Tf 54 600 Td (Warfarin 5 mg daily) Tj ET"
+                .to_string(),
+            "Take 5 mg daily CONFIDENTIAL Warfarin 5 mg daily",
+        ),
+        (
+            "a new Roman number on a sideways line",
+            "BT 0 g /F1 10 Tf 0 1 -1 0 120 500 Tm (i tab daily) Tj ET 1 g 111 498 13 60 re f
+            BT 0 g /F1 10 Tf 0 1 -1 0 120 500 Tm (i) Tj 2.22 0 Td (i tab daily) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "a new Roman number",
+            "BT 0 g /F1 10 Tf 120 600 Td (i tab) Tj ET 1 g 118 597 50 13 re f
+            BT 0 g /F1 10 Tf 120 600 Td (i) Tj 2.22 0 Td (i tab) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � �",
+        ),
+        (
+            "a new number in two pieces over a part of a line",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 1.5 mg) Tj ET 1 g 78.6 597.2 14.5 12 re f
+            BT 0 g /F1 10 Tf 79.21 600 Td (1) Tj 5.56 0 Td (1) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg �",
+        ),
+        (
+            "a new digit on the first of two equal ones",
+            "BT 0 g /F1 8 Tf 54 600 Td (Take 22 mg) Tj ET 1 g 73.61 597.76 9.5 9.6 re f
+            BT 0 g /F1 8 Tf 74.508 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg",
+        ),
+        (
+            "single letters beside a covered dose",
+            "BT 0 g /Courier 10 Tf 54 600 Td (T) Tj 6 0 Td (L) Tj 6 0 Td (1) Tj 6 0 Td (5) Tj 6 0 Td (L) Tj ET
+            1 g 66 597 12 13 re f BT 0 g /Courier 10 Tf 66 600 Td (2) Tj 6 0 Td (5) Tj ET"
+                .to_string(),
+            "Take 5 mg daily �",
+        ),
+        (
+            "bold letters with a second copy of a part",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin 15 mg) Tj 2 Tr .5 w 0 0 Td (Warf) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin 15 mg Warf",
+        ),
+        (
+            "two pale copies of a dose",
+            "BT .85 g /F1 10 Tf 54 600 Td (Take) Tj 28 0 Td (10 mg) Tj -28 0 Td (Take) Tj 28 0 Td (10 mg) Tj
+            -28 -8 Td (Stop 20 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � 10 mg Stop 20 mg",
+        ),
+        (
+            "an old unit that the new dose does not reach",
+            "BT 0 g /F1 10 Tf 54 600 Td (15) Tj 14 0 Td (mg) Tj ET 1 g 50 597 90 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (2) Tj 5.56 0 Td (5) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � �",
+        ),
+        (
+            "a new first digit beside the rest of the old dose",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take) Tj 30 0 Td (15) Tj 16.68 0 Td (mg) Tj ET
+            1 g 84 598 6.672 12 re f BT 0 g /F1 12 Tf 84 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg",
+        ),
+        (
+            "a new last digit beside the rest of the old dose",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take 15 mg) Tj ET
+            1 g 90.4 598 6.4 12 re f BT 0 g /F1 12 Tf 90.7 600 Td (0) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg �",
+        ),
+        (
+            "a new first digit that reaches over the old second one",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take) Tj 25 0 Td (15) Tj 13.9 0 Td (mg) Tj ET
+            1 g 78.5 597 5.8 13 re f BT 0 g /F1 10 Tf 81.2 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg",
+        ),
+        (
+            "a new first digit in smaller letters",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take) Tj 30 0 Td (15) Tj 16.68 0 Td (mg) Tj ET
+            1 g 83.5 597 6.8 14 re f BT 0 g /F1 8 Tf 84 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg",
+        ),
+        (
+            "a new sign beside the old number",
+            "BT 0 g /F1 10 Tf 54 600 Td (Change) Tj 38 0 Td (+5) Tj 15 0 Td (kg) Tj ET
+            1 g 91.5 597 6.2 13 re f BT 0 g /F1 10 Tf 92 600 Td (-) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Change � kg",
+        ),
+        (
+            "a new first digit at the end of the PDF",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take ) Tj 30 0 Td (1) Tj 6.672 0 Td (5) Tj 6.672 0 Td ( mg) Tj ET
+            BT 0 g /F1 12 Tf 54 550 Td (Follow up in two weeks.) Tj ET
+            1 g 83.5 597 7 14 re f BT 0 g /F1 12 Tf 84 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg Follow up in two weeks. �",
+        ),
+        (
+            "a new last digit at the end of the PDF",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take ) Tj 30 0 Td (1) Tj 6.672 0 Td (5) Tj 6.672 0 Td ( mg) Tj ET
+            BT 0 g /F1 12 Tf 54 550 Td (Follow up in two weeks.) Tj ET
+            1 g 90.5 597 7 14 re f BT 0 g /F1 12 Tf 90.672 600 Td (0) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg Follow up in two weeks. �",
+        ),
+        (
+            "the same digit again at the end of the PDF",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take ) Tj 30 0 Td (1) Tj 6.672 0 Td (5) Tj 6.672 0 Td ( mg) Tj ET
+            BT 0 g /F1 12 Tf 54 550 Td (Follow up in two weeks.) Tj ET
+            1 g 83.5 597 7 14 re f BT 0 g /F1 12 Tf 84 600 Td (1) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 15 mg Follow up in two weeks.",
+        ),
+        (
+            "a new number before the rest of an old unit",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take) Tj 25 0 Td (100mg) Tj ET
+            1 g 78.5 597 25.4 13 re f BT 0 g /F1 10 Tf 98 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take �",
+        ),
+        (
+            "a new number that is changed again",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take) Tj 25 0 Td (15) Tj 13.9 0 Td (mg) Tj ET 1 g 78.5 597 11.4 13 re f
+            BT 0 g /F1 10 Tf 79 600 Td (2) Tj 5.56 0 Td (0) Tj ET 1 g 78.5 597 5.8 13 re f BT 0 g /F1 10 Tf 79 600 Td (3) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg",
+        ),
+        (
+            "a short dose on a longer one, without a box",
+            "BT 0 g /F1 10 Tf 54 600 Td (5 mg) Tj 0 0 Td (50 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "a slanted number that is stored one by one",
+            "BT 0 g /F1 10 Tf 1 0 .213 1 54 600 Tm (1) Tj 1 0 .213 1 59.56 600 Tm (.) Tj 1 0 .213 1 62.34 600 Tm (5) Tj
+            1 0 .213 1 67.9 600 Tm ( mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 1.5 mg",
+        ),
+        (
+            "a decimal point close to the digit before it",
+            "BT 0 g /F1 10 Tf 54 600 Td (1) Tj 4.8 0 Td (.) Tj 2.2 0 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 1.5 mg",
+        ),
+        (
+            "narrow letters on their side",
+            "BT 0 g /F1 12 Tf 0 1 -1 0 300 400 Tm (i) Tj 2.1 0 Td (l) Tj ET"
+                .to_string(),
+            "Take 5 mg daily il",
+        ),
+        (
+            "the same last digit again at the end of the PDF",
+            "BT 0 g /F1 12 Tf 54 600 Td (Take ) Tj 30 0 Td (1) Tj 6.672 0 Td (0) Tj 6.672 0 Td ( mg) Tj ET
+            BT 0 g /F1 12 Tf 54 550 Td (Follow up in two weeks.) Tj ET
+            1 g 90.5 597 7 14 re f BT 0 g /F1 12 Tf 90.672 600 Td (0) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 10 mg Follow up in two weeks.",
+        ),
+        (
+            "a new number in one piece that is changed again",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take) Tj 25 0 Td (15) Tj 13.9 0 Td (mg) Tj ET 1 g 78.5 597 11.4 13 re f
+            BT 0 g /F1 10 Tf 79 600 Td (20) Tj ET 1 g 78.5 597 5.8 13 re f BT 0 g /F1 10 Tf 79 600 Td (3) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � mg",
+        ),
+        (
+            "a new bold number that is stored one by one",
+            "BT 0 g /F1 8 Tf 54 600 Td (Warfarin ) Tj 32.448 0 Td (0.5 mg) Tj ET 1 g 85.45 598 30.68 8.4 re f
+            BT 0 g /F1 8 Tf 86.948 600 Td (5) Tj .5 w 2 Tr 0 0 Td (5) Tj 0 Tr 4.448 0 Td (0 ) Tj .2 0 Td (0 ) Tj 6.472 0 Td (mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � � � �",
+        ),
+        (
+            "a new number that stands on the space after the old one",
+            "BT 0 g /F1 10 Tf 54 600 Td (Warfarin  5  mg daily) Tj ET 1 g 95 597 18 13 re f BT 0 g /F1 10 Tf 104.3 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Warfarin � mg daily �",
+        ),
+        (
+            "a pale copy of the first word",
+            "BT .8 g /F1 10 Tf 54 600 Td (Take 10 mg) Tj 0 0 Td (Take) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � mg �",
+        ),
+        (
+            "a new number before an old unit",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 15mg) Tj ET
+            1 g 78 597 12.5 13 re f BT 0 g /F1 10 Tf 79.3 600 Td (20) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � �",
+        ),
+        (
+            "a new number after an old letter",
+            "BT 0 g /F1 10 Tf 54 600 Td (Vitamin B6) Tj ET
+            1 g 96 597 20 13 re f BT 0 g /F1 10 Tf 96.24 600 Td (12) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Vitamin �",
+        ),
+        (
+            "a new start of an old word",
+            "BT 0 g /F1 10 Tf 54 600 Td (decrease) Tj ET
+            1 g 52 597 13.12 13 re f BT 0 g /F1 10 Tf 57.3 600 Td (in) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � �",
+        ),
+        (
+            "a new digit below clear numbers",
+            "BT 0 g /F1 10 Tf 54 609 Td (8181 mg) Tj 0 -9 Td (15 mg) Tj ET
+            1 g 54 598 5.56 10 re f BT 0 g /F1 10 Tf 54 600 Td (2) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 8181 mg � mg �",
+        ),
+        (
+            "clear text with a second copy of its start",
+            "BT 0 g /F1 10 Tf 54 600 Td (Dose: 0.5 mg, 2 tablets) Tj 2 Tr .5 w 0 0 Td (Dose: 0.5) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � 0.5 mg, 2 tablets Dose: 0.5",
+        ),
+        (
+            "a new dose a space away from the rest of an old word",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 15mg) Tj ET
+            1 g 78 597 20 13 re f BT 0 g /F1 10 Tf 79 600 Td (25 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � � �",
+        ),
+        (
+            "a new decimal point on two old spaces",
+            "BT 0 g /F1 8 Tf 54 600 Td (2) Tj 4.448 0 Td ( ) Tj 2 Tr .5 w 0 0 Td ( ) Tj 0 Tr 2.224 0 Td (mg) Tj ET
+            1 g 53 598 30.68 8.4 re f BT 0 g /F1 8 Tf 54.5 600 Td (2) Tj 4.448 0 Td (.) Tj 2.224 0 Td (5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "a box that leaves the lower edge of the old dose",
+            "BT 0 g /F1 10 Tf 54 600 Td (88) Tj ET 1 g 50 601 90 13 re f
+            BT 0 g /F1 10 Tf 54 600 Td (1) Tj 5.56 0 Td (7) Tj ET"
+                .to_string(),
+            "Take 5 mg daily �",
+        ),
+        (
+            "two doses on each other without a box",
+            "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj 0 0 Td (25 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � mg �",
+        ),
+        (
+            "a decimal point in a dose on another one, without a box",
+            "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj 0 0 Td (1.5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "the same in two pieces",
+            "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj 0 0 Td (1) Tj 5.56 0 Td (.5 mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � mg � mg",
+        ),
+        (
+            "a dose with two equal digits on another one, without a box",
+            "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj 0 0 Td (155 mL) Tj ET"
+                .to_string(),
+            "Take 5 mg daily � � � �",
+        ),
+        (
+            "a dose that was changed twice",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 15 mg daily) Tj ET 1 g 78 597 60 13 re f
+            BT 0 g /F1 10 Tf 79 600 Td (10 mg daily) Tj ET 1 g 78.5 597 11.5 13 re f
+            BT 0 g /F1 10 Tf 79 600 Td (25) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take � � � � mg daily �",
+        ),
+        (
+            "clear numbers around a new word",
+            "BT 0 g /F1 10 Tf 54 600 Td (Take 81 mg) Tj 66 0 Td (daily) Tj 60 0 Td (30 days) Tj 0 -14 Td (12) Tj ET
+            1 g 118 596 40 15 re f BT 0 g /F1 10 Tf 120 600 Td (weekly) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 81 mg � 30 days 12 �",
+        ),
+        (
             "an outlined dose just below the end of another line",
             "BT 0 g /F1 8 Tf 54 600 Td (Warfarin: 5 mg daily) Tj 0 -7.6 Td (\\(10 mg\\) at 8 AM) Tj
             0 -7.6 Td (Do not take ) Tj 43.136 0 Td (100 mg) Tj .5 w 2 Tr 0 0 Td (100 mg) Tj ET"
@@ -2298,7 +2759,7 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             BT 0 Tr /F1 10 Tf 54 600 Td (7 mg) Tj ET 1 g 50 597 90 13 re f
             BT 0 g /F1 10 Tf 54 600 Td (20 mg) Tj ET"
                 .to_string(),
-            "Take 5 mg daily Take 81 [0] � � 20 mg",
+            "Take 5 mg daily Take 81 [0] � � � �",
         ),
         (
             "all text drawn twice",
@@ -2424,10 +2885,62 @@ fn finds_covered_words_on_turned_pages() {
         let pdf = String::from_utf8(small_pdf(commands)).unwrap();
         let pdf = pdf.replace("/MediaBox", &format!("/Rotate {rotation}/MediaBox"));
         let words = shown_words(&read(pdf.as_bytes())[0]);
-        for expected in ["Dose: � mg daily", "20", "Today", "Left"] {
+        for expected in ["Dose: � mg daily �", "Today", "Left"] {
             assert!(words.contains(expected), "{rotation}: {words}");
         }
+        for hidden in ["15", "20"] {
+            assert!(!words.contains(hidden), "{rotation}: {words}");
+        }
     }
+}
+
+/// The group turns and shrinks its text.
+#[test]
+fn finds_covered_words_in_a_group() {
+    let commands = "BT 0 g /F1 20 Tf (Warfarin 5 mg daily) Tj ET 1 g 80 -6 60 26 re f
+        BT 0 g /F1 20 Tf 82 0 Td (2 mg) Tj ET";
+    let page = &read(&sloped(commands, 0.0, true))[0];
+    assert_eq!(shown_words(page), "Warfarin � � daily � mg");
+}
+
+/// The app hides the old dose and the new one, and must say that something is there.
+#[test]
+fn marks_the_place_of_text_that_it_leaves_out() {
+    let commands = "BT 0 g /F1 10 Tf 54 600 Td (15 mg) Tj ET 1 g 50 597 90 13 re f
+        BT 0 g /F1 10 Tf 54 600 Td (2) Tj 5.56 0 Td (5 mg) Tj 0 -40 Td (Next) Tj ET";
+    let page = &read(&small_pdf(commands))[0];
+    assert_eq!(shown_words(page), "� � � Next");
+    let is_marked = |x: f32| {
+        let mut areas = page.unread.iter();
+        areas.any(|area| area.left < x && x < area.right && area.bottom < 601.0 && area.top > 606.0)
+    };
+    assert!([56.0, 58.0, 62.0, 75.0].into_iter().all(is_marked));
+}
+
+/// Without one of the copies, the page looks the same. But the reader gives the other one.
+#[test]
+fn does_not_mark_the_place_of_copies() {
+    for commands in [
+        "BT 0 g /F1 10 Tf 54 600 Td (50 mg) Tj .8 w 2 Tr 0 0 Td (50 mg) Tj ET",
+        "BT .8 g /F1 10 Tf 54 600 Td (50 mg) Tj 0 0 Td (50 mg) Tj ET",
+    ] {
+        let page = &read(&small_pdf(commands))[0];
+        assert_eq!(shown_words(page), "50 mg");
+        assert!(page.unread.is_empty(), "{commands}");
+    }
+}
+
+/// With so many layers, the app cannot tell which text the page shows.
+#[test]
+fn marks_a_page_with_many_layers_of_text_as_unread() {
+    let layers: String = (0..130)
+        .map(|at| {
+            let (x, y) = (30.0 + 0.1 * (at % 8) as f32, 70.0 + 0.1 * (at % 6) as f32);
+            format!("BT /F1 10 Tf {x} {y} Td (1234567890) Tj ET ")
+        })
+        .collect();
+    let page = &read(&small_pdf(&format!("{layers}{ONE_LABEL}")))[0];
+    assert!(all_words_are_unread(page));
 }
 
 #[test]

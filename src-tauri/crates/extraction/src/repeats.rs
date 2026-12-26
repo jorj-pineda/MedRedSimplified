@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use pdfium_render::prelude::*;
 
 /// PDFium compares text with the five pieces before it.
-const NEIGHBORS: usize = 5;
+pub const NEIGHBORS: usize = 5;
 
 /// Two copies closer than this are one bold text or its shadow, compared with the text size.
 const SAME_PLACE: f32 = 0.5;
