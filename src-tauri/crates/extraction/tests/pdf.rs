@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use extraction::{Line, MAX_PAGES, Page, PdfError, PdfReader, Token, UNKNOWN_CHARACTER};
+use extraction::{Bounds, Line, MAX_PAGES, Page, PdfError, PdfReader, Token, UNKNOWN_CHARACTER};
 use serde_json::Value;
 
 static READER: LazyLock<PdfReader> = LazyLock::new(|| {
@@ -2272,14 +2272,29 @@ fn checks_every_page_of_a_long_document_with_dense_tables() {
             })
             .collect();
         let commands = format!("1 {slope} -{slope} 1 70 30 cm 0 g {cells}");
-        let pages = 200;
-        let pdf = String::from_utf8(small_pdf(&commands)).unwrap();
-        let kids = "3 0 R ".repeat(pages);
-        let pdf = pdf.replace("[3 0 R]/Count 1", &format!("[{kids}]/Count {pages}"));
-        let read = read(pdf.as_bytes());
-        assert_eq!(read.len(), pages);
+        let read = read(&repeated(&commands, 200));
+        assert_eq!(read.len(), 200);
         assert!(read.iter().all(|page| page.unread.is_empty()), "{slope}");
     }
+}
+
+/// A PDF that has the same page many times.
+fn repeated(commands: &str, pages: usize) -> Vec<u8> {
+    let pdf = String::from_utf8(small_pdf(commands)).unwrap();
+    let kids = "3 0 R ".repeat(pages);
+    let pdf = pdf.replace("[3 0 R]/Count 1", &format!("[{kids}]/Count {pages}"));
+    pdf.into_bytes()
+}
+
+#[test]
+fn checks_every_page_of_a_long_document_with_lines_that_leave_the_page() {
+    let lines: String = (0..40)
+        .map(|line| format!("{} 640 m 9000 5000 l S ", 60 + line))
+        .collect();
+    let read = read(&repeated(&format!("{MEDICINES} {lines}"), 200));
+    let is_whole = |area: &Bounds| area.bottom < 100.0;
+    assert!(read.iter().all(|page| !page.unread.is_empty()));
+    assert!(!read.iter().flat_map(|page| &page.unread).any(is_whole));
 }
 
 fn check_speed(commands: &str) {
@@ -2561,6 +2576,11 @@ fn finds_medicines_that_are_crossed_out() {
             &all,
         ),
         ("a thin slash", "0 w 55 652 m 190 712 l S", &all),
+        (
+            "two slashes close together",
+            "55 652 m 190 712 l S 55 653.65 m 190 713.65 l S",
+            &all,
+        ),
         ("a steep line", "100 652 m 108 712 l S", &all),
         ("a dashed slash", "[3 2] 0 d 55 652 m 190 712 l S", &all),
         (
@@ -2620,13 +2640,129 @@ fn makes_one_area_of_an_x_and_the_text_under_it() {
     for (found, expected) in found.into_iter().zip([55.0, 652.0, 190.0, 712.0]) {
         assert!((found - expected).abs() < 3.0, "{found} {expected}");
     }
+    // The slash starts outside the page.
+    let areas = areas_with("/MediaBox[0 0 612 792]", "", "-35 612 m 190 712 l S");
+    assert!(areas.len() == 1 && areas[0][0] >= 0.0, "{areas:?}");
 }
 
 #[test]
 fn finds_a_short_line_through_any_letter() {
     for x in 85..118 {
-        let line = format!("{x} 700 m {}.5 706 l S", x);
+        let line = format!("{x} 696 m {}.5 712 l S", x + 2);
         assert_eq!(marked_medicines(&line), ["Zorvexa"], "{x}");
+    }
+}
+
+#[test]
+fn finds_a_pen_line_with_many_short_parts() {
+    let mut line = String::from("62 652 m ");
+    for step in 1..=50 {
+        line += &format!(
+            "{} {} l ",
+            62.0 + 1.9 * step as f32,
+            652.0 + 1.12 * step as f32
+        );
+    }
+    assert_eq!(marked_medicines(&(line + "S")).len(), 4);
+}
+
+/// The unread areas of the medicines with something drawn below them, on a page with these settings.
+fn areas_with(settings: &str, below: &str, above: &str) -> Vec<[f32; 4]> {
+    let pdf = small_pdf(&format!("q {below} Q {MEDICINES} {above}"));
+    let pdf = String::from_utf8(pdf).unwrap();
+    let pdf = pdf.replace("/MediaBox[0 0 612 792]", settings);
+    let unread = &read(pdf.as_bytes())[0].unread;
+    let sides = |area: &Bounds| [area.left, area.bottom, area.right, area.top];
+    unread.iter().map(sides).collect()
+}
+
+#[test]
+fn follows_curves_on_a_turned_or_cut_page() {
+    let border = "55 698 m 55 706.84 62.16 714 71 714 c 200 714 l 200 648 l 55 648 l h S";
+    let strike = "60 709 m 90 698 130 698 170 709 c S";
+    for settings in [
+        "/MediaBox[0 0 612 792]",
+        "/MediaBox[0 0 612 792]/Rotate 90",
+        "/MediaBox[0 0 612 792]/Rotate 180",
+        "/MediaBox[0 0 612 792]/Rotate 270",
+        "/MediaBox[0 0 612 792]/CropBox[40 72 540 780]",
+    ] {
+        assert_eq!(areas_with(settings, border, "").len(), 0, "{settings}");
+        let marks = areas_with(settings, "", strike);
+        let [[left, bottom, right, top]] = marks[..] else {
+            panic!("{settings}: {marks:?}");
+        };
+        let (long, short) = (right - left, top - bottom);
+        assert!(
+            long.max(short) < 125.0 && long.min(short) < 25.0,
+            "{settings}"
+        );
+    }
+}
+
+#[test]
+fn ignores_lines_that_the_page_does_not_show_over_the_text() {
+    let page = "/MediaBox[0 0 612 792]";
+    let curve = "0 760 m 200 620 400 620 612 760 c S";
+    for (name, below) in [
+        (
+            "a curve that ends with the header",
+            format!("0 730 612 62 re W n .8 G 2 w {curve}"),
+        ),
+        (
+            "a covered curve",
+            format!(".85 G {curve} 1 g 0 600 612 192 re f"),
+        ),
+        ("a white line", "1 G 55 652 m 190 712 l S".to_string()),
+        (
+            "the open side of a filled shape",
+            ".92 g .7 G 40 640 m 40 730 l 230 730 l 230 640 l B".to_string(),
+        ),
+    ] {
+        for [_, bottom, _, _] in areas_with(page, &below, "") {
+            assert!(bottom > 712.0, "{name}");
+        }
+    }
+    // Both ends of the line show, beside the text.
+    let below = "10 640 m 400 720 l S 1 g 50 600 200 192 re f";
+    let areas = areas_with(page, below, "");
+    assert!(!areas.is_empty());
+    for [left, _, right, _] in areas {
+        assert!(right < 55.0 || left > 245.0);
+    }
+}
+
+#[test]
+fn does_not_take_a_box_around_other_text_for_a_mark() {
+    let page = "/MediaBox[0 0 612 792]";
+    for (name, below, above) in [
+        (
+            "a round box over a watermark",
+            "BT .85 g /Bold 80 Tf 60 640 Td (SAMPLE) Tj ET",
+            "76 640 m 230 640 l 235 640 240 644 240 650 c 240 710 l 240 715 236 720 230 720 c
+            60 720 l 55 720 50 716 50 710 c 50 650 l 50 645 54 640 60 640 c h S",
+        ),
+        (
+            "a stamp in a box",
+            "",
+            "q .866 .5 -.5 .866 360 640 cm 1 0 0 RG 1 0 0 rg 1.5 w 0 0 115 22 re S
+            BT /Bold 18 Tf 8 4 Td (APPROVED) Tj ET Q",
+        ),
+        (
+            "a stamp in a box that is too small",
+            "",
+            "q .866 .5 -.5 .866 360 640 cm 1 0 0 RG 1 0 0 rg 1.5 w 0 0 104 22 re S
+            BT /Bold 18 Tf 8 4 Td (APPROVED) Tj ET Q",
+        ),
+        (
+            "a level table with crooked text",
+            "",
+            "50 500 m 415 500 l S 50 520 m 415 520 l S 50 540 m 415 540 l S 115 500 m 115 540 l S
+            BT /F1 10 Tf .99978 .02094 -.02094 .99978 54 526 Tm (Aspirin) Tj
+            .99978 .02094 -.02094 .99978 54 506 Tm (Hydrochlorothiazide) Tj ET",
+        ),
+    ] {
+        assert_eq!(areas_with(page, below, above), [[0.0; 4]; 0], "{name}");
     }
 }
 
@@ -2638,6 +2774,10 @@ fn does_not_take_other_lines_for_a_mark() {
         (
             "the side of a color",
             ".9 g 0 792 m 612 792 l 612 715 l 0 640 l h f",
+        ),
+        (
+            "a thin pale band",
+            ".9 g 55 652 m 190 712 l 192 712 l 57 652 l h f",
         ),
         (
             "a border with round corners",
@@ -2654,7 +2794,7 @@ fn does_not_take_other_lines_for_a_mark() {
             let height = area.top - area.bottom;
             assert!(height < 75.0, "{name}");
         }
-        if name != "the side of a color" {
+        if !name.contains("color") {
             assert_eq!(marked_medicines(drawn), [""; 0], "{name}");
         }
     }
