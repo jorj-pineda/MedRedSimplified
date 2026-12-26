@@ -100,6 +100,8 @@ struct Opening {
     /// Goes up with every stop. A document that started to open before a stop never appears.
     stops: u32,
     canceller: Option<Canceller>,
+    /// Waits until the interface shows it. Until then, the old document stays open.
+    ready: Option<OpenDocument>,
 }
 
 pub struct Documents {
@@ -145,24 +147,23 @@ impl Documents {
         id
     }
 
-    /// Replaces the open document. If this fails, the old document stays open.
-    /// `stops` is the number of stops when the reader asked for this document.
+    /// Gets a document ready for `show`. `stops` is the number of stops when the reader asked for this document.
     fn open(&self, path: &Path, stops: u32) -> Result<DocumentView, OpenError> {
         let result = self.read(path, stops);
-        // Nothing can stop the opening between this check and the end.
+        let result = result.map(|(pages, pdf)| (EnglishText::new(&pages), pages, pdf));
         let mut opening = self.opening.lock().unwrap();
         if opening.stops != stops {
             return Err(OpenError::Canceled);
         }
         opening.canceller = None;
-        let (pages, pdf) = result?;
+        let (english, pages, pdf) = result?;
 
         let mut last_id = self.last_id.lock().unwrap();
         *last_id += 1;
-        *self.open.lock().unwrap() = Some(OpenDocument {
+        opening.ready = Some(OpenDocument {
             id: *last_id,
             pdf: pdf.into(),
-            english: EnglishText::new(&pages).into(),
+            english: english.into(),
         });
         Ok(DocumentView {
             id: *last_id,
@@ -192,10 +193,19 @@ impl Documents {
         self.opening.lock().unwrap().stops
     }
 
+    /// Replaces the open document with the one that is ready.
+    fn show(&self, document: u32) {
+        let mut opening = self.opening.lock().unwrap();
+        if let Some(ready) = opening.ready.take_if(|ready| ready.id == document) {
+            *self.open.lock().unwrap() = Some(ready);
+        }
+    }
+
     /// Stops the document that opens now. The document that was open before stays.
     fn stop_opening(&self) {
         let mut opening = self.opening.lock().unwrap();
         opening.stops += 1;
+        opening.ready = None;
         if let Some(canceller) = opening.canceller.take() {
             canceller.cancel();
         }
@@ -233,6 +243,12 @@ impl Documents {
         let open = self.open.lock().unwrap();
         let open = open.as_ref().filter(|open| open.id == document)?;
         Some(open.english.clone())
+    }
+
+    /// For a new page of the interface, which knows nothing about earlier files.
+    pub fn forget_everything(&self) {
+        self.drops.lock().unwrap().waiting.clear();
+        self.close();
     }
 
     /// Also stops a document that still opens, because nobody waits for it any more.
@@ -275,7 +291,6 @@ fn unless_canceled(
 /// Shows the system file picker. Returns nothing if the user cancels, also while the file opens.
 #[tauri::command]
 pub async fn choose_document(
-    app: AppHandle,
     window: WebviewWindow,
     documents: State<'_, Documents>,
 ) -> Result<Option<DocumentView>, OpenError> {
@@ -285,12 +300,10 @@ pub async fn choose_document(
         .add_filter("PDF", &["pdf"])
         .pick_file()
         .await;
-    let view = match file {
+    match file {
         Some(file) => unless_canceled(documents.open(file.path(), stops)),
         None => Ok(None),
-    };
-    translation::free_unused_model(&app);
-    view
+    }
 }
 
 /// Starts sending drag news to the interface. A second call replaces the first.
@@ -302,13 +315,17 @@ pub fn watch_file_drags(documents: State<Documents>, channel: Channel<FileDrag>)
 /// Returns nothing if the user cancels.
 #[tauri::command(async)]
 pub fn open_dropped(
-    app: AppHandle,
     documents: State<Documents>,
     drop: u32,
 ) -> Result<Option<DocumentView>, OpenError> {
-    let view = documents.open_dropped(drop, documents.stops());
+    unless_canceled(documents.open_dropped(drop, documents.stops()))
+}
+
+/// The interface calls this right before it shows a document that it opened.
+#[tauri::command]
+pub fn show_document(app: AppHandle, documents: State<Documents>, document: u32) {
+    documents.show(document);
     translation::free_unused_model(&app);
-    unless_canceled(view)
 }
 
 #[tauri::command]
@@ -375,7 +392,9 @@ pub mod tests {
 
     impl Documents {
         pub fn open_now(&self, path: &Path) -> Result<DocumentView, OpenError> {
-            self.open(path, self.stops())
+            let view = self.open(path, self.stops())?;
+            self.show(view.id);
+            Ok(view)
         }
     }
 
@@ -940,6 +959,41 @@ trailer <</Root 1 0 R>>
         stop_after(Documents::close);
         assert!(!documents.is_open());
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn keeps_the_old_document_until_the_new_one_is_shown() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let old = documents.open_now(&fixture("lab-report.pdf")).unwrap();
+        let open = || {
+            let path = fixture("discharge-summary.pdf");
+            documents.open(&path, documents.stops()).unwrap().id
+        };
+        // The interface has not heard of the new document when the reader stops it.
+        let stopped = open();
+        assert!(documents.page_image(old.id, 0).is_ok());
+        documents.stop_opening();
+        documents.show(stopped);
+        assert!(documents.page_image(old.id, 0).is_ok());
+        assert!(documents.page_image(stopped, 0).is_err());
+
+        let shown = open();
+        documents.show(shown);
+        assert!(documents.page_image(old.id, 0).is_err());
+        assert!(documents.page_image(shown, 0).is_ok());
+    }
+
+    #[test]
+    fn a_new_page_of_the_interface_gets_no_earlier_file() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let drop = documents.remember_dropped(vec![fixture("lab-report.pdf")]);
+        documents.open_now(&fixture("lab-report.pdf")).unwrap();
+        let ready = documents.open(&fixture("lab-report.pdf"), documents.stops());
+        documents.forget_everything();
+        documents.show(ready.unwrap().id);
+        assert!(!documents.is_open());
+        let late = documents.open_dropped(drop, documents.stops()).err();
+        assert_eq!(late, Some(OpenError::CannotReadFile));
     }
 
     #[test]

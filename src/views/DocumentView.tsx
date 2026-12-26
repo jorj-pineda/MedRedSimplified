@@ -6,6 +6,7 @@ import {
   onFileDrag,
   onWindowClose,
   openDropped,
+  showDocument,
   stopOpening,
   type FileDrag,
   type OpenDocument,
@@ -36,6 +37,9 @@ export function DocumentView({ text }: { text: Strings }) {
 
   const openButton = useRef<HTMLButtonElement>(null);
   const busy = useRef(false);
+  const stopped = useRef(false);
+  // Ends the wait for a document that the reader stopped.
+  const endOpening = useRef<() => void>(undefined);
   // The latest drop that arrived during a question or while another document was opening.
   const waitingDrop = useRef<number>(undefined);
   // Everything that waits for the answer to the one question on the screen.
@@ -82,12 +86,14 @@ export function DocumentView({ text }: { text: Strings }) {
     void change(request);
   }
 
-  // Whatever opens now ends as "canceled". A file that arrived after it must not open either.
+  // A file that arrived after the one that opens now must not open either.
   function stop() {
+    if (stopped.current) return;
+    stopped.current = true;
     waitingDrop.current = undefined;
     // The button that the reader pressed disappears.
     openButton.current?.focus();
-    void stopOpening();
+    void stopOpening().finally(endOpening.current);
   }
 
   function takeWaitingDrop(): Request | undefined {
@@ -99,12 +105,28 @@ export function DocumentView({ text }: { text: Strings }) {
   // Returns whether a document is open now. If the new file fails, the old document stays.
   async function show(request: Request, wasOpen: boolean): Promise<boolean> {
     setError(undefined);
+    stopped.current = false;
+    const stop = new Promise<"canceled">((resolve) => {
+      endOpening.current = () => resolve("canceled");
+    });
     try {
-      const result = await request();
-      if (result === "canceled") return wasOpen;
+      // On Windows, the backend answers only when it has read the whole file.
+      const result = await Promise.race([request(), stop]);
+      // The next file must not start to open before the backend knows about the stop.
+      if (stopped.current) await stop;
+      if (stopped.current || result === "canceled") return wasOpen;
+      if (result !== "closed") {
+        // From here on, the reader can no longer stop it.
+        setOpening(false);
+        await showDocument(result.id);
+      }
       setOpen(result === "closed" ? undefined : { document: result, page: 0 });
       return result !== "closed";
     } catch (error) {
+      if (stopped.current) {
+        await stop;
+        return wasOpen;
+      }
       const known = typeof error === "string" && error in text.errors;
       setError(known ? (error as OpenError) : "unreadable");
       return wasOpen;
@@ -155,6 +177,7 @@ export function DocumentView({ text }: { text: Strings }) {
             >
               {text.close}
             </button>
+            <span role="status">{opening && text.opening}</span>
           </div>
           {open.document.pages.length > 1 && (
             <nav>
