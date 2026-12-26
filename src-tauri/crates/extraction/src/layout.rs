@@ -18,6 +18,7 @@ pub struct Glyph {
     pub slope: f32,
     pub size: f32,
     pub hidden: bool,
+    pub is_bold: bool,
     /// Text with a lower number is drawn earlier.
     pub order: u32,
 }
@@ -211,6 +212,7 @@ fn stacked_digits_at(items: &[Item], start: usize) -> Option<Stacked> {
             value: crate::UNKNOWN_CHARACTER,
             area,
             baseline: first.first.baseline + low,
+            is_bold: false,
             ..first.first
         }],
         area,
@@ -608,6 +610,7 @@ fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {
         text: word.to_string(),
         bounds: area,
         hidden: false,
+        is_bold: false,
         may_be_apart: false,
     };
     text.split(['\r', '\n'])

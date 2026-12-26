@@ -70,6 +70,10 @@ pub struct Token {
     /// The PDF contains this text but draws it with no ink. Scans with a text layer use hidden text.
     /// This does not detect text that is covered, off the page, or the same color as the page.
     pub hidden: bool,
+    /// The PDF says that every letter of this token has a bold font. False means that it is not
+    /// known: some PDFs do not name their fonts, or make letters bold by drawing them twice or
+    /// with an outline. The value of a form field is always false.
+    pub is_bold: bool,
     /// Drawn lines may keep this token apart from the one before it on the line, as the sides of
     /// two boxes do. Then a dose may not belong to the medicine before it. PDFs do not name their
     /// boxes, so the cells of a table can also have this mark. Without it, the tokens can still
@@ -531,6 +535,7 @@ fn read_glyph(
         slope: or_zero(rise / right),
         size: source.unscaled_font_size().value.abs() * or_zero(height),
         hidden: is_hidden(source)?,
+        is_bold: is_bold(source),
         order: order::number_of(source)?,
     })
 }
@@ -628,6 +633,20 @@ fn is_hidden(character: &PdfPageTextChar) -> Result<bool, PdfiumError> {
     Ok(!fill_shows && !stroke_shows)
 }
 
+/// The weight that PDFium reports is not used, because it is 0 for the fonts that every PDF reader
+/// has, such as Helvetica-Bold.
+fn is_bold(character: &PdfPageTextChar) -> bool {
+    let name = character.font_name().to_lowercase();
+    // A family can have such a word in its name, but the style comes last.
+    let style = name.rsplit(['-', ',', ' ']).next().unwrap_or_default();
+    character.font_is_bold_reenforced()
+        || name.contains("bold")
+        || (style.len() < name.len()
+            && ["black", "heavy", "demi"]
+                .iter()
+                .any(|bold| style.starts_with(bold)))
+}
+
 #[derive(Default)]
 struct LineBuilder {
     finished: Vec<Line>,
@@ -649,8 +668,10 @@ impl LineBuilder {
             text: String::new(),
             bounds: glyph.area,
             hidden: glyph.hidden,
+            is_bold: true,
             may_be_apart: false,
         });
+        token.is_bold &= glyph.is_bold;
         token.may_be_apart |= may_be_apart;
         token.text.push(glyph.value);
         token.bounds = token.bounds.union(glyph.area);
