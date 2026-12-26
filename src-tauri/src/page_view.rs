@@ -237,6 +237,7 @@ mod tests {
                 top: 710.0,
             },
             hidden: false,
+            is_bold: false,
             may_be_apart: false,
         }
     }

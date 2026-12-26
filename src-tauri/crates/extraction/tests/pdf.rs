@@ -2435,3 +2435,88 @@ fn finds_no_unread_areas_in_the_test_documents() {
         }
     }
 }
+
+/// The words of a PDF that are known to be bold.
+fn bold_words(pdf: &[u8]) -> Vec<String> {
+    let pages = read(pdf);
+    let tokens = pages.iter().flat_map(|page| &page.lines);
+    let tokens = tokens.flat_map(|line| &line.tokens);
+    let bold = tokens.filter(|token| token.is_bold);
+    bold.map(|token| token.text.clone()).collect()
+}
+
+#[test]
+fn knows_which_words_are_bold() {
+    // "STOP" and "10" are bold. "mg" has a bold letter and a regular one.
+    let pdf = small_pdf(
+        "BT /Bold 12 Tf 72 700 Td (STOP ) Tj /F1 12 Tf (warfarin ) Tj /TimesBold 12 Tf (10 m) Tj /Times 12 Tf (g) Tj ET",
+    );
+    assert_eq!(text_of(&read(&pdf)), ["STOP warfarin 10 mg"]);
+    assert_eq!(bold_words(&pdf), ["STOP", "10"]);
+}
+
+#[test]
+fn knows_a_bold_font_by_its_name_or_its_flag() {
+    let pdf = small_pdf("BT /Calibri 12 Tf 72 700 Td (STOP) Tj ET");
+    let pdf = String::from_utf8(pdf).unwrap();
+    let with_font = |font: &str| {
+        let pdf = pdf.replace("/BaseFont/Calibri", &format!("/BaseFont/{font}"));
+        bold_words(pdf.as_bytes()) == ["STOP"]
+    };
+    let flags = |flags: u32| {
+        format!("Calibri/FontDescriptor<</Type/FontDescriptor/FontName/Calibri/Flags {flags}>>")
+    };
+    for font in [
+        "ABCDEF+Calibri-Bold",
+        "Calibri,BoldItalic",
+        "OpenSans-SemiBold",
+        "Arial-Black",
+        "Avenir-Heavy",
+        "AvantGarde-DemiOblique",
+        &flags(32 + (1 << 18)),
+    ] {
+        assert!(with_font(font), "{font}");
+    }
+    for font in [
+        "Calibri",
+        "Calibri-Italic",
+        "Black-Regular",
+        "Heavy",
+        "OpenSans-Light",
+        &flags(32),
+    ] {
+        assert!(!with_font(font), "{font}");
+    }
+}
+
+#[test]
+fn does_not_call_a_withheld_fraction_or_a_form_field_bold() {
+    let pdf = small_pdf(
+        "BT /Bold 12 Tf 72 700 Td (Take) Tj ET BT /Bold 7 Tf 105 705 Td (1) Tj ET BT /F1 7 Tf 105 697 Td (2) Tj ET BT /Bold 12 Tf 114 700 Td (tablet) Tj ET",
+    );
+    assert_eq!(text_of(&read(&pdf)), ["Take \u{FFFD} tablet"]);
+    assert_eq!(bold_words(&pdf), ["Take", "tablet"]);
+
+    let words = bold_words(&fixture("form-fields.pdf"));
+    assert!(!words.iter().any(|word| word == "☑" || word == "10"));
+}
+
+#[test]
+fn finds_the_bold_headings_of_the_test_documents() {
+    let headings = [
+        (
+            "discharge-summary",
+            "Example Valley Hospital: Discharge Summary Reason for your stay Medications Follow-up \
+             Activity Call your doctor if you have Call 911 if you have",
+        ),
+        (
+            "lab-report",
+            "Example Valley Laboratory: Final Report Complete blood count Basic metabolic panel \
+             Other Key",
+        ),
+    ];
+    for (name, expected) in headings {
+        let found = bold_words(&fixture(&format!("{name}.pdf"))).join(" ");
+        assert_eq!(found, expected, "{name}");
+    }
+}
