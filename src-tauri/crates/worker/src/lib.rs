@@ -5,6 +5,9 @@
 
 #[cfg(target_os = "macos")]
 pub mod client;
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod process;
 pub mod protocol;
 #[cfg(target_os = "macos")]
 pub mod sandbox;
