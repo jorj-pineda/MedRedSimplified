@@ -109,8 +109,8 @@ pub struct Rule {
     pub bend: Option<[(f32, f32); 2]>,
     /// How wide the page draws it. The sides of a filled shape have no width.
     pub width: f32,
-    /// The color of the line, as red, green, and blue. The sides of a filled shape have none.
-    pub color: [u8; 3],
+    /// Which part of the line has ink, from 0 to 1. The gaps of a dashed line have none.
+    pub inked: f32,
 }
 
 impl Rule {
@@ -313,24 +313,56 @@ fn read_group(
             } else {
                 0.0
             };
-            let color = path.stroke_color()?;
-            let color = [color.red(), color.green(), color.blue()];
-            read_path(path, is_filled, (width, color), to_page, rules);
+            let dashes: Vec<f32> = path
+                .dash_array()
+                .unwrap_or_default()
+                .iter()
+                .map(|dash| dash.value)
+                .collect();
+            let look = Rule {
+                from: (0.0, 0.0),
+                to: (0.0, 0.0),
+                bend: None,
+                width,
+                inked: inked_part(&dashes),
+            };
+            read_path(path, is_filled, look, to_page, rules);
         }
     }
     Ok(true)
 }
 
+/// Which part of a line with these dashes and gaps has ink. A line without them has ink everywhere.
+fn inked_part(dashes: &[f32]) -> f32 {
+    let ink: f32 = dashes.iter().step_by(2).sum();
+    let all: f32 = dashes.iter().sum();
+    // With an odd number of lengths, dashes and gaps change places each time.
+    if all <= 0.0 {
+        1.0
+    } else if dashes.len() % 2 == 1 {
+        0.5
+    } else {
+        ink / all
+    }
+}
+
+/// Adds the sides of a path. Each one looks like this line.
 fn read_path(
     path: &PdfPagePathObject,
     is_filled: bool,
-    (width, color): (f32, [u8; 3]),
+    look: Rule,
     to_page: PdfMatrix,
     rules: &mut Vec<Rule>,
 ) {
     let mut start = (0.0, 0.0);
     let mut last = start;
     let mut bend = Vec::new();
+    // Filling a shape also closes it.
+    let closing = |last, start| Rule {
+        from: last,
+        to: start,
+        ..look
+    };
     for segment in path.segments().transform(to_page).iter() {
         let point = (segment.x().value, segment.y().value);
         // A curve has three points. It only ends at the last one.
@@ -339,15 +371,8 @@ fn read_path(
             continue;
         }
         if segment.segment_type() == PdfPathSegmentType::MoveTo {
-            // Filling a shape also closes it.
             if is_filled {
-                rules.push(Rule {
-                    from: last,
-                    to: start,
-                    bend: None,
-                    width,
-                    color,
-                });
+                rules.push(closing(last, start));
             }
             start = point;
         } else {
@@ -355,19 +380,12 @@ fn read_path(
                 from: last,
                 to: point,
                 bend: <[_; 2]>::try_from(std::mem::take(&mut bend)).ok(),
-                width,
-                color,
+                ..look
             });
         }
         last = point;
     }
     if is_filled {
-        rules.push(Rule {
-            from: last,
-            to: start,
-            bend: None,
-            width,
-            color,
-        });
+        rules.push(closing(last, start));
     }
 }
