@@ -1,6 +1,6 @@
 # Traces that the app leaves
 
-This test looks for text of a document outside the app, on a Mac. It ran on 2026-12-27 with a development build. The release needs its own test in [Phase 6](../roadmap.md#phase-6-evaluation-on-synthetic-data).
+This test looks for text of a document outside the app, on a Mac. It ran on 2026-12-27 with development builds. The release needs its own test in [Phase 6](../roadmap.md#phase-6-evaluation-on-synthetic-data).
 
 ## Result
 
@@ -12,11 +12,13 @@ The search found no text of the document in the files that changed, in the crash
 | It crashed                        | None                            | No                     | None                |
 | The process of its window crashed | None                            | No                     | None                |
 
+In another run, the app opened a document, replaced it with a second one, stopped a third one while it opened, and closed the second. The search ran while the app was still open. It found no text of the three documents, and no network connections. After the close, the reader and the model processes had ended.
+
 When the window process crashed, the reader and the model processes also ended. The app kept running without the document.
 
 ## Method
 
-- The app was a packaged release build of commit `0f14b1f`, with its own name and data folder. Two temporary changes made it open a PDF on its own and start in Spanish. They are not in the repository.
+- The app was a packaged release build of commit `0f14b1f`, or `afe1735` for the run with three documents, with its own name and data folder. Two temporary changes made it open a PDF on its own and start in Spanish. They are not in the repository.
 - The PDF was invented, with rare names in the text and in the file name. The app opened it and loaded the 5.2 GB Gemma model to translate it. The test did not look at the window, so it does not show that the translation finished.
 - After each run, a script searched every file that had changed for these names and for one dose, in UTF-8 and UTF-16. It searched the temporary folders, the log and cache folders of the Mac, and most of the user's `Library` folder. In an extra run, it found a file with one of the names that was put there on purpose.
 - The system log had one line with the name of the file. It came from the setting that told the test build which PDF to open.
@@ -34,5 +36,5 @@ When the window process crashed, the reader and the model processes also ended. 
 - **Compressed or encrypted files.** The search finds only plain text.
 - **Files that existed only for a moment**, and the folders of other sandboxed apps.
 - **The contents of network packets.** macOS counted no bytes for the app's own processes. A system service that acts for the app would not show up there.
-- **Stopping while a file opens, and replacing a document.**
+- **The buttons and questions of the window.** The run with three documents called the code behind them.
 - **Windows.**

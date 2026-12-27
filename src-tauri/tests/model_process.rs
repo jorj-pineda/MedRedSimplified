@@ -6,8 +6,13 @@ use std::process::Command;
 use rewriting::{DateOrder, Translation, Try, translate};
 use worker::model::{LIMITS, ModelWorker, ModelWorkerError};
 
+const PROGRAM: &str = env!("CARGO_BIN_EXE_medred-simplified");
+
 fn start(model: &Path) -> Result<ModelWorker, ModelWorkerError> {
-    let program = Path::new(env!("CARGO_BIN_EXE_medred-simplified"));
+    start_program(Path::new(PROGRAM), model)
+}
+
+fn start_program(program: &Path, model: &Path) -> Result<ModelWorker, ModelWorkerError> {
     #[cfg(windows)]
     {
         let _ = worker::let_worker_run(program);
@@ -53,4 +58,44 @@ fn the_app_program_translates_in_a_sandbox() {
     assert!(spanish.starts_with("No tome ibuprofen 200 mg"), "{spanish}");
     let spanish = translate("Take 1 tablet PO BID until 03/16/2026.");
     assert!(spanish.contains("dos veces al día"), "{spanish}");
+}
+
+/// macOS keeps the compiled GPU programs of each app. Here it has only those from loading the model,
+/// as after a reader who closed the first document before its translation.
+///
+/// Needs the model too.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the model file"]
+fn translates_when_macos_has_only_some_gpu_programs() {
+    let model = PathBuf::from(std::env::var_os("MEDRED_MODEL").unwrap());
+    // Programs that are not in an app share what macOS keeps, so this needs an app of its own.
+    let now = std::time::SystemTime::now();
+    let time = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+    let name = format!("medred-test-{}", time.as_nanos());
+    let app = std::env::temp_dir().join(format!("{name}.app"));
+    let program = app.join("Contents/MacOS/medred-simplified");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::copy(PROGRAM, &program).unwrap();
+    let info = format!(
+        "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{name}</string>\
+         <key>CFBundleExecutable</key><string>medred-simplified</string></dict></plist>"
+    );
+    std::fs::write(app.join("Contents/Info.plist"), info).unwrap();
+
+    drop(start_program(&program, &model).unwrap());
+    let mut worker = start_program(&program, &model).unwrap();
+    let answer = worker.write("Drink plenty of water every day.", false, || true);
+
+    drop(worker);
+    std::fs::remove_dir_all(&app).unwrap();
+    let kept = Command::new("getconf")
+        .arg("DARWIN_USER_CACHE_DIR")
+        .output()
+        .unwrap();
+    let kept = String::from_utf8(kept.stdout).unwrap();
+    assert!(Path::new(kept.trim()).is_absolute());
+    // This also shows that macOS kept them for this app alone.
+    std::fs::remove_dir_all(Path::new(kept.trim()).join(name)).unwrap();
+    assert!(answer.unwrap().is_some());
 }
