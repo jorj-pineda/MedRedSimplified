@@ -67,6 +67,75 @@ test("the app ignores a saved language it does not support", () => {
   expect(screen.getByText(spanish)).toBeDefined();
 });
 
+// The sizes that the app asked the backend for, since the last call.
+function watchZoom() {
+  const zooms: unknown[] = [];
+  mockIPC((command, input) => {
+    if (command === "set_zoom") zooms.push((input as { zoom: number }).zoom);
+    return null;
+  });
+  return () => zooms.splice(0);
+}
+
+test("the reader can make everything larger and smaller, up to 300%", () => {
+  const zooms = watchZoom();
+  render(<App />);
+  expect(zooms()).toEqual([1]);
+
+  const press = (key: string) =>
+    fireEvent.keyDown(window, { key, ctrlKey: true });
+  for (let count = 0; count < 9; count += 1) press("+");
+  expect(zooms()).toEqual([1.25, 1.5, 1.75, 2, 2.5, 3]);
+  press("-");
+  expect(zooms()).toEqual([2.5]);
+  press("=");
+  expect(zooms()).toEqual([3]);
+  press("0");
+  expect(zooms()).toEqual([1]);
+  press("-");
+  expect(zooms()).toEqual([]);
+});
+
+test("the app remembers the size, and ignores a size it does not support", () => {
+  const zooms = watchZoom();
+  render(<App />);
+  fireEvent.keyDown(window, { key: "+", ctrlKey: true });
+  cleanup();
+  zooms();
+  render(<App />);
+  expect(zooms()).toEqual([1.25]);
+  cleanup();
+
+  localStorage.setItem("zoom", "50");
+  render(<App />);
+  expect(zooms()).toEqual([1]);
+});
+
+test("the size changes only with the shortcut, and typing still works", () => {
+  const zooms = watchZoom();
+  render(<App />);
+  zooms();
+  // `fireEvent` returns false if the app took the key for itself.
+  expect(fireEvent.keyDown(window, { key: "+" })).toBe(true);
+  const altGr = { ctrlKey: true, altKey: true };
+  expect(fireEvent.keyDown(window, { key: "+", ...altGr })).toBe(true);
+  expect(fireEvent.keyDown(window, { key: "c", ctrlKey: true })).toBe(true);
+  expect(zooms()).toEqual([]);
+  expect(fireEvent.keyDown(window, { key: "+", ctrlKey: true })).toBe(false);
+  expect(zooms()).toEqual([1.25]);
+});
+
+test("the shortcut uses the Command key on a Mac", () => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  const zooms = watchZoom();
+  render(<App />);
+  zooms();
+  fireEvent.keyDown(window, { key: "+", ctrlKey: true });
+  expect(zooms()).toEqual([]);
+  fireEvent.keyDown(window, { key: "+", metaKey: true });
+  expect(zooms()).toEqual([1.25]);
+});
+
 test("the reader can switch language in both directions", () => {
   vi.spyOn(navigator, "language", "get").mockReturnValue("en-US");
   render(<App />);

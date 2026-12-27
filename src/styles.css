@@ -59,6 +59,14 @@ footer {
   background: Canvas;
 }
 
+/* In a small window or with large text, the disclaimer must leave room for the document. */
+@media (max-height: 30rem) {
+  footer {
+    padding-block: 0.25rem;
+    line-height: 1.25;
+  }
+}
+
 button {
   padding: 0.5rem 1rem;
   font: inherit;

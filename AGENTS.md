@@ -115,6 +115,7 @@ Items marked "planned" do not exist yet.
 ├── src/                  React frontend
 │   ├── strings.ts        English and Spanish interface text
 │   ├── backend.ts        The only file that calls the Rust backend
+│   ├── useZoom.ts        Shortcuts that make everything larger or smaller
 │   ├── components/       Planned: UI components
 │   └── views/            Document and page views, the translation of a page, and the question before closing. Planned: checklist view
 ├── tests/

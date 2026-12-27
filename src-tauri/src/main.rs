@@ -20,7 +20,7 @@ use document::Documents;
 use reader::Reader;
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, RunEvent, Window, WindowEvent, Wry};
+use tauri::{Manager, RunEvent, WebviewWindow, Window, WindowEvent, Wry};
 use translation::Translator;
 
 fn main() {
@@ -91,6 +91,7 @@ fn main() {
             closing::watch_window_close,
             closing::close_question_shown,
             closing::close_window,
+            set_zoom,
         ])
         .build(tauri::generate_context!())
         .expect("failed to start the Tauri application")
@@ -99,6 +100,12 @@ fn main() {
                 app.state::<Translator>().close();
             }
         });
+}
+
+/// Makes everything in the window larger or smaller. The interface chooses the sizes.
+#[tauri::command]
+fn set_zoom(window: WebviewWindow, zoom: f64) -> tauri::Result<()> {
+    window.set_zoom(zoom)
 }
 
 /// Stops a reload, such as F5 on Windows, while a document is open. It would empty the window
