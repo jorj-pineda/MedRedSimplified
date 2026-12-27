@@ -9,7 +9,6 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use regex::Captures;
@@ -19,8 +18,8 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER,
-    STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM,
+    NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
 };
 
 /// A line of original text.
@@ -155,26 +154,45 @@ fn neighbors(cells: &[Cell]) -> Vec<(usize, usize)> {
     pairs
 }
 
-/// "Twice" can end the middle column of one line, and "daily" can be the only text of the next line.
-/// Nothing shows which column "daily" belongs to, so it is unclear at the start of any column.
+/// How many lines below an open column "daily" can be.
+const FARTHEST_REST: usize = 3;
+
+/// "Twice" can end the middle column of one line, and "daily" can be the only text of a line below.
+/// Nothing shows which column "daily" belongs to, so it is unclear at the start of any column. The
+/// PDF can store other short cells between the two, such as the number of refills.
 fn terms_below_open_columns(cells: &[Cell]) -> Vec<(usize, Place)> {
-    let open = cells.iter().filter(|cell| needs_more(cell));
-    let open_lines: HashSet<usize> = open.map(|cell| cell.line).collect();
     let mut doubts = Vec::new();
-    for (index, cell) in cells.iter().enumerate() {
-        let is_below = cell.line > 0 && open_lines.contains(&(cell.line - 1));
-        let Some(first) = cell.values.first().filter(|_| is_below) else {
-            continue;
-        };
-        if first.kind == ValueKind::Term && first.range.start == 0 {
-            doubts.push((index, (first.range.clone(), first.kind)));
+    let mut lines_left = 0;
+    let mut first = 0;
+    for line in cells.chunk_by(|a, b| a.line == b.line) {
+        let mut has_term = false;
+        for (index, cell) in (first..).zip(line) {
+            let term = cell.values.first().filter(|value| {
+                lines_left > 0 && value.kind == ValueKind::Term && value.range.start == 0
+            });
+            if let Some(term) = term {
+                doubts.push((index, (term.range.clone(), term.kind)));
+                has_term = true;
+            }
         }
+        first += line.len();
+        let words: usize = line.iter().map(|cell| cell.text.split(' ').count()).sum();
+        lines_left = if line.iter().any(needs_more) {
+            FARTHEST_REST
+        } else if has_term || words > 2 {
+            0
+        } else {
+            lines_left.saturating_sub(1)
+        };
     }
     doubts
 }
 
 fn needs_more(cell: &Cell) -> bool {
     let end = cell.text.trim_end_matches(['-', '–', '—']).len();
+    if LIMIT_NEEDS_MORE.is_match(&cell.text[..end]) {
+        return true;
+    }
     cell.values.last().is_some_and(|value| {
         value.explanation == Explanation::Unclear
             && value.range.end >= end
