@@ -19,10 +19,12 @@ fn start(model: &Path) -> Result<ModelWorker, ModelWorkerError> {
 
 #[test]
 fn the_app_program_refuses_a_file_that_is_not_the_model() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures");
-    let missing = start(&folder.join("no-such-file.gguf")).err();
-    assert_eq!(missing, Some(ModelWorkerError::CannotLoad(0)));
-    let wrong = start(&folder.join("lab-report.txt")).err();
+    // On Windows, `start` changes the permissions of this file, so it must not be a shared one.
+    let file = std::env::temp_dir().join(format!("medred-wrong-model-{}", std::process::id()));
+    assert_eq!(start(&file).err(), Some(ModelWorkerError::CannotLoad(0)));
+    std::fs::write(&file, "Not a model").unwrap();
+    let wrong = start(&file).err();
+    std::fs::remove_file(&file).unwrap();
     assert_eq!(wrong, Some(ModelWorkerError::CannotLoad(1)));
 }
 
