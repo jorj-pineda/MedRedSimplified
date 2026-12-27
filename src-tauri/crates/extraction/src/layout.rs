@@ -724,36 +724,102 @@ pub struct ReadLine {
     pub letters: Vec<Vec<usize>>,
 }
 
-/// Adds what each form field shows, on lines of its own after the text of the same row.
+/// The widest space between a label and its field, compared with the height of the label.
+const WIDEST_LABEL_GAP: f32 = 8.0;
+
+/// Adds what each form field shows.
 ///
-/// Nearness does not show which label a field belongs to: it can be on either side, above, or in
-/// another column. So this never joins a value or a box with other text. Their positions stay
-/// available. A field with an unknown place comes last.
-pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> Vec<ReadLine> {
+/// Nearness alone does not show which label a field belongs to: it can be on either side, above, or
+/// in another column. So a value joins its row only if it comes right after a label with a colon.
+/// The value and the word after it still get the mark `may_be_apart`. Everything else gets a line of
+/// its own after its row. A field with an unknown place comes last.
+pub fn add_fields(mut lines: Vec<ReadLine>, mut fields: Vec<Field>) -> Vec<ReadLine> {
     let left = |field: &Field| field.area.map_or(f32::INFINITY, |area| area.left);
     fields.sort_by(|a, b| left(a).total_cmp(&left(b)));
     let middle = |b: Bounds| (b.bottom + b.top) / 2.0;
     let areas: Vec<Bounds> = lines.iter().map(|read| line_bounds(&read.line)).collect();
+    // An empty field can be the one that belongs to the label.
+    let places: Vec<Bounds> = fields.iter().filter_map(|field| field.area).collect();
+    let labels: Vec<Option<(usize, usize)>> = fields
+        .iter()
+        .map(|field| label_of(field.area?, &lines, &places))
+        .collect();
     // The new lines, by the place of the old line that follows them.
     let mut new_lines: Vec<Vec<ReadLine>> = (0..=lines.len()).map(|_| Vec::new()).collect();
-    for Field { value, area } in fields {
+    let mut joined = Vec::new();
+    for (Field { value, area }, label) in fields.into_iter().zip(labels) {
+        let is_text = matches!(value, FieldValue::Text(_));
+        let mut values = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
+        if let Some(label) = label.filter(|_| is_text && values.len() == 1) {
+            joined.push((label, values.remove(0).tokens));
+            continue;
+        }
         let place = area.and_then(|area| {
             let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
             let below = areas.iter().position(|line| middle(*line) < middle(area));
             in_row.map(|line| line + 1).or(below)
         });
         let place = place.unwrap_or(areas.len());
-        let lines = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
-        new_lines[place].extend(lines.into_iter().map(|line| ReadLine {
+        new_lines[place].extend(values.into_iter().map(|line| ReadLine {
             letters: vec![Vec::new(); line.tokens.len()],
             line,
         }));
+    }
+    // From the last word to the first, so that the places of the others stay the same.
+    joined.sort_by_key(|(label, _)| std::cmp::Reverse(*label));
+    for ((line, label), mut value) in joined {
+        let ReadLine { line, letters } = &mut lines[line];
+        value[0].may_be_apart = true;
+        if let Some(next) = line.tokens.get_mut(label + 1) {
+            next.may_be_apart = true;
+        }
+        letters.splice(label + 1..label + 1, vec![Vec::new(); value.len()]);
+        line.tokens.splice(label + 1..label + 1, value);
     }
     let last = new_lines.pop().unwrap_or_default();
     let old = new_lines.into_iter().zip(lines);
     old.flat_map(|(new, line)| new.into_iter().chain([line]))
         .chain(last)
         .collect()
+}
+
+/// The word with a colon right before a field, as its line and its place there. Nothing if another
+/// field or a word stands between them, or if a label above can be the right one.
+fn label_of(field: Bounds, lines: &[ReadLine], fields: &[Bounds]) -> Option<(usize, usize)> {
+    let is_label = |token: &Token| token.text.ends_with(':');
+    let words = || {
+        let lines = lines.iter().enumerate();
+        lines.flat_map(|(line, read)| {
+            let tokens = read.line.tokens.iter().enumerate();
+            tokens.map(move |(index, token)| ((line, index), token))
+        })
+    };
+    // A label above has a colon at its end, or it starts where the field starts. In both cases it is
+    // not in the middle of other text, such as a title.
+    let has_label_above = words().any(|((line, index), token)| {
+        let word = token.bounds;
+        let height = word.top - word.bottom;
+        let is_above = (-0.5 * height..height).contains(&(word.bottom - field.top));
+        let overlaps = word.left < field.right && field.left < word.right;
+        let tokens = &lines[line].line.tokens;
+        let ends = tokens
+            .get(index + 1)
+            .is_none_or(|next| next.bounds.left - word.right > height);
+        let starts = index == 0 || word.left - tokens[index - 1].bounds.right > height;
+        let starts_with_field = (word.left - field.left).abs() < height;
+        is_above && overlaps && (is_label(token) && ends || starts && starts_with_field)
+    });
+    let (place, label) = words()
+        .filter(|(_, token)| share_a_row(token.bounds, field) && token.bounds.left < field.left)
+        .max_by(|(_, a), (_, b)| a.bounds.right.total_cmp(&b.bounds.right))?;
+    let gap = field.left - label.bounds.right;
+    let height = label.bounds.top - label.bounds.bottom;
+    let is_between = |other: &Bounds| {
+        share_a_row(*other, field) && other.left < field.left && other.right > label.bounds.right
+    };
+    let is_near = gap < WIDEST_LABEL_GAP * height;
+    (is_label(label) && is_near && !has_label_above && !fields.iter().any(is_between))
+        .then_some(place)
 }
 
 fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {

@@ -85,7 +85,8 @@ pub struct Token {
     /// boxes, so the cells of a table can also have this mark. Without it, the tokens can still
     /// belong apart. If the letters of one token stand far apart, the lines can also be inside it,
     /// so the first token of a line can have the mark. A token also has it if a gap inside is wide
-    /// for one word, as in `Take10mg` or `55`, because the PDF may show `Take 10 mg` or `5 5`.
+    /// for one word, as in `Take10mg` or `55`, because the PDF may show `Take 10 mg` or `5 5`. The
+    /// value of a form field after its label has it too, and so does the word after the value.
     pub may_be_apart: bool,
 }
 
