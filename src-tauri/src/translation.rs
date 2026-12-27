@@ -774,6 +774,7 @@ mod tests {
 
         // Leaving the page keeps the model, and closing ends the process.
         let sent = translate(4, 1, &|| translator.stop(4));
+        assert_eq!(count(&sent, "translated"), 1);
         assert_eq!(count(&sent, "loadingModel"), 0);
         assert!(translator.loaded.lock().unwrap().is_some());
         translator.close();
