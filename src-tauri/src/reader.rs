@@ -56,7 +56,7 @@ impl Reader {
         #[cfg(windows)]
         for file in [&self.program, &self.library] {
             // If this fails and the process needed it, the start fails too.
-            let _ = worker::let_worker_read(file);
+            let _ = worker::let_worker_run(file);
         }
         let mut command = Command::new(&self.program);
         command.arg(READ_PDFS).arg(&self.library);

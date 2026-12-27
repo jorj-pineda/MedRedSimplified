@@ -60,8 +60,9 @@ impl ModelProcess {
         check_size(file)?;
         // On Windows, the sandbox applies before the process reads its own program or the model.
         #[cfg(windows)]
-        for file in [program, file] {
-            // If this fails and the process needed it, the start fails too.
+        {
+            // If one of these fails and the process needed it, the start fails too.
+            let _ = worker::let_worker_run(program);
             let _ = worker::let_worker_read(file);
         }
         let mut command = Command::new(program);

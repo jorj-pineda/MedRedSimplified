@@ -9,8 +9,9 @@ use worker::model::{LIMITS, ModelWorker, ModelWorkerError};
 fn start(model: &Path) -> Result<ModelWorker, ModelWorkerError> {
     let program = Path::new(env!("CARGO_BIN_EXE_medred-simplified"));
     #[cfg(windows)]
-    for file in [program, model] {
-        let _ = worker::let_worker_read(file);
+    {
+        let _ = worker::let_worker_run(program);
+        let _ = worker::let_worker_read(model);
     }
     let mut command = Command::new(program);
     command.arg("--run-model").arg(model);

@@ -117,7 +117,7 @@ In CI, a small program without a model takes its place. It covers starting, stop
 - **Connections that exist when the sandbox starts stay open.** They lead to the GPU, to Apple's shader compiler, and to Darwin notifications. The last one can pass 64 bits at a time to any program on the same Mac, but not to the network. The PDF worker does not have this gap.
 - **The process reads the model file before the sandbox starts.** The app accepts only one file, and the process checks its checksum first.
 - **The route tests above ran only with the PDF worker.** The model process has the same sandbox, but only a file and a system service were tried from inside it.
-- **Nobody has run the real model on Windows this way.** There, the sandbox covers the process from its start, so the GPU may not work. The app adds a rule for its container to the model file, after it checked the size of the file. If it cannot, such as on some USB sticks and network drives, the model does not load.
+- **Nobody has run the real model on Windows this way.** There, the sandbox covers the process from its start, so the GPU may not work. After the app checked the size of the model file, it adds a rule that lets its container read the file, but not run it. If it cannot, such as on some USB sticks and network drives, the model does not load.
 - **A sandbox that does not start shows the same message as a model that does not load.**
 
 ## Windows
