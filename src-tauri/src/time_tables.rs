@@ -131,6 +131,7 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
     let mut widest_gap: f32 = 0.0;
     let mut is_name_above = false;
     let mut rows_without_dose = 0;
+    let mut sentences = 0;
     for (index, row) in rows.iter().enumerate().skip(heading + 1) {
         let has_name = row.iter().any(is_name);
         let is_below = |cell: &&Cell| cell.area.right > first && cell.area.left < end;
@@ -145,10 +146,17 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         let gap = bottom(&rows[index - 1]) - top(row);
         // The next part stands farther away than the rows from each other. But a row can be taller.
         let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
-        rows_without_dose = if is_row { 0 } else { rows_without_dose + 1 };
+        // A note, such as "Take with food.", can stand between two rows. Two sentences end the table.
+        if is_row {
+            (rows_without_dose, sentences) = (0, 0);
+        } else {
+            rows_without_dose += 1;
+            sentences += usize::from(row.iter().any(|cell| cell.text.ends_with('.')));
+        }
         if gap > WIDEST_ROW_GAP * height(&row[0].area)
             || is_apart && !is_row
             || rows_without_dose > MOST_ROWS_WITHOUT_DOSE
+            || sentences > 1
             || self::columns(row).is_some()
         {
             break;
@@ -357,6 +365,9 @@ Date              Time        Who
             "Medicine     Morning - 8 AM     Night - 9 PM\nIron                            1",
             // A dose for one day.
             "Medicine        Morning     Night\nAlendronate     1 tab on Sunday",
+            // Notes with one and with two lines.
+            "Medicine     AM     PM\nIron         1      1\nEat first.\nZinc         1      1\nEat first.\nSenna               1",
+            "Medicine     AM     PM\nIron         1      1\nDo not take it with\nmilk.\nZinc                1",
             // A name that goes on with two strengths.
             "Medicine     Morning     Night\nHydrocodone\n5/325 mg     1 tab",
             // A long name with two lines, and a dose beside them.
@@ -474,7 +485,9 @@ Date              Time        Who
             "Medicine     AM     PM\nAspirin      1      1\n\n\n\nIbuprofen    200 mg",
             "Medicine     AM     PM        Notes\nAspirin        1        1      None",
             "Floor     AM visit     PM visit     Night visit\nWest      12           Dr. Sample",
-            "Medicine     AM     PM\nAspirin      1      1\nAllergies\nPenicillin   Rash",
+            "Medicine     AM     PM\nAspirin      1      1\nEat first.\nDo not take more.\nMost         2 tablets",
+            "Clinic     9:00 AM     9:15 AM\nBring your card.\nCome early.\nRoom       204",
+            "Medicine     AM     PM\nAspirin      1      1\nAllergies\nPenicillin   Rash\nStopped\nIbuprofen    200 mg",
             "Medicine     AM     PM\nAspirin      1      1\nStop these.\nUntil your visit.\nMedicine     Dose\nIbuprofen    200 mg",
             "Medicine     AM         PM\nAspirin         1 tab      1 tab",
             "Patient: Jane     Collected: 8 AM     Received: 9 AM\nIron, whole          45 mg",
