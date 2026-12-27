@@ -31,6 +31,10 @@ const LIMITS: [char; 4] = ['<', '>', '≤', '≥'];
 /// text.
 const SPACES: f32 = 2.25;
 
+/// If more results than this, and more than half of all, have a line below them, the line is a part of
+/// the layout, such as "Final result".
+const MOST_LINES_BY_CHANCE: usize = 2;
+
 /// Where the rows are, with the lines that can belong to them.
 pub fn find(page: &Page) -> Vec<Bounds> {
     let mut found = Vec::new();
@@ -40,14 +44,26 @@ pub fn find(page: &Page) -> Vec<Bounds> {
             continue;
         };
         let columns: Vec<f32> = rows[heading].iter().map(|cell| cell.area.left).collect();
+        let mut results = 0;
+        let mut lines_below = 0;
+        let mut wrapped = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(heading) {
+            let Some(result) = result(row) else {
+                continue;
+            };
             let below = &rows[index + 1..];
-            found.extend(result(row).and_then(|result| {
-                let is_part = |above: &[Cell], cell: &Cell| {
-                    !is_below(result, cell) && is_part(page, &columns, row, above, cell)
-                };
-                wrapped_row(page, row, below, is_part)
-            }));
+            let is_line = |above: &[Cell], cell: &Cell| {
+                !is_below(result, cell) && cell_above(above, cell).is_some()
+            };
+            let is_part = |above: &[Cell], cell: &Cell| {
+                is_line(above, cell) && is_part(page, &columns, row, above, cell)
+            };
+            results += 1;
+            lines_below += usize::from(wrapped_row(page, row, below, is_line).is_some());
+            wrapped.extend(wrapped_row(page, row, below, is_part));
+        }
+        if lines_below <= MOST_LINES_BY_CHANCE || lines_below * 2 <= results {
+            found.extend(wrapped);
         }
     }
     found
@@ -142,12 +158,14 @@ fn is_part(page: &Page, columns: &[f32], row: &[Cell], above: &[Cell], cell: &Ce
         .reduce(f32::min);
     let end = above.area.right + first_word_width(page, cell);
     let has_room = next.is_none_or(|next| end + SPACES * height_above < next);
-    looks_like && !has_room && !is_date_or_number(&cell.text)
+    // "Collected: 05/01/2026" is not a part of a name.
+    let has_label = cell.text.contains(": ");
+    looks_like && !has_room && !has_label && !is_date_or_number(&cell.text)
 }
 
-/// "05/02/2026" starts the next day in a log.
+/// "05/02/2026" or "2026-05-02" starts the next day in a log.
 fn is_date_or_number(text: &str) -> bool {
-    text.chars().all(|c| c.is_ascii_digit() || c == '/')
+    text.chars().all(|c| c.is_ascii_digit() || "/-".contains(c))
 }
 
 fn first_word_width(page: &Page, cell: &Cell) -> f32 {
@@ -326,6 +344,35 @@ SODIUM               138            mmol/L        135-146
 
 Cardiology clinic    2              Walk-in
 Second floor",
+            "\
+05/01/2026
+7:00 AM              91             mg/dL
+6:00 PM              121            mg/dL
+2026-05-02
+7:00 AM              92             mg/dL",
+            // No name has room for the next word, but the lines are not a part of it.
+            "\
+Neutrophils, total   3.4            K/uL
+Range: 1.5-7.5
+Sodium               138            mmol/L
+Potassium            4.2            mmol/L",
+            "\
+White Blood Cells    6.3            K/uL
+Final result
+Neutrophils, total   3.4            K/uL
+Final result
+Lymphocytes, total   1.8            K/uL
+Final result
+Sodium               138            mmol/L",
+            // One of these names has no room for the next word.
+            "\
+Hemoglobin           13.4           g/dL
+Final result
+Neutrophils, total   3.4            K/uL
+Final result
+Iron                 60             mcg/dL
+Final result
+Sodium               138            mmol/L",
             // The name is above the row, so the next name does not belong to it.
             "\
 HEMOGLOBIN A1C
