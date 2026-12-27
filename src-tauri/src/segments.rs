@@ -158,7 +158,10 @@ fn link(page: &Page, line: usize, page_right: f32, body: f32) -> Link {
     } else if has_wide_gap(above) {
         // The end of the line is not the end of every column.
         Link::Unsure
-    } else if is_finished(above) || has_bullet(below) || is_next_item(above, below) {
+    } else if is_finished(above)
+        || has_bullet(below) && !is_lone_check_box(below)
+        || is_next_item(above, below)
+    {
         Link::Separate
     } else {
         Link::Unsure
@@ -310,6 +313,12 @@ fn cannot_stand_alone(line: &Line) -> bool {
         || ["[]", "[x]", "()", "(x)", "__", "_x_"]
             .iter()
             .any(|mark| text.contains(mark))
+}
+
+/// The check box of a form is a line of its own. It can stand between two lines of its instruction, so
+/// it does not show that the line above is whole.
+fn is_lone_check_box(line: &Line) -> bool {
+    cannot_stand_alone(line) && !line.text().contains(char::is_alphanumeric)
 }
 
 const CHECK_BOXES: &str = "☐☑☒○◉□■✓✔❏❑▢⬜✅✗✘❌❐❒◯◻◼◽◾⬛☓✕✖⊠⊡";
@@ -650,6 +659,34 @@ pub mod tests {
         assert_eq!(sent_from(&pages).len(), 2);
         pages[0].lines[1].tokens[3].may_be_apart = true;
         assert_eq!(sent_from(&pages), ["Take with food."]);
+    }
+
+    /// The place of a check box can be beside any line of a wrapped instruction.
+    #[test]
+    fn keeps_an_instruction_that_a_check_box_parts() {
+        let lines = [
+            "Return to your usual activities",
+            "only after your doctor confirms",
+            "that you have healed.",
+        ];
+        for mark in ["☑", "☐"] {
+            for rows in [
+                &[lines[0], mark, lines[1], lines[2]][..],
+                &[lines[0], lines[1], mark, lines[2]],
+                &[mark, lines[0], lines[1], lines[2]],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                assert!(sent.is_empty(), "{rows:?}: {sent:?}");
+            }
+            // The line above is whole.
+            let sent = sent_from(&layout(&[&["Drink water.", mark, "Rest in bed today."]]));
+            assert_eq!(sent, ["Drink water."]);
+        }
+        // A bullet, or a box with its own text, starts another item.
+        for below in ["•", "☐ Stop aspirin"] {
+            let sent = sent_from(&layout(&[&["Walk around the house", below, "Rest."]]));
+            assert_eq!(sent[0], "Walk around the house", "{below}");
+        }
     }
 
     /// The reader puts the check box of a form on the line before its instruction.
