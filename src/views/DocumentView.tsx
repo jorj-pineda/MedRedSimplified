@@ -36,6 +36,7 @@ export function DocumentView({ text }: { text: Strings }) {
   const [asking, setAsking] = useState(false);
 
   const openButton = useRef<HTMLButtonElement>(null);
+  const documentName = useRef<HTMLHeadingElement>(null);
   const busy = useRef(false);
   const stopped = useRef(false);
   // Ends the wait for a document that the reader stopped.
@@ -135,6 +136,24 @@ export function DocumentView({ text }: { text: Strings }) {
     }
   }
 
+  // The button that the reader pressed can disappear, and the focus with it. From the name of the
+  // document, a screen reader says what is open now. A reader who went on to the language menu
+  // during the opening stays there.
+  const shown = open?.document.id;
+  const lastShown = useRef(shown);
+  const view = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (shown === lastShown.current) return;
+    lastShown.current = shown;
+    const focused = document.activeElement;
+    if (focused !== document.body && !view.current?.contains(focused)) return;
+    (documentName.current ?? openButton.current)?.focus();
+  }, [shown]);
+
+  function turnTo(page: number) {
+    if (open?.document.pages[page]) setOpen({ ...open, page });
+  }
+
   const handleDrag = useEffectEvent((drag: FileDrag) => {
     setDragging(drag.stage === "over");
     if (drag.stage !== "dropped") return;
@@ -154,7 +173,7 @@ export function DocumentView({ text }: { text: Strings }) {
   useEffect(() => onWindowClose(() => void handleWindowClose()), []);
 
   return (
-    <main className={dragging ? "dragging" : undefined}>
+    <main ref={view} className={dragging ? "dragging" : undefined}>
       <CloseDialog isOpen={asking} text={text} onAnswer={answer} />
       {open ? (
         <>
@@ -164,7 +183,9 @@ export function DocumentView({ text }: { text: Strings }) {
             </p>
           )}
           <div className="toolbar">
-            <h2>{open.document.name}</h2>
+            <h2 ref={documentName} tabIndex={-1}>
+              {open.document.name}
+            </h2>
             <button
               ref={openButton}
               aria-disabled={opening}
@@ -184,8 +205,8 @@ export function DocumentView({ text }: { text: Strings }) {
           {open.document.pages.length > 1 && (
             <nav>
               <button
-                disabled={open.page === 0}
-                onClick={() => setOpen({ ...open, page: open.page - 1 })}
+                aria-disabled={open.page === 0}
+                onClick={() => turnTo(open.page - 1)}
               >
                 {text.previousPage}
               </button>
@@ -193,8 +214,8 @@ export function DocumentView({ text }: { text: Strings }) {
                 {text.pageNumber(open.page + 1, open.document.pages.length)}
               </span>
               <button
-                disabled={open.page === open.document.pages.length - 1}
-                onClick={() => setOpen({ ...open, page: open.page + 1 })}
+                aria-disabled={open.page === open.document.pages.length - 1}
+                onClick={() => turnTo(open.page + 1)}
               >
                 {text.nextPage}
               </button>

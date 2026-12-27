@@ -696,6 +696,74 @@ test("gives the focus back after a yes and a canceled picker", async () => {
   expect(document.activeElement).toBe(button);
 });
 
+test.each(["en", "es"] as const)(
+  "never loses the focus when a document opens or closes in %s",
+  async (language) => {
+    const text = strings[language];
+    render(<DocumentView text={text} />);
+    expect(document.activeElement).toBe(document.body);
+    await press(text.openFile);
+    const name = () => screen.getByRole("heading", { level: 2 });
+    expect(document.activeElement).toBe(name());
+    expect(name().textContent).toBe("report.pdf");
+
+    // Another document has another name.
+    answers.choose_document = other;
+    await press(text.openAnother);
+    await press(text.confirmClose);
+    expect(name().textContent).toBe(other.name);
+    expect(document.activeElement).toBe(name());
+
+    await press(text.close);
+    await press(text.confirmClose);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: text.openFile }),
+    );
+  },
+);
+
+test("leaves the focus on the language menu when a document opens", async () => {
+  answers.open_dropped = other;
+  render(
+    <>
+      <button>Language</button>
+      <DocumentView text={strings.en} />
+    </>,
+  );
+  const language = screen.getByRole("button", { name: "Language" });
+  language.focus();
+  await drop(1);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    other.name,
+  );
+  expect(document.activeElement).toBe(language);
+});
+
+test("keeps the focus on the page buttons at both ends", async () => {
+  await openReport();
+  for (const [name, end] of [
+    ["Next page", "Page 2 of 2"],
+    ["Previous page", "Page 1 of 2"],
+  ]) {
+    const button = screen.getByRole("button", { name });
+    button.focus();
+    expect(button.getAttribute("aria-disabled")).toBe("false");
+    await press(name);
+    expect(screen.getByText(end)).toBeDefined();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
+    // It does nothing at the end.
+    await press(name);
+    expect(screen.getByText(end)).toBeDefined();
+  }
+});
+
+test("the keyboard can reach the page image, which scrolls on its own", async () => {
+  await openReport();
+  const original = screen.getByRole("region", { name: "Original page" });
+  expect(original.tabIndex).toBe(0);
+});
+
 test("closing the window twice asks once, and tells the backend each time", async () => {
   await openReport();
   await tryToCloseWindow();

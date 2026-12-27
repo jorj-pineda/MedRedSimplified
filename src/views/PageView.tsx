@@ -35,6 +35,7 @@ export function PageView({ document, index, text }: Props) {
   const [selected, setSelected] = useState<Value>();
   const [imageFailed, setImageFailed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const originalTitle = useId();
   const words = text.translation;
   const canTranslate = words !== null && page.lines.length > 0;
   const [translation, tryAgain] = useTranslation(document, index, canTranslate);
@@ -81,8 +82,13 @@ export function PageView({ document, index, text }: Props) {
 
   return (
     <div className="page">
-      <section className="original">
-        <h3>{text.originalPage}</h3>
+      {/* It can scroll on its own, so the arrow keys must reach it. */}
+      <section
+        className="original"
+        aria-labelledby={originalTitle}
+        tabIndex={0}
+      >
+        <h3 id={originalTitle}>{text.originalPage}</h3>
         <PageImage
           document={document.id}
           index={index}
