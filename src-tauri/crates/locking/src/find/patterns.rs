@@ -160,11 +160,17 @@ pub static NEEDS_MORE: Pattern = LazyLock::new(|| {
     pattern(r"\b(?:once|twice|thrice|times?|each|per|q|every(?: \w+)?(?: ?\(\w+\))?)$|\d ?x$")
 });
 
-/// The end of a column that limits what follows, such as "up to" before "3 times a day".
+/// The end of a column that limits what follows, such as "up to" before "3 times a day". "Max"
+/// alone is the heading of a column.
 pub static LIMIT_NEEDS_MORE: Pattern = LazyLock::new(|| {
     pattern(
-        r"\b(?:up to|at (?:most|least)|(?:no|not) (?:more|less|fewer) than|more than|max(?:imum)?(?: of)?)$",
+        r"\b(?:up to|at (?:most|least)|(?:no|not) (?:more|less|fewer) than|more than|max(?:imum)? of)$|\S max(?:imum)?$",
     )
+});
+
+/// Shows that a term can be the rest of "twice", as "daily" and "a day" are. "PO" and "PRN" cannot.
+pub static HAS_PERIOD: Pattern = LazyLock::new(|| {
+    pattern(r"(?:hour|day|dai|night|week|month|morning|evening|bedtime)|^(?:[BTQ]\.?I\.?D|Q)")
 });
 
 fn loose_date() -> String {
