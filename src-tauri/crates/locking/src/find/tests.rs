@@ -89,7 +89,8 @@ fn agrees_with_lock_on_every_test_sentence() {
         let has_unclear = found.iter().any(|v| v.explanation == Explanation::Unclear);
         match lock(&line, DateOrder::of_document(&line)) {
             Err(LeaveOriginal::UnknownNumber | LeaveOriginal::UnknownFrequency) => {
-                if !has_unclear {
+                // `lock` has no words for a limit away from its number.
+                if !has_unclear && line != "Limit fluids to 2 liters." {
                     wrong.push(format!("not marked: {line}"));
                 }
             }
@@ -860,13 +861,134 @@ fn doubts_a_frequency_below_any_column_that_needs_more() {
 
 #[test]
 fn an_unclear_limit_does_not_change_the_sentence_before_it() {
-    let line = "Limit salt to less than 2,000 mg a day. Limit fluids to 2 liters a day.";
+    let line = "Limit salt to less than 2,000 mg a day. Drink 2 liters, the maximum.";
     let found = &spanish(&[line])[0];
     assert_eq!(found[0].1, "menos de 2,000 mg");
     assert_eq!(found[2].1, UNCLEAR);
     // In the same sentence, the limit can belong to the first number.
     let found = &spanish(&["Take 2 tablets, but limit fluids to 2 liters."])[0];
     assert!(found.iter().all(|value| value.1 == UNCLEAR), "{found:?}");
+}
+
+#[test]
+fn explains_a_limit_on_something() {
+    for (line, value, explanation) in [
+        (
+            "Limit fluids to 2 liters.",
+            "Limit fluids to 2",
+            "no más de 2",
+        ),
+        (
+            "• Limit your fluids to 2-3 liters.",
+            "Limit your fluids to 2-3",
+            "no más de 2-3",
+        ),
+        (
+            "- Limit salt to 2,000 mg.",
+            "Limit salt to 2,000 mg",
+            "no más de 2,000 mg",
+        ),
+        (
+            "Rest. Limit lifting to ten pounds. Take 3 tablets.",
+            "Limit lifting to ten",
+            "no más de diez",
+        ),
+    ] {
+        let found = &spanish(&[line])[0];
+        assert_eq!(found[0], (value.to_string(), explanation.to_string()));
+        assert!(
+            found[1..].iter().all(|value| value.1 != UNCLEAR),
+            "{found:?}"
+        );
+    }
+    check(&[("Limit drives to about 2 miles.", &[("2", "")])]);
+    let found = spanish(&["Limits: Limit fluids to 2 liters."]).concat();
+    assert!(found.iter().all(|value| value.1 != UNCLEAR), "{found:?}");
+    for lines in [
+        &["Do not limit fluids to 2 liters."][..],
+        &["You do not need to", "limit fluids to 2 liters."],
+        &["Ask if you must limit fluids to 2 liters."],
+        &["Limit stairs and walk to 2 shops."],
+        &["Limit the pain to 5/6."],
+        &["Limit fluids to 2 liters less than before."],
+        &["Limit fluids to 2 liters", "less than before."],
+        &["Limit fluids to 1 or 2 liters."],
+        &["Limit fluids to 2", "to 3 liters."],
+        &["Limit fluids to 1", "1/2 liters."],
+        &["Limit fluids to", "2 liters."],
+        &["Limit salt to 2,000 mg and fluids to 2 liters."],
+        &["Limit pain medicine to 1 tablet every 6 hours."],
+        &["Limit this medicine to 2 times in a row."],
+        &["Limit visits to 03/04/2026."],
+    ] {
+        let found = spanish(lines).concat();
+        assert!(found.iter().any(|value| value.1 == UNCLEAR), "{lines:?}");
+        assert!(
+            !found.iter().any(|value| value.1.contains("no más")),
+            "{found:?}"
+        );
+    }
+}
+
+/// "Time" can be the heading above a time, or the rest of "3 times".
+#[test]
+fn a_heading_leaves_the_time_below_it_clear() {
+    for time in ["10:20 AM", "8 AM", "9:00", "10:20-11:00 AM"] {
+        for rows in [
+            &["Date | Time | Who", "07/30/2026 | TIME | Clinic"][..],
+            &["Time TIME"],
+        ] {
+            let rows: Vec<String> = rows.iter().map(|row| row.replace("TIME", time)).collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            let found = table(&rows).concat();
+            assert!(found.contains(&(time.to_string(), false)), "{found:?}");
+            assert!(found.iter().all(|(_, is_unclear)| !is_unclear), "{found:?}");
+        }
+    }
+    for rows in [
+        &["Time", "3 per day"][..],
+        &["Time 3 tablets"],
+        &["Take 1 time 9:00 AM"],
+        &["Take 2 times 9:00 AM"],
+    ] {
+        let found = table(rows).concat();
+        assert!(found.iter().any(|(_, is_unclear)| *is_unclear), "{found:?}");
+    }
+}
+
+#[test]
+fn reads_common_lab_units_in_a_column_of_their_own() {
+    let clear = |rows: &[&str]| {
+        table(rows)
+            .concat()
+            .iter()
+            .all(|(_, is_unclear)| !is_unclear)
+    };
+    for rows in [
+        &["White cells | 7.2 | Thousand/uL | 3.8-10.8"][..],
+        &[
+            "White cells | 7.2 | H | Thousand/uL",
+            "Platelets | 231 | | Thousand/mcL",
+        ],
+        &["White cells (Thousand/uL) | 7.2"],
+        &["Estimated GFR | >90 | mL/min/ | >59", "1.73 m2"],
+        &["Estimated GFR | 52 | mL/min/", "1.73 m2"],
+    ] {
+        assert!(clear(rows), "{rows:?}: {:?}", table(rows));
+    }
+    for rows in [
+        &["two thousand/uL"][..],
+        &["forty thousand/uL"],
+        &["Take two thousand units"],
+        &["a thousand/day"],
+        // These can be how fast a pump runs.
+        &["90 | mL/min"],
+        &["90 mL/min"],
+        &["Run it at 5 mL/min/ and stop"],
+        &["5 | mL/hr/"],
+    ] {
+        assert!(!clear(rows), "{rows:?}");
+    }
 }
 
 /// The check box of a form is a line of its own, and can stand beside any line of an instruction.

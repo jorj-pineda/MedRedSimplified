@@ -18,8 +18,9 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM,
-    NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, KIDNEY_UNIT_START, LIMIT_NEEDS_MORE,
+    NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_POWER, UNIT_AFTER_FLAG,
+    YEAR_LAST,
 };
 
 /// A line of original text.
@@ -293,7 +294,7 @@ fn is_result_and_unit(value: &FoundValue, joined: &str, second: &str) -> bool {
     let has_no_explanation = matches!(&value.explanation, Explanation::Known { english, spanish }
         if english.is_empty() && spanish.is_empty());
     value.kind == ValueKind::Amount
-        && value.range.end == joined.len()
+        && (value.range.end == joined.len() || KIDNEY_UNIT_START.is_match(second))
         && has_no_explanation
         && (!STARTS_WITH_DIGIT.is_match(second) || STARTS_WITH_POWER.is_match(second))
 }
