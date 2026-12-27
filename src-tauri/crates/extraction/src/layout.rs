@@ -724,138 +724,60 @@ pub struct ReadLine {
     pub letters: Vec<Vec<usize>>,
 }
 
-/// The widest space between a label and its field, compared with the height of the label.
-const WIDEST_LABEL_GAP: f32 = 4.0;
-
-/// Adds what each form field shows.
+/// Adds what each form field shows, on lines of its own after the text of the same row.
 ///
-/// Nearness alone does not show which label a field belongs to: it can be on either side, above, or
-/// in another column. So a value goes on the line of a label only if the label ends with a colon and
-/// stands right before it. The value gets the mark `may_be_apart`, and ends the line. Everything
-/// else gets a line of its own after its row. A field with an unknown place comes last.
-pub fn add_fields(
-    mut lines: Vec<ReadLine>,
-    mut fields: Vec<Field>,
-    rules: &mut Rules,
-) -> Vec<ReadLine> {
+/// Nearness does not show which label a field belongs to: it can be on either side, above, or in
+/// another column. So this never joins a value or a box with other text. Their positions stay
+/// available. A field with an unknown place comes last.
+///
+/// Also gives the rows where text stands to the right of a value. There the lines have another order
+/// than the page, as in `Medicine: How much:` before `Warfarin`, so a person must look at the page.
+pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> (Vec<ReadLine>, Vec<Bounds>) {
     let left = |field: &Field| field.area.map_or(f32::INFINITY, |area| area.left);
     fields.sort_by(|a, b| left(a).total_cmp(&left(b)));
     let middle = |b: Bounds| (b.bottom + b.top) / 2.0;
     let areas: Vec<Bounds> = lines.iter().map(|read| line_bounds(&read.line)).collect();
-    // An empty field can be the one that belongs to the label.
-    let places: Vec<Bounds> = fields.iter().filter_map(|field| field.area).collect();
-    let mut label_for = |field: &Field| label_of(field.area?, &lines, &places, rules);
-    let labels: Vec<Option<(usize, usize)>> = fields.iter().map(&mut label_for).collect();
     // The new lines, by the place of the old line that follows them.
     let mut new_lines: Vec<Vec<ReadLine>> = (0..=lines.len()).map(|_| Vec::new()).collect();
-    let mut joined = Vec::new();
-    for (Field { value, area }, label) in fields.into_iter().zip(labels) {
-        let is_text = matches!(value, FieldValue::Text(_));
-        let mut values = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
-        if let Some(label) = label.filter(|_| is_text && values.len() == 1) {
-            joined.push((label, values.remove(0).tokens));
-            continue;
-        }
+    let mut changed_rows: Vec<Bounds> = Vec::new();
+    let places: Vec<Bounds> = fields.iter().filter_map(|field| field.area).collect();
+    for Field { value, area } in fields {
+        let is_box = matches!(value, FieldValue::Mark(_));
         let place = area.and_then(|area| {
             let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
             let below = areas.iter().position(|line| middle(*line) < middle(area));
             in_row.map(|line| line + 1).or(below)
         });
         let place = place.unwrap_or(areas.len());
+        let values = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
+        if let Some(area) = area.filter(|_| !is_box && !values.is_empty()) {
+            let tokens = lines.iter().flat_map(|read| &read.line.tokens);
+            let row: Vec<Bounds> = tokens
+                .filter(|token| !token.hidden && share_a_row(token.bounds, area))
+                .map(|token| token.bounds)
+                .collect();
+            if row.iter().any(|word| word.right > area.right) {
+                let fields = places.iter().filter(|place| share_a_row(**place, area));
+                let whole = row.iter().chain(fields).fold(area, |a, b| Bounds {
+                    left: a.left.min(b.left),
+                    bottom: a.bottom.min(b.bottom),
+                    right: a.right.max(b.right),
+                    top: a.top.max(b.top),
+                });
+                if !changed_rows.contains(&whole) {
+                    changed_rows.push(whole);
+                }
+            }
+        }
         new_lines[place].extend(values.into_iter().map(|line| ReadLine {
             letters: vec![Vec::new(); line.tokens.len()],
             line,
         }));
     }
-    // From the last word to the first, so that the places of the others stay the same.
-    joined.sort_by_key(|(label, _)| std::cmp::Reverse(*label));
-    for ((line, label), mut value) in joined {
-        let ReadLine { line: row, letters } = &mut lines[line];
-        let rest = ReadLine {
-            letters: letters.split_off(label + 1),
-            line: Line {
-                tokens: row.tokens.split_off(label + 1),
-                quarter_turns: row.quarter_turns,
-            },
-        };
-        value[0].may_be_apart = true;
-        letters.extend(vec![Vec::new(); value.len()]);
-        row.tokens.extend(value);
-        if !rest.line.tokens.is_empty() {
-            new_lines[line + 1].insert(0, rest);
-        }
-    }
     let last = new_lines.pop().unwrap_or_default();
     let old = new_lines.into_iter().zip(lines);
-    old.flat_map(|(new, line)| new.into_iter().chain([line]))
-        .chain(last)
-        .collect()
-}
-
-/// The word with a colon right before a field, as its line and its place there. Nothing if something
-/// stands between them, or if text above can be the right label.
-fn label_of(
-    field: Bounds,
-    lines: &[ReadLine],
-    fields: &[Bounds],
-    rules: &mut Rules,
-) -> Option<(usize, usize)> {
-    let words = || {
-        let lines = lines.iter().enumerate();
-        lines.flat_map(|(line, read)| {
-            let tokens = read.line.tokens.iter().enumerate();
-            tokens.map(move |(index, token)| ((line, index), token))
-        })
-    };
-    let (place, label) = words()
-        .filter(|(_, token)| share_a_row(token.bounds, field) && token.bounds.left < field.left)
-        .max_by(|(_, a), (_, b)| a.bounds.right.total_cmp(&b.bounds.right))?;
-    let is_label = label.text.ends_with(':');
-    let label = label.bounds;
-    let height = label.top - label.bottom;
-    if !is_label || field.left - label.right > WIDEST_LABEL_GAP * height {
-        return None;
-    }
-
-    let is_between = |other: &Bounds| {
-        share_a_row(*other, field) && other.left < field.left && other.right > label.right
-    };
-    // A title can stand above both. Other text above the field can be its label.
-    let is_label_above = |((line, index), token): ((usize, usize), &Token)| {
-        let word = token.bounds;
-        let height = word.top - word.bottom;
-        let gap = word.bottom - field.top;
-        if !(-0.5 * height..1.5 * height).contains(&gap)
-            || word.left > field.right
-            || word.right < field.left
-        {
-            return false;
-        }
-        let before = lines[line].line.tokens[..=index].windows(2).rev();
-        let same_text = before.take_while(|pair| {
-            pair[1].bounds.left - pair[0].bounds.right < height && !pair[1].may_be_apart
-        });
-        let start = same_text
-            .last()
-            .map_or(word.left, |pair| pair[0].bounds.left);
-        start > label.right
-    };
-    if fields.iter().any(is_between) || words().any(is_label_above) {
-        return None;
-    }
-
-    let near = rules.between(label.bottom - 0.3 * height, label.top)?;
-    let is_apart = near.iter().any(|rule| {
-        let (left, right) = (rule.from.0.min(rule.to.0), rule.from.0.max(rule.to.0));
-        let (bottom, top) = (rule.from.1.min(rule.to.1), rule.from.1.max(rule.to.1));
-        let is_near = bottom < label.top && top > label.bottom - 0.3 * height;
-        // The page can draw a box around the field, or one line from the label to its end.
-        let is_box =
-            left > field.left - 0.5 * height && top - bottom < 1.5 * (field.top - field.bottom);
-        let is_line_below = top - bottom < 0.3 * height && right > (field.left + field.right) / 2.0;
-        is_near && left < field.left && right > label.right && !is_box && !is_line_below
-    });
-    (!is_apart).then_some(place)
+    let lines = old.flat_map(|(new, line)| new.into_iter().chain([line]));
+    (lines.chain(last).collect(), changed_rows)
 }
 
 fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {

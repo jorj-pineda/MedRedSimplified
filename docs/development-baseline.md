@@ -24,9 +24,9 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 | `lab-table` | 95 | 95 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 32 | 0 of 30 |
 | `lab-fixed-width` | 129 | 102 | 3 | 17 | 7 | 0 | 0 | 0 | 6 of 39 | 0 of 32 |
 | `lab-panels` | 58 | 58 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 19 | 5 of 17 |
-| `going-home-form` | 50 | 46 | 0 | 4 | 0 | 0 | 0 | 0 | 0 of 27 | 3 of 27 |
+| `going-home-form` | 50 | 40 | 2 | 8 | 0 | 0 | 0 | 0 | 4 of 27 | 0 of 23 |
 | `mixed-pages` | 30 | 27 | 0 | 0 | 0 | 0 | 3 | 25 | 1 of 15 | 0 of 14 |
-| **All** | **638** | **599** | **3** | **26** | **7** | **0** | **3** | **25** | **7 of 242** | **8 of 230** |
+| **All** | **638** | **593** | **5** | **30** | **7** | **0** | **3** | **25** | **11 of 242** | **5 of 226** |
 
 `locked` needs a password, and the app refuses it as it must.
 
@@ -38,7 +38,7 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 - **Extra words:** words that the app shows and the page does not. All 25 are a `�`.
 - **Parts** are headings, paragraphs, and table rows. The order counts only parts that are whole and appear once on their page.
 
-Of the 39 values that are mixed, lost, split, or missing, the app marks 12 for the person who reads. 5 stand in the table of times, 4 beside check boxes, and 3 belong to the new dose over a covered one. **The other 27 have no mark.**
+Of the 45 values that are mixed, lost, split, or missing, the app marks 18 for the person who reads. 6 stand in rows of a filled form, 5 in the table of times, 4 beside check boxes, and 3 belong to the new dose over a covered one. **The other 27 have no mark.**
 
 **Unread areas.** The expected answers have 8. The reader marks all of them. The app tells about all of them: both scanned pages, the old dose, the white text, the picture, and 3 boxes that a pen checked or left empty. It puts a dashed outline around each on the page image, except on the two scanned pages, where the app has no text and shows another note. The other 24 values of the set are inside these areas, so the table leaves them out.
 
@@ -50,7 +50,7 @@ Of the 39 values that are mixed, lost, split, or missing, the app marks 12 for t
 
 - **An old dose under a white box was shown as if it were current** (`mixed-pages`, page 1). The page says `Warfarin 2 mg tablet. Take 1 tablet every evening.`, printed over `7.5 mg tablet. Take 2 tablets every evening.` The app now shows `CONTINUE: Warfarin � � � � � � � �`, and a note that explains the symbol and says to check the original page. The new dose is hidden too, because the reader cannot always read all of its digits.
 - **A table of times lost its columns without a word** (`summary-table`, page 2). `Sertraline 50 mg`, with `1½ tablets` under Bedtime, becomes `Sertraline 50 mg 1½ tablets` below a line that starts with `Medicine Morning Noon`. This affects 5 doses. The text is still like that, but the app now puts a dashed outline around the table on the page image, says to check it there, and keeps its rows in English. It does so for a table with times or days as headings if a cell is empty. The report lists this area as marked for no reason, because the reader can read each word.
-- **Filled fields stood apart from their labels** (`going-home-form`, page 1). The app showed `Medicine: How much:`, then `Amoxicillin`, then `875 mg` on their own lines. It now shows `Medicine: Amoxicillin` and `How much: 875 mg`, each on a line of its own. This affected 6 values. The 4 rows of the form come before the title of the page, because the PDF stores them in that order. That was so before, but the report compares the order only of whole parts.
+- **Filled fields stood apart from their labels without a word** (`going-home-form`, page 1). The app shows `Medicine: How much:`, then `Amoxicillin`, then `875 mg` on their own lines. This affects 6 values: how much of 2 medicines to take, how often, and until when. The text is still like that, because the place of a field does not prove which label it belongs to. Two attempts to join them put a medicine after `Allergies:` or `Stop:` in other forms. But the app now puts a dashed outline around each such row on the page image, and says to check it there. The report lists these 4 areas as marked for no reason, because the reader can read each word.
 - **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
 - **An instruction in a picture was left out without a word** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The app cannot read it, but now a note says that it could not read some parts of the page, and the picture has a dashed outline on the page image.
 

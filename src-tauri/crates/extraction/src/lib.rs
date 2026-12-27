@@ -42,8 +42,9 @@ pub struct Page {
     /// same as two tests.
     pub lines: Vec<Line>,
     /// Areas that a person must read on the page itself: scans, pictures, handwriting, drawn check
-    /// boxes, comments, and text that is covered, too pale, or crossed out. This is one box for the whole page
-    /// if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
+    /// boxes, comments, text that is covered, too pale, or crossed out, and rows with a filled form
+    /// field before other text, because their lines have another order. This is one box for the
+    /// whole page if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
     /// and other drawings count too. An area can miss small marks, and marks on top of text.
     pub unread: Vec<Bounds>,
 }
@@ -85,8 +86,7 @@ pub struct Token {
     /// boxes, so the cells of a table can also have this mark. Without it, the tokens can still
     /// belong apart. If the letters of one token stand far apart, the lines can also be inside it,
     /// so the first token of a line can have the mark. A token also has it if a gap inside is wide
-    /// for one word, as in `Take10mg` or `55`, because the PDF may show `Take 10 mg` or `5 5`. The
-    /// value of a form field after its label has it too.
+    /// for one word, as in `Take10mg` or `55`, because the PDF may show `Take 10 mg` or `5 5`.
     pub may_be_apart: bool,
 }
 
@@ -252,6 +252,7 @@ fn read_page(
     let mut letters = Vec::new();
     let mut read = HashSet::new();
     // The fields go with the first text only.
+    let mut changed_rows = Vec::new();
     let mut fields = Some(read_fields(page, page_turns != 0)?);
     for turns in directions(page, page_turns)? {
         // PDFium puts text in order by how the page is turned, so this turns the copy in memory
@@ -294,13 +295,14 @@ fn read_page(
                 order: glyph.order,
             });
         }
-        let mut rules = Rules::new(list, checks_left);
-        let mut found = read_lines(items, &mut rules);
+        let mut found = read_lines(items, Rules::new(list, checks_left));
         if let Some(mut fields) = fields.take() {
             for field in &mut fields {
                 field.area = field.area.map(|area| area.turned_upright(turns));
             }
-            found = layout::add_fields(found, fields, &mut rules);
+            let (with_fields, rows) = layout::add_fields(found, fields);
+            found = with_fields;
+            changed_rows.extend(rows.iter().map(|row| drawn.area(stored.area(*row))));
         }
         for ReadLine { mut line, letters } in found {
             line.quarter_turns = line_turns;
@@ -320,7 +322,7 @@ fn read_page(
     let rules: Option<Vec<Rule>> = rules.map(|rules| rules.iter().map(place).collect());
     let notes = read_notes(page, page_turns != 0)
         .map(|notes| notes.iter().map(|area| drawn.area(*area)).collect());
-    let unread = unread::find_unread(Shown {
+    let mut unread = unread::find_unread(Shown {
         drawing,
         size: (width, height),
         lines: &lines,
@@ -351,6 +353,7 @@ fn read_page(
             token.hidden = true;
         }
     }
+    unread.areas.extend(changed_rows);
     Ok(Page {
         width,
         height,
@@ -359,7 +362,7 @@ fn read_page(
     })
 }
 
-fn read_lines(mut items: Vec<Item>, rules: &mut Rules) -> Vec<ReadLine> {
+fn read_lines(mut items: Vec<Item>, mut rules: Rules) -> Vec<ReadLine> {
     let mut lines = LineBuilder::default();
     let mut last: Option<Glyph> = None;
     layout::mark_close_words(&mut items);
@@ -380,7 +383,8 @@ fn read_lines(mut items: Vec<Item>, rules: &mut Rules) -> Vec<ReadLine> {
                     lines.end_line();
                     last = None;
                 }
-                let is_apart = last.is_some_and(|last| layout::may_be_apart(&last, &glyph, rules))
+                let is_apart = last
+                    .is_some_and(|last| layout::may_be_apart(&last, &glyph, &mut rules))
                     || glyph.may_be_apart;
                 last = Some(glyph);
                 lines.push(glyph, is_apart);

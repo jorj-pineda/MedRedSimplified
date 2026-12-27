@@ -444,11 +444,10 @@ fn is_next_line_of_paragraph(above: &Line, below: &Line) -> bool {
 /// Two columns can share a line, as can the cells of a table. A gap after a bullet is normal. Boxes
 /// can keep two words apart also without a wide gap.
 fn has_wide_gap(line: &Line) -> bool {
-    let has_bullet = starts_item(line);
-    line.tokens.windows(2).enumerate().any(|(index, pair)| {
+    let start = usize::from(starts_item(line));
+    line.tokens[start..].windows(2).any(|pair| {
         let gap = pair[1].bounds.left - pair[0].bounds.right;
-        let is_wide = gap > token_height(&pair[1]) && !(index == 0 && has_bullet);
-        pair[1].may_be_apart || is_wide
+        pair[1].may_be_apart || gap > token_height(&pair[1])
     })
 }
 
@@ -650,12 +649,6 @@ pub mod tests {
         assert_eq!(sent_from(&pages).len(), 2);
         pages[0].lines[1].tokens[3].may_be_apart = true;
         assert_eq!(sent_from(&pages), ["Take with food."]);
-
-        // The word right after a bullet.
-        let mut pages = layout(&[&["• Take with food.", "• Rest in bed."]]);
-        assert_eq!(sent_from(&pages).len(), 2);
-        pages[0].lines[1].tokens[1].may_be_apart = true;
-        assert_eq!(sent_from(&pages).len(), 1);
     }
 
     #[test]

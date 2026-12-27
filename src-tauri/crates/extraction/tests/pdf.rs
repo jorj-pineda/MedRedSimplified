@@ -180,24 +180,22 @@ fn keeps_raised_fractions_whole_and_withholds_a_stacked_one() {
 }
 
 #[test]
-fn reads_form_fields_after_their_labels() {
-    // The reader never decides which instruction a box belongs to.
+fn reads_form_fields_on_lines_of_their_own() {
+    // A person sees "How much: 10 mg". The reader never decides which label a value belongs to.
     let expected: Vec<String> = expected_lines("form-fields")
         .iter()
         .flat_map(|line| match line.split_once(' ') {
             Some((mark @ ("☑" | "☐"), text)) => vec![text.to_string(), mark.to_string()],
-            _ => vec![line.clone()],
+            _ => match line.split_once(": ") {
+                Some((label, value)) if !line.contains("Clinic") => {
+                    vec![format!("{label}:"), value.to_string()]
+                }
+                _ => vec![line.clone()],
+            },
         })
         .collect();
     let pages = read(&fixture("form-fields.pdf"));
     assert_eq!(text_of(&pages), expected);
-
-    let tokens = pages[0].lines.iter().flat_map(|line| &line.tokens);
-    let marked: Vec<&str> = tokens
-        .filter(|token| token.may_be_apart)
-        .map(|token| token.text.as_str())
-        .collect();
-    assert_eq!(marked, ["Lisinopril", "10", "once", "04/15/2026"]);
 }
 
 #[test]
@@ -499,7 +497,7 @@ fn keeps_each_line_of_a_tall_form_field_apart() {
 fn shows_a_control_character_in_a_form_field_as_unknown() {
     let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 300 712]/V<FEFF0035001F0030>";
     let pages = read(&pdf_with_annotations(ONE_LABEL, &[field]));
-    assert_eq!(text_of(&pages), ["Notes: 5\u{FFFD}0"]);
+    assert_eq!(text_of(&pages), ["Notes:", "5\u{FFFD}0"]);
 }
 
 #[test]
@@ -583,7 +581,8 @@ fn reads_a_turned_page_like_an_upright_one() {
     let expected = [
         "Take 1 1/2 tablets",
         "Take \u{FFFD} tablet",
-        "Notes: Take 500 mg",
+        "Notes:",
+        "Take 500 mg",
         "Call the clinic.",
     ];
     // Each one turns the text and the field to the left once more.
@@ -637,7 +636,7 @@ fn shows_a_form_field_once_on_a_page_with_any_text() {
     let pages = [
         ("", vec!["500 mg"]),
         (sideways, vec!["Side", "500 mg"]),
-        (&both, vec!["Dose: 500 mg", "Side"]),
+        (&both, vec!["Dose:", "500 mg", "Side"]),
     ];
     for (commands, expected) in pages {
         let found = text_of(&read(&pdf_with_annotations(commands, &[field])));
@@ -939,6 +938,7 @@ fn marks_no_word_of_the_test_documents() {
         "lab-report",
         "lab-columns",
         "raised-fractions",
+        "form-fields",
     ] {
         for page in read(&fixture(&format!("{name}.pdf"))) {
             for line in page.lines {
@@ -1567,87 +1567,43 @@ fn does_not_take_text_from_another_column_for_a_label() {
 }
 
 #[test]
-fn joins_a_field_only_to_the_label_right_before_it() {
-    let read_row = |text: &str, fields: &[(&str, &str)]| {
-        let field = |(number, (area, value)): (usize, &(&str, &str))| {
-            let value = match *value {
-                "☑" => "/FT/Btn/AS/Yes/V/Yes".to_string(),
-                "" => "/FT/Tx".to_string(),
-                value => format!("/FT/Tx/Ff 4096/V({value})"),
-            };
-            format!("/Subtype/Widget/T(f{number})/Rect[{area}]{value}")
-        };
-        let fields: Vec<String> = fields.iter().enumerate().map(field).collect();
-        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
-        text_of(&read(&pdf_with_annotations(text, &fields)))
-    };
-    let row =
-        "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 200 0 Td (How much:) Tj 180 0 Td (daily) Tj ET";
-    let (first, second) = ("130 696 240 712", "310 696 420 712");
-    let joined = ["Medicine: Warfarin", "How much: 5 mg", "daily"];
-    let fields = [(first, "Warfarin"), (second, "5 mg")];
-    assert_eq!(read_row(row, &fields), joined);
-    assert_eq!(read_row(row, &[fields[1], fields[0]]), joined);
-    // Each label is a line of its own in the PDF, or a field is empty.
+fn marks_a_row_with_text_after_a_filled_field() {
+    let row = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 200 0 Td (How much:) Tj ET";
     let apart = row.replace("200 0 Td", "ET BT /F1 10 Tf 254 700 Td");
-    assert_eq!(read_row(&apart, &fields), joined);
-    let expected = ["Medicine: How much: 5 mg", "daily"];
-    assert_eq!(read_row(row, &[(first, ""), fields[1]]), expected);
-
-    let label = "BT /F1 10 Tf 54 700 Td (Allergies:) Tj ET";
-    let near = ("130 696 240 712", "Warfarin");
-    let apart = ["Allergies:", "Warfarin"];
-    let far = ("170 696 280 712", "Warfarin");
-    assert_eq!(read_row(label, &[far]), apart);
-    assert_eq!(read_row(label, &[("105 696 125 712", ""), near]), apart);
-    let after_box = [("105 696 125 712", "☑"), near];
-    assert_eq!(read_row(label, &after_box), ["Allergies:", "☑", "Warfarin"]);
-    let two_lines = ("130 684 240 712", "Warfarin\\nAspirin");
-    assert_eq!(
-        read_row(label, &[two_lines]),
-        ["Allergies:", "Warfarin", "Aspirin"]
-    );
-    let note = label.replace("Allergies:", "Allergies: None");
-    assert_eq!(read_row(&note, &[near]), ["Allergies: None", "Warfarin"]);
-
-    let is_joined = |more: &str| {
-        let lines = read_row(&format!("{label} {more}"), &[near]);
-        lines.contains(&"Allergies: Warfarin".to_string())
-    };
-    // A heading above only the field, a line between two parts of the form, or an empty line after
-    // the label.
-    for more in [
-        "BT /F1 10 Tf 131 716 Td (Medicine:) Tj ET",
-        "BT /F1 10 Tf 160 716 Td (Medicine) Tj ET",
-        "BT /F1 10 Tf 110 716 Td (Medicines to continue) Tj ET",
-        "BT /F1 10 Tf 160 724 Td (Medicine) Tj ET",
-        "BT /F1 10 Tf 54 716 Td (Date) Tj 106 0 Td (Medicine) Tj ET",
-        "118 600 m 118 760 l S",
-        "128 600 m 128 760 l S",
-        "104 698 m 122 698 l S",
-        "104 698 m 200 760 l S",
+    let columns = "BT /F1 10 Tf 54 700 Td (Stop:) Tj 200 0 Td (\\(continue\\)) Tj ET";
+    let condition = "BT /F1 10 Tf 54 700 Td (INR:) Tj 200 0 Td (Hold warfarin.) Tj ET";
+    let one = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 0 -60 Td (Rest at home until Monday, and do not lift anything heavy.) Tj ET";
+    let three = row.replace("ET", "180 0 Td (daily) Tj ET");
+    let hidden = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 3 Tr 200 0 Td (How much:) Tj ET";
+    let first = "/Subtype/Widget/FT/Tx/T(a)/Rect[130 696 240 712]/V(Warfarin)";
+    let second = "/Subtype/Widget/FT/Tx/T(b)/Rect[310 696 420 712]/V(5 mg)";
+    let empty = "/Subtype/Widget/FT/Tx/T(a)/Rect[130 696 240 712]";
+    let check_box = "/Subtype/Widget/FT/Btn/T(a)/Rect[130 696 142 708]/AS/Yes/V/Yes";
+    let below = "/Subtype/Widget/FT/Tx/T(c)/Rect[54 600 560 616]/V(Notes)";
+    let whole_row = [54.0, 696.0, 420.0, 712.0];
+    let to_text = |right: f32| [54.0, 696.0, right, 712.0];
+    for (text, fields, expected) in [
+        (row, vec![first, second], vec![whole_row]),
+        (row, vec![second, first], vec![whole_row]),
+        (&apart, vec![first, second], vec![whole_row]),
+        (row, vec![first, second, below], vec![whole_row]),
+        (
+            &three,
+            vec![first, second],
+            vec![[54.0, 696.0, 456.0, 712.0]],
+        ),
+        (columns, vec![first], vec![to_text(298.0)]),
+        (condition, vec![first], vec![to_text(315.7)]),
+        // The order is the same as on the page, or the field shows no text.
+        (one, vec![first], vec![]),
+        (one, vec![first, second], vec![]),
+        (row, vec![empty, second], vec![]),
+        (row, vec![check_box], vec![]),
+        (hidden, vec![first], vec![]),
     ] {
-        assert!(!is_joined(more), "{more}");
+        let pages = read(&pdf_with_annotations(text, &fields));
+        check_unread(&format!("{text} {fields:?}"), &pages[0], &expected);
     }
-    // A title above both, text far above, below, or beside the space above the field, a box around the field, a table, or one line below both.
-    for more in [
-        "BT /F1 10 Tf 54 716 Td (Lake Clinic: Your nurse filled in this form) Tj ET",
-        "BT /F1 10 Tf 160 760 Td (Medicine) Tj ET",
-        "BT /F1 10 Tf 160 680 Td (Medicine) Tj ET",
-        "BT /F1 10 Tf 250 716 Td (Medicine) Tj ET",
-        "BT /F1 10 Tf 110 716 Td (A) Tj ET",
-        "129 695 112 18 re S",
-        "50 692 200 24 re S",
-        "104 698 m 240 698 l S",
-        "118 600 m 118 690 l S",
-    ] {
-        assert!(is_joined(more), "{more}");
-    }
-    let above = ("108 740 125 756", "A");
-    assert_eq!(
-        read_row(label, &[above, near]),
-        ["A", "Allergies: Warfarin"]
-    );
 }
 
 #[test]
@@ -1782,7 +1738,7 @@ fn puts_a_field_after_its_row_in_any_drawing_order() {
     let text = "BT /F1 10 Tf 54 670 Td (Footer) Tj 0 30 Td (Dose:) Tj ET";
     let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[100 696 180 712]/V(5 mg)";
     let pages = read(&pdf_with_annotations(text, &[field]));
-    assert_eq!(text_of(&pages), ["Footer", "Dose: 5 mg"]);
+    assert_eq!(text_of(&pages), ["Footer", "Dose:", "5 mg"]);
 }
 
 /// Checks that each area is within 3 points of the expected one: left, bottom, right, top.

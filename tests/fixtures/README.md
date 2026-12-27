@@ -60,7 +60,7 @@ Recorded on December 24, 2026, before the reader used positions. The page image 
 
 The tests in [pdf.rs](../../src-tauri/crates/extraction/tests/pdf.rs) now check the text of all three documents. The table in `lab-columns` still comes out in the same way.
 
-In `raised-fractions`, the stacked `1/2` is now `�`, because its position does not prove that it is a fraction. In `form-fields`, each value now follows its label. Each box is on its own line after the text of its row, because its position does not prove which instruction it belongs to. The `.txt` file shows what a person reads.
+In `raised-fractions`, the stacked `1/2` is now `�`, because its position does not prove that it is a fraction. In `form-fields`, each value and each box is now on its own line after the text of its row, because its position does not prove which label it belongs to. If a row has text to the right of a filled value, the order of the lines differs from the page, so the reader lists that row in `Page.unread`. The `.txt` file shows what a person reads.
 
 ## Layouts that can still go wrong
 
@@ -70,7 +70,6 @@ In `raised-fractions`, the stacked `1/2` is now `�`, because its position does
 - In steeply slanted text, a slightly smaller digit can become a raised one, so `10` can become `1⁰`.
 - If the PDF draws two columns row by row, PDFium joins them into one line, and the reader cannot tell.
 - Digits stacked above each other become `�` when other text stands at a height between them, as it does beside a fraction with a bar. Without such text, or if a character touches the digits, as in `12.5`, they stay two separate numbers, because compact lines can be just as close. Much larger text in another column, such as a heading, can also turn two compact numbers into `�`.
-- A value goes on the line of its label only right after a label with a colon, such as `How much:`. It then ends that line, and the text after it starts a new one. Everything else gets a line of its own: a value inside a sentence, as in `Take [10] mg`, with a label on its right, or with a label without a colon. It also does if another field, a drawn line, an empty line to write on, or a wide space stands between them, or if text right above the field can be its label. A misleading form can still get past these rules, for example if the label of a value stands higher above it. So the value also gets the mark `may_be_apart`, and the app does not translate that line.
 - A form field gives its stored value, and a list gives the label of the chosen entry. A damaged or misleading PDF can draw something else.
 - Typed notes, stamps, and signature fields become `�`.
 - In text that is stored sideways or upside down, or slopes by more than about 3 degrees, a raised digit can move to its own line, also beside a slanted stamp, so 10³ becomes `10` and `3`.
