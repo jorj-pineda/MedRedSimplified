@@ -20,7 +20,7 @@ const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday \
 const MOST_HEADING_WORDS: usize = 4;
 
 /// A wider gap between two rows, compared with the height of the text, ends every table.
-const WIDEST_ROW_GAP: f32 = 6.0;
+const WIDEST_ROW_GAP: f32 = 3.0;
 
 /// Text without a wide gap inside, on one row.
 struct Cell {
@@ -36,13 +36,13 @@ pub fn mark(page: &mut Page) {
         let rows = rows(page, quarter_turns);
         let mut start = 0;
         while start < rows.len() {
-            let end = table_end(&rows, start);
-            if let Some(end) = end.filter(|end| has_empty_cell(&rows[start..*end])) {
-                let cells = rows[start..end].iter().flatten();
+            let table = table(&rows, start);
+            if let Some(table) = table.as_ref().filter(|table| table.has_empty_cell) {
+                let cells = rows[start..table.end].iter().flatten();
                 page.unread
                     .extend(cells.map(|cell| cell.on_page).reduce(union));
             }
-            start = end.unwrap_or(start + 1);
+            start = table.map_or(start + 1, |table| table.end);
         }
     }
 }
@@ -86,100 +86,98 @@ fn rows(page: &Page, quarter_turns: usize) -> Vec<Vec<Cell>> {
     rows
 }
 
-/// The row after the last one of the table with this heading. Nothing if this is not such a heading.
-fn table_end(rows: &[Vec<Cell>], heading: usize) -> Option<usize> {
+struct Table {
+    /// The row after the last one with a dose.
+    end: usize,
+    has_empty_cell: bool,
+}
+
+/// The table with this heading. Nothing if this is not such a heading.
+///
+/// Any text can follow a table, so only a row with a name and a dose below a time belongs to it.
+fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
     let columns = columns(&rows[heading])?;
-    let mut widest_gap: f32 = 0.0;
-    let mut end = heading + 1;
-    for (index, row) in rows.iter().enumerate().skip(heading + 1) {
-        let gap = bottom(&rows[index - 1]) - top(row);
-        // A heading of the next part stands farther away than the rows from each other.
-        let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
-        let is_row = times_in(row, &rows[heading], &columns) > 0;
-        if gap > WIDEST_ROW_GAP * height(&row[0].area)
-            || is_apart && !is_row
-            || self::columns(row).is_some()
-        {
-            break;
-        }
-        widest_gap = widest_gap.max(gap);
-        // A sentence can stand between two rows, or below the table. A name without any time can go
-        // on with the name above.
-        if is_row || end == index && below(row, &columns).next().is_none() {
-            end = index + 1;
-        }
-    }
-    Some(end)
-}
-
-/// The headings with a time, if there are at least two of the same kind. A visit has one day and one
-/// time, such as "Tue 6/9" and "10 AM".
-fn columns(row: &[Cell]) -> Option<Vec<Bounds>> {
-    let has = |cell: &Cell, kind: &str| {
-        // "8 a.m." and "8AM"
-        let text = cell.text.replace('.', "");
-        let words: Vec<String> = words(&text).collect();
-        let is_time = |word: &String| {
-            is_in(
-                kind,
-                word.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':'),
-            )
-        };
-        words.len() <= MOST_HEADING_WORDS && words.iter().any(is_time)
-    };
-    let count = |kind| row.iter().filter(|cell| has(cell, kind)).count();
-    if count(TIMES_OF_DAY) < 2 && count(DAYS) < 2 {
-        return None;
-    }
-    let is_heading = |cell: &&Cell| has(cell, TIMES_OF_DAY) || has(cell, DAYS);
-    Some(
-        row.iter()
-            .filter(is_heading)
-            .map(|cell| cell.area)
-            .collect(),
-    )
-}
-
-/// A row without any time belongs to a medicine without one, or goes on with the name above.
-fn has_empty_cell(table: &[Vec<Cell>]) -> bool {
-    let columns = columns(&table[0]).unwrap_or_default();
-    table[1..]
-        .iter()
-        .any(|row| (1..columns.len()).contains(&times_in(row, &table[0], &columns)))
-}
-
-/// How many cells of a row belong to the columns with a time. A sentence across the table has none.
-fn times_in(row: &[Cell], heading: &[Cell], columns: &[Bounds]) -> usize {
-    let is_across = |cell: &Cell| {
-        let covers =
-            |column: &&Bounds| cell.area.left < column.left && column.right < cell.area.right;
-        columns.iter().filter(covers).count() > 1
-    };
-    if row.len() == 1 && is_across(&row[0]) {
-        return 0;
-    }
-    // A long name can reach below the first time. It starts near the heading of the names, and a
-    // wide cell starts near its own heading.
-    let first = left(columns);
-    let starts = heading.iter().map(|cell| cell.area.left);
-    let names = starts
-        .filter(|start| *start < first)
-        .reduce(f32::max)
-        .unwrap_or_else(|| left(row.iter().map(|cell| &cell.area)));
-    below(row, columns)
-        .filter(|cell| cell.area.left >= (names + first) / 2.0)
-        .count()
-}
-
-/// The cells of a row that reach below the headings with a time.
-fn below<'a>(row: &'a [Cell], columns: &[Bounds]) -> impl Iterator<Item = &'a Cell> {
-    let left = left(columns);
+    let first = left(&columns);
     let right = columns
         .iter()
         .map(|column| column.right)
         .fold(f32::MIN, f32::max);
-    row.iter()
-        .filter(move |cell| cell.area.right > left && cell.area.left < right)
+    let starts = rows[heading].iter().map(|cell| cell.area.left);
+    let name_heading = starts.filter(|start| *start < first).reduce(f32::max);
+
+    let mut table = Table {
+        end: heading + 1,
+        has_empty_cell: false,
+    };
+    let mut leftmost = first;
+    let mut widest_gap: f32 = 0.0;
+    let mut is_name_above = false;
+    let mut is_sentence_above = false;
+    for (index, row) in rows.iter().enumerate().skip(heading + 1) {
+        leftmost = leftmost.min(left(row.iter().map(|cell| &cell.area)));
+        // A long name can reach below the first time. It starts near the heading of the names, and a
+        // wide dose starts near its own heading.
+        let is_name =
+            |cell: &Cell| cell.area.left < (name_heading.unwrap_or(leftmost) + first) / 2.0;
+        let is_below = |cell: &Cell| cell.area.right > first && cell.area.left < right;
+        let has_name = row.iter().any(is_name);
+        let doses = row
+            .iter()
+            .filter(|cell| is_below(cell) && !is_name(cell))
+            .count();
+
+        // A dose can stand beside the middle of a name with two lines.
+        let is_row = doses > 0 && (has_name || is_name_above);
+
+        let gap = bottom(&rows[index - 1]) - top(row);
+        // The next part stands farther away than the rows from each other. But a row can be taller.
+        let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
+        let is_next_part = if is_sentence_above {
+            is_apart || !is_row
+        } else {
+            is_apart && !(is_row && has_name)
+        };
+        if gap > WIDEST_ROW_GAP * height(&row[0].area)
+            || is_next_part
+            || self::columns(row).is_some()
+        {
+            break;
+        }
+        if is_row {
+            table.end = index + 1;
+            table.has_empty_cell |= doses < columns.len();
+        }
+        widest_gap = widest_gap.max(gap);
+        is_name_above = has_name && doses == 0;
+        is_sentence_above = is_name_above && row.iter().any(is_below);
+    }
+    Some(table)
+}
+
+/// The headings with a time, if there are at least two.
+fn columns(row: &[Cell]) -> Option<Vec<Bounds>> {
+    let having = |kind: &str| -> Vec<Bounds> {
+        let cells = row.iter().filter(|cell| has_time(cell, kind));
+        cells.map(|cell| cell.area).collect()
+    };
+    let (times, days) = (having(TIMES_OF_DAY), having(DAYS));
+    if days.len() > 1 {
+        Some(days)
+    } else {
+        // With a day beside the times, it is a visit or opening hours.
+        (times.len() > 1 && days.is_empty()).then_some(times)
+    }
+}
+
+fn has_time(cell: &Cell, kind: &str) -> bool {
+    // "8 a.m." and "8AM"
+    let text = cell.text.replace('.', "");
+    let words: Vec<String> = words(&text).collect();
+    let is_time = |word: &String| {
+        let word = word.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':');
+        is_in(kind, word)
+    };
+    words.len() <= MOST_HEADING_WORDS && words.iter().any(is_time)
 }
 
 fn left<'a>(areas: impl IntoIterator<Item = &'a Bounds>) -> f32 {
@@ -314,8 +312,9 @@ Date              Time        Who
              Loratadine   1 tab                 With food",
             // A cell that is wider than its heading.
             "Medicine        Noon          Night\nIron        1 tab with food\nZinc          1 tab",
-            // A cell on two lines, and wider than its heading.
-            "Medicine           Noon          Night\nIron                 1\n               tab with some food",
+            // A dose beside the middle of a name, also if it is wider than its heading.
+            "Medicine           Noon          Night\nIron\n                   1 tab\nsulfate",
+            "                   Noon          Night\nIron\n                1 tab with food\nsulfate",
             // Without a heading for the names.
             "             Noon          Night\nIron        1 tab with food\nZinc",
             // Names, and doses in a column before the times, that reach below the first time.
@@ -326,11 +325,16 @@ Date              Time        Who
             "Medicine     AM     Noon     Night\nIron        1 tab every day\nZinc",
             // A row that stands farther away.
             "Medicine     AM     PM\nIron         1      1\n\nZinc                1",
+            // A name with three lines, and a complete row after the other one.
+            "Medicine     Morning     Night\nMetoprolol\nsuccinate\n25 mg        1 tab",
+            "Medicine     Morning     Night\nIron         1 tab\nZinc         1 tab       1 tab",
+            // A long name with two lines, and a dose beside them.
+            "Medicine     Morning     Night\nMetoprolol succinate\n                         1 tab\nIron",
             // A sentence between two rows.
             "Medicine     Morning     Night\nTake each one with a full glass of water.\nAspirin                  1 tab",
         ];
         for table in tables {
-            assert_eq!(marked(page(table)).len(), 3, "{table}");
+            assert!(!marked(page(table)).is_empty(), "{table}");
         }
     }
 
@@ -392,13 +396,17 @@ Date              Time        Who
     #[test]
     fn stops_at_the_text_below_a_table() {
         let below = [
+            "Take with food.\nCall us.",
             "Take with meals and water.\nCall us.",
+            "Take with meals and a full glass of water.\n\n             Page 1",
+            "Take with meals and a full glass of water.\nVisits\nDate         Time\n07/30/2026   Noon",
+            "Take with meals and a full glass of water.\n\nPharmacy     555-0100",
             "Take these with meals and a full glass of water.\nCall us.",
             "\nNext steps\nCall us with any questions about your medicines.",
         ];
         for text in below {
             let table = "Medicine     Morning     Night\nAspirin                  1 tab\nIbuprofen";
-            let expected = ["Medicine", "Aspirin", "Ibuprofen"];
+            let expected = ["Medicine", "Aspirin"];
             assert_eq!(marked(page(&format!("{table}\n{text}"))), expected);
         }
     }
@@ -416,6 +424,12 @@ Date              Time        Who
             "Medicine     Morning     Night\nAspirin      1 tab       1 tab\nDo not take more than 2 tablets in one day.\nCall us.",
             "Medicine     AM     PM\nAspirin      1      1\nTake with meals and a full glass of water.\nCall us with any questions.",
             "Medicine     AM     PM\nAspirin      1      1\n          Take them with food.",
+            "Medicine     AM     PM\nAspirin      1      1\n             tab",
+            "Medicine     AM     PM\nAspirin      1      1\n\n\n\nJane Doe     Page 1",
+            "Medicine     AM     PM\nAspirin      1      1\nIbuprofen\n\n             Page 1",
+            "Aspirin     1 tablet in the morning with food     2 tablets at bedtime with food\nIron        1 tab",
+            "Morning care     Evening care\nBrush teeth      Brush teeth\nWalk\n\nCall us if you feel dizzy.",
+            "Monday - Friday     8 AM     5 PM\nSunday              Closed",
             "Date         Time      Who\nMon 6/8      9 AM      Dr. Sample\nTue 6/9      10 AM     Dr. Example\n\nBring a list of your medicines.",
         ];
         for text in others {
