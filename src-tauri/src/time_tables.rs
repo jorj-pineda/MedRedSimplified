@@ -16,13 +16,18 @@ const TIMES_OF_DAY: &str = "morning noon midday afternoon evening night bedtime 
 const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday \
     mon tue tues wed thu thur thurs fri sat sun";
 
-/// The first cell of a visit, or of the heading above visits. It can also be a day or a full date.
-const VISITS: &str = "date day time when \
-    january february march april may june july august september october november december \
-    jan feb mar apr jun jul aug sep sept oct nov dec";
+/// What a dose can say.
+const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units puff puffs drop drops \
+    spray sprays patch patches teaspoon teaspoons tsp mg mcg g ml";
+
+/// A longer number, such as a phone number, is not a dose.
+const LONGEST_COUNT: usize = 4;
 
 /// A longer cell is a sentence, such as "Take it in the morning with food".
 const MOST_HEADING_WORDS: usize = 4;
+
+/// A name can have three lines, with the dose beside the last one.
+const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 
 /// A wider gap between two rows, compared with the height of the text, ends every table.
 const WIDEST_ROW_GAP: f32 = 3.0;
@@ -103,107 +108,98 @@ struct Table {
 fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
     let columns = columns(&rows[heading])?;
     let first = left(&columns);
-    let right = columns
+    let last = columns
         .iter()
         .map(|column| column.right)
         .fold(f32::MIN, f32::max);
-    let starts = rows[heading].iter().map(|cell| cell.area.left);
-    let name_heading = starts.filter(|start| *start < first).reduce(f32::max);
+    let starts = || rows[heading].iter().map(|cell| cell.area.left);
+    let names = starts().filter(|start| *start < first).reduce(f32::max);
+    // A dose can stand to the right of the last time, but not in the next column.
+    let next = starts().filter(|start| *start > last).reduce(f32::min);
+    let end = next.map_or(f32::MAX, |next| (last + next) / 2.0);
+    // A long name can reach below the first time. It starts near the heading of the names, and a
+    // wide dose starts near its own heading.
+    let is_name = |cell: &Cell| match names {
+        Some(names) => cell.area.left < (names + first) / 2.0,
+        None => cell.area.right < first,
+    };
 
     let mut table = Table {
         end: heading + 1,
         has_empty_cell: false,
     };
-    let mut leftmost = first;
     let mut widest_gap: f32 = 0.0;
     let mut is_name_above = false;
-    let mut is_sentence_above = false;
+    let mut rows_without_dose = 0;
     for (index, row) in rows.iter().enumerate().skip(heading + 1) {
-        leftmost = leftmost.min(left(row.iter().map(|cell| &cell.area)));
-        // A long name can reach below the first time. It starts near the heading of the names, and a
-        // wide dose starts near its own heading.
-        let is_name =
-            |cell: &Cell| cell.area.left < (name_heading.unwrap_or(leftmost) + first) / 2.0;
-        let is_below = |cell: &Cell| cell.area.right > first && cell.area.left < right;
         let has_name = row.iter().any(is_name);
-        let doses = row
+        let is_below = |cell: &&Cell| cell.area.right > first && cell.area.left < end;
+        let doses: Vec<&Cell> = row
             .iter()
-            .filter(|cell| is_below(cell) && !is_name(cell))
-            .count();
-
+            .filter(is_below)
+            .filter(|cell| !is_name(cell))
+            .collect();
         // A dose can stand beside the middle of a name with two lines.
-        let is_row = doses > 0 && (has_name || is_name_above);
+        let is_row = has_dose(&doses) && (has_name || is_name_above);
 
         let gap = bottom(&rows[index - 1]) - top(row);
         // The next part stands farther away than the rows from each other. But a row can be taller.
         let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
-        let is_next_part = if is_sentence_above {
-            is_apart || !is_row
-        } else {
-            is_apart && !(is_row && has_name)
-        };
+        rows_without_dose = if is_row { 0 } else { rows_without_dose + 1 };
         if gap > WIDEST_ROW_GAP * height(&row[0].area)
-            || is_next_part
+            || is_apart && !is_row
+            || rows_without_dose > MOST_ROWS_WITHOUT_DOSE
             || self::columns(row).is_some()
-            || is_visit(row)
         {
             break;
         }
         if is_row {
             table.end = index + 1;
-            table.has_empty_cell |= doses < columns.len();
+            table.has_empty_cell |= doses.len() < columns.len();
         }
         widest_gap = widest_gap.max(gap);
-        let is_text = has_name && doses == 0;
-        let has_full_stop = row.iter().any(|cell| cell.text.ends_with('.'));
-        is_name_above = is_text && !has_full_stop;
-        is_sentence_above = is_text && (has_full_stop || row.iter().any(is_below));
+        is_name_above = doses.is_empty();
     }
     Some(table)
 }
 
-/// The headings with a time, if there are at least two.
+/// If the cells below the times say how much to take: "1 tablet", or only "1", "X" or "-".
+fn has_dose(cells: &[&Cell]) -> bool {
+    let has_amount = |cell: &&Cell| {
+        let mut words = cell.text.split(' ');
+        words.any(|word| {
+            let word = word.trim_matches(|c: char| !c.is_alphabetic());
+            is_in(AMOUNTS, &word.to_lowercase())
+        })
+    };
+    let is_count = |cell: &&Cell| {
+        let text = &cell.text;
+        text.chars().count() <= LONGEST_COUNT && !text.contains(char::is_alphabetic)
+            || text.eq_ignore_ascii_case("x")
+    };
+    cells.iter().any(has_amount) || !cells.is_empty() && cells.iter().all(is_count)
+}
+
+/// The headings with a time, if there are at least two of the same kind.
 fn columns(row: &[Cell]) -> Option<Vec<Bounds>> {
     let having = |kind: &str| -> Vec<Bounds> {
         let cells = row.iter().filter(|cell| has_time(cell, kind));
         cells.map(|cell| cell.area).collect()
     };
-    let (times, days) = (having(TIMES_OF_DAY), having(DAYS));
-    if days.len() > 1 {
-        Some(days)
-    } else {
-        // With a day beside the times, it is a visit or opening hours.
-        (times.len() > 1 && !is_visit(row)).then_some(times)
-    }
-}
-
-fn is_visit(row: &[Cell]) -> bool {
-    let first = row
-        .iter()
-        .min_by(|a, b| a.area.left.total_cmp(&b.area.left));
-    first.is_some_and(|cell| {
-        // "07/30/2026", but not the strength "5/325"
-        let word = cell.text.split(' ').next().unwrap_or_default();
-        let is_date = word.starts_with(|c: char| c.is_ascii_digit())
-            && word
-                .split(['/', '-'])
-                .filter(|part| !part.is_empty())
-                .count()
-                == 3;
-        let word = words(&cell.text).next().unwrap_or_default();
-        is_date || is_in(VISITS, &word) || is_in(DAYS, &word)
-    })
+    let mut kinds = [having(DAYS), having(TIMES_OF_DAY)].into_iter();
+    kinds.find(|columns| columns.len() > 1)
 }
 
 fn has_time(cell: &Cell, kind: &str) -> bool {
     // "8 a.m." and "8AM"
     let text = cell.text.replace('.', "");
-    let words: Vec<String> = words(&text).collect();
+    let words: Vec<String> = words(&text).filter(|word| !word.is_empty()).collect();
     let is_time = |word: &String| {
         let word = word.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':');
         is_in(kind, word)
     };
-    words.len() <= MOST_HEADING_WORDS && words.iter().any(is_time)
+    // "Collected: 8 AM" stands above the results of a test.
+    words.len() <= MOST_HEADING_WORDS && !text.contains(": ") && words.iter().any(is_time)
 }
 
 fn left<'a>(areas: impl IntoIterator<Item = &'a Bounds>) -> f32 {
@@ -332,7 +328,7 @@ Date              Time        Who
             // A first row without a time.
             "Medicine     Morning     Night\nIbuprofen\nAspirin      1 tab",
             // A cell that names a time.
-            "Medicine     Morning     Night\nMelatonin                at bedtime\nAspirin      1 tab",
+            "Medicine     Morning     Night\nMelatonin                1 at bedtime\nAspirin      1 tab",
             // A column after the times.
             "Medicine     Morning     Night     Notes\nAspirin      1 tab       2 tabs    -\n\
              Loratadine   1 tab                 With food",
@@ -354,8 +350,13 @@ Date              Time        Who
             // A name with three lines, and a complete row after the other one.
             "Medicine     Morning     Night\nMetoprolol\nsuccinate\n25 mg        1 tab",
             "Medicine     Morning     Night\nIron         1 tab\nZinc         1 tab       1 tab",
+            // Doses to the right of a short heading, and beside other words.
+            "Medicine     AM     PM\nIron                   1\nZinc         1        1",
+            "Medicine     Morning     Night\nIron                     X",
+            "Medicine     Morning     Night     Notes\nIron         (1 Tab)               Eat first",
+            "Medicine     Morning - 8 AM     Night - 9 PM\nIron                            1",
             // A dose for one day.
-            "Medicine        Morning     Night\nAlendronate     Sunday",
+            "Medicine        Morning     Night\nAlendronate     1 tab on Sunday",
             // A name that goes on with two strengths.
             "Medicine     Morning     Night\nHydrocodone\n5/325 mg     1 tab",
             // A long name with two lines, and a dose beside them.
@@ -468,6 +469,18 @@ Date              Time        Who
             "Morning care     Evening care\nBrush teeth      Brush teeth\nWalk\n\nCall us if you feel dizzy.",
             "Monday - Friday     8 AM     5 PM\nHolidays            Closed",
             "07/30/2026     9 AM     9:30 AM\n08/05/2026     Call us",
+            "Medicine     AM     PM\nAspirin      1      1\n\nPharmacy     555-0100",
+            "Medicine     AM     PM\nAspirin      1      1\n\nStopped\nIbuprofen    200 mg",
+            "Medicine     AM     PM\nAspirin      1      1\n\n\n\nIbuprofen    200 mg",
+            "Medicine     AM     PM        Notes\nAspirin        1        1      None",
+            "Floor     AM visit     PM visit     Night visit\nWest      12           Dr. Sample",
+            "Medicine     AM     PM\nAspirin      1      1\nAllergies\nPenicillin   Rash",
+            "Medicine     AM     PM\nAspirin      1      1\nStop these.\nUntil your visit.\nMedicine     Dose\nIbuprofen    200 mg",
+            "Medicine     AM         PM\nAspirin         1 tab      1 tab",
+            "Patient: Jane     Collected: 8 AM     Received: 9 AM\nIron, whole          45 mg",
+            "Doctor         Arrival     Visit\nDr. Sample     9:00 AM     9:15 AM\nDr. Example    Call us",
+            "Clinic       8 AM     5 PM\nPharmacy     Open 24 hours",
+            "       Morning     Night\nTake 1 tablet.     Take 1 tablet.",
             "Date         Time      Who\nMon 6/8      9 AM      Dr. Sample\nTue 6/9      10 AM     Dr. Example\n\nBring a list of your medicines.",
         ];
         for text in others {
