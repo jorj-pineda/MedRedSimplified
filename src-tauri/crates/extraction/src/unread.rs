@@ -47,7 +47,7 @@ const REACH: f32 = 2.0;
 const SHOWN: f32 = 0.1;
 
 /// A page with more areas counts as one unread area.
-const MOST_AREAS: usize = 100;
+pub const MOST_AREAS: usize = 100;
 
 /// The page as a person sees it. This keeps only the edges of what is drawn.
 pub struct Drawing {

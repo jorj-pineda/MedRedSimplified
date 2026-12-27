@@ -724,6 +724,10 @@ pub struct ReadLine {
     pub letters: Vec<Vec<usize>>,
 }
 
+/// The tallest field that is part of a row, compared with the height of the text. A box for notes can
+/// stand beside many lines that have nothing to do with it.
+const TALLEST_FIELD: f32 = 2.5;
+
 /// Adds what each form field shows, on lines of its own after the text of the same row.
 ///
 /// Nearness does not show which label a field belongs to: it can be on either side, above, or in
@@ -752,18 +756,23 @@ pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> (Vec<ReadLine
         let values = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
         if let Some(area) = area.filter(|_| !is_box && !values.is_empty()) {
             let tokens = lines.iter().flat_map(|read| &read.line.tokens);
+            let height = |b: Bounds| b.top - b.bottom;
+            let is_in_row = |word: Bounds| {
+                share_a_row(word, area) && height(area) < TALLEST_FIELD * height(word)
+            };
             let row: Vec<Bounds> = tokens
-                .filter(|token| !token.hidden && share_a_row(token.bounds, area))
+                .filter(|token| !token.hidden && is_in_row(token.bounds))
                 .map(|token| token.bounds)
                 .collect();
             if row.iter().any(|word| word.right > area.right) {
-                let fields = places.iter().filter(|place| share_a_row(**place, area));
-                let whole = row.iter().chain(fields).fold(area, |a, b| Bounds {
-                    left: a.left.min(b.left),
-                    bottom: a.bottom.min(b.bottom),
-                    right: a.right.max(b.right),
-                    top: a.top.max(b.top),
-                });
+                let is_low = |b: Bounds| {
+                    row.iter()
+                        .any(|word| height(b) < TALLEST_FIELD * height(*word))
+                };
+                let fields = places
+                    .iter()
+                    .filter(|place| share_a_row(**place, area) && is_low(**place));
+                let whole = row.iter().chain(fields).fold(area, |a, b| a.union(*b));
                 if !changed_rows.contains(&whole) {
                     changed_rows.push(whole);
                 }

@@ -44,8 +44,9 @@ pub struct Page {
     /// Areas that a person must read on the page itself: scans, pictures, handwriting, drawn check
     /// boxes, comments, text that is covered, too pale, or crossed out, and rows with a filled form
     /// field before other text, because their lines have another order. This is one box for the
-    /// whole page if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
-    /// and other drawings count too. An area can miss small marks, and marks on top of text.
+    /// whole page if the page has no visible text, or if the app cannot check it. A blank page has
+    /// none. Logos and other drawings count too. An area can miss small marks, and marks on top of
+    /// text.
     pub unread: Vec<Bounds>,
 }
 
@@ -354,6 +355,14 @@ fn read_page(
         }
     }
     unread.areas.extend(changed_rows);
+    if unread.areas.len() > unread::MOST_AREAS {
+        unread.areas = unread
+            .areas
+            .into_iter()
+            .reduce(Bounds::union)
+            .into_iter()
+            .collect();
+    }
     Ok(Page {
         width,
         height,

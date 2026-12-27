@@ -1604,6 +1604,45 @@ fn marks_a_row_with_text_after_a_filled_field() {
         let pages = read(&pdf_with_annotations(text, &fields));
         check_unread(&format!("{text} {fields:?}"), &pages[0], &expected);
     }
+
+    // The lines beside a tall box for notes have nothing to do with it.
+    let left = "54 740 Td 14 TL (Rest.) Tj T* (Walk.) Tj T* (Drink water.) Tj";
+    let notes_left = "BT /F1 10 Tf 320 740 Td 14 TL (Rest.) Tj T* (Walk.) Tj T* (Eat.) Tj ET";
+    let beside = format!("BT /F1 10 Tf {left} ET {row}");
+    let notes =
+        |area: &str, value: &str| format!("/Subtype/Widget/FT/Tx/Ff 4096/T(n)/Rect[{area}]{value}");
+    let empty = notes("430 600 580 760", "");
+    let filled = notes("430 600 580 760", "/V(Ask about pain)");
+    for notes in [&empty, &filled] {
+        let pages = read(&pdf_with_annotations(&beside, &[first, second, notes]));
+        check_unread("notes on the right", &pages[0], &[whole_row]);
+    }
+    let filled = notes("54 700 300 760", "/V(Ask about pain)");
+    let pages = read(&pdf_with_annotations(notes_left, &[&filled]));
+    check_unread("notes on the left", &pages[0], &[]);
+}
+
+#[test]
+fn counts_very_many_rows_as_one_area() {
+    let read_rows = |count: usize| {
+        let bottom = |row: usize| 780.0 - 7.0 * row as f32;
+        let text = |row| {
+            format!(
+                "BT /F1 5 Tf 54 {} Td (A) Tj 200 0 Td (mg) Tj ET ",
+                bottom(row)
+            )
+        };
+        let text: String = (0..count).map(text).collect();
+        let field = |row| {
+            let (low, high) = (bottom(row) - 1.0, bottom(row) + 5.0);
+            format!("/Subtype/Widget/FT/Tx/T(f{row})/Rect[100 {low} 180 {high}]/V(5)")
+        };
+        let fields: Vec<String> = (0..count).map(field).collect();
+        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+        read(&pdf_with_annotations(&text, &fields)).remove(0)
+    };
+    assert_eq!(read_rows(100).unread.len(), 100);
+    check_unread("101 rows", &read_rows(101), &[[54.0, 79.0, 262.0, 785.0]]);
 }
 
 #[test]
