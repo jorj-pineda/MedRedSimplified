@@ -1584,70 +1584,70 @@ fn joins_a_field_only_to_the_label_right_before_it() {
     let row =
         "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 200 0 Td (How much:) Tj 180 0 Td (daily) Tj ET";
     let (first, second) = ("130 696 240 712", "310 696 420 712");
-    let joined = ["Medicine: Warfarin How much: 5 mg daily"];
+    let joined = ["Medicine: Warfarin", "How much: 5 mg", "daily"];
     let fields = [(first, "Warfarin"), (second, "5 mg")];
     assert_eq!(read_row(row, &fields), joined);
     assert_eq!(read_row(row, &[fields[1], fields[0]]), joined);
-    let pages = read(&pdf_with_annotations(
-        row,
-        &["/Subtype/Widget/T(a)/Rect[310 696 420 712]/FT/Tx/V(5 mg)"],
-    ));
-    let tokens = pages[0].lines[0].tokens.iter();
-    let marked = tokens.filter(|token| token.may_be_apart);
-    let marked: Vec<&str> = marked.map(|token| token.text.as_str()).collect();
-    assert_eq!(marked, ["5", "daily"]);
     // Each label is a line of its own in the PDF, or a field is empty.
     let apart = row.replace("200 0 Td", "ET BT /F1 10 Tf 254 700 Td");
-    assert_eq!(read_row(&apart, &fields).join(" "), joined[0]);
-    assert_eq!(
-        read_row(row, &[(first, ""), (second, "5 mg")]),
-        ["Medicine: How much: 5 mg daily"]
-    );
+    assert_eq!(read_row(&apart, &fields), joined);
+    let expected = ["Medicine: How much: 5 mg", "daily"];
+    assert_eq!(read_row(row, &[(first, ""), fields[1]]), expected);
 
     let label = "BT /F1 10 Tf 54 700 Td (Allergies:) Tj ET";
-    let far = [("200 696 300 712", "Warfarin")];
-    let after_empty = [("110 696 125 712", ""), ("130 696 240 712", "Warfarin")];
-    let after_box = [("110 696 125 712", "☑"), ("130 696 240 712", "Warfarin")];
-    let two_lines = [("130 684 240 712", "Warfarin\\nAspirin")];
-    assert_eq!(read_row(label, &far), ["Allergies:", "Warfarin"]);
-    assert_eq!(read_row(label, &after_empty), ["Allergies:", "Warfarin"]);
+    let near = ("130 696 240 712", "Warfarin");
+    let apart = ["Allergies:", "Warfarin"];
+    let far = ("170 696 280 712", "Warfarin");
+    assert_eq!(read_row(label, &[far]), apart);
+    assert_eq!(read_row(label, &[("105 696 125 712", ""), near]), apart);
+    let after_box = [("105 696 125 712", "☑"), near];
     assert_eq!(read_row(label, &after_box), ["Allergies:", "☑", "Warfarin"]);
+    let two_lines = ("130 684 240 712", "Warfarin\\nAspirin");
     assert_eq!(
-        read_row(label, &two_lines),
+        read_row(label, &[two_lines]),
         ["Allergies:", "Warfarin", "Aspirin"]
     );
+    let note = label.replace("Allergies:", "Allergies: None");
+    assert_eq!(read_row(&note, &[near]), ["Allergies: None", "Warfarin"]);
 
-    // Another label stands above the field, with a colon or right above its start.
-    let near = [("130 696 240 712", "Warfarin")];
-    for above in ["190 720 Td (Medicine:)", "131 716 Td (Medicine)"] {
-        let text = format!("{label} BT /F1 10 Tf {above} Tj ET");
-        assert!(
-            read_row(&text, &near).contains(&"Allergies:".to_string()),
-            "{above}"
-        );
+    let is_joined = |more: &str| {
+        let lines = read_row(&format!("{label} {more}"), &[near]);
+        lines.contains(&"Allergies: Warfarin".to_string())
+    };
+    // A heading above only the field, a line between two parts of the form, or an empty line after
+    // the label.
+    for more in [
+        "BT /F1 10 Tf 131 716 Td (Medicine:) Tj ET",
+        "BT /F1 10 Tf 160 716 Td (Medicine) Tj ET",
+        "BT /F1 10 Tf 110 716 Td (Medicines to continue) Tj ET",
+        "BT /F1 10 Tf 160 724 Td (Medicine) Tj ET",
+        "BT /F1 10 Tf 54 716 Td (Date) Tj 106 0 Td (Medicine) Tj ET",
+        "118 600 m 118 760 l S",
+        "128 600 m 128 760 l S",
+        "104 698 m 122 698 l S",
+        "104 698 m 200 760 l S",
+    ] {
+        assert!(!is_joined(more), "{more}");
     }
-    // Text far above, in another row, or that starts elsewhere is not a label. Neither are words in
-    // the middle of a title.
-    let elsewhere = ["190 760 Td (Medicine:)", "150 716 Td (Section A)"];
-    for above in elsewhere {
-        let text = format!("{label} BT /F1 10 Tf {above} Tj ET");
-        let lines = read_row(&text, &near);
-        assert!(
-            lines.contains(&"Allergies: Warfarin".to_string()),
-            "{above}"
-        );
+    // A title above both, text far above, below, or beside the space above the field, a box around the field, a table, or one line below both.
+    for more in [
+        "BT /F1 10 Tf 54 716 Td (Lake Clinic: Your nurse filled in this form) Tj ET",
+        "BT /F1 10 Tf 160 760 Td (Medicine) Tj ET",
+        "BT /F1 10 Tf 160 680 Td (Medicine) Tj ET",
+        "BT /F1 10 Tf 250 716 Td (Medicine) Tj ET",
+        "BT /F1 10 Tf 110 716 Td (A) Tj ET",
+        "129 695 112 18 re S",
+        "50 692 200 24 re S",
+        "104 698 m 240 698 l S",
+        "118 600 m 118 690 l S",
+    ] {
+        assert!(is_joined(more), "{more}");
     }
-    let above = [("108 740 125 756", "A"), near[0]];
-    assert_eq!(read_row(label, &above), ["A", "Allergies: Warfarin"]);
-    for left in [80, 104] {
-        let title = format!(
-            "{label} BT /F1 10 Tf {left} 716 Td (Lake Clinic: Your nurse wrote this) Tj ET"
-        );
-        let lines = read_row(&title, &near);
-        assert!(lines.contains(&"Allergies: Warfarin".to_string()), "{left}");
-    }
-    let note = "BT /F1 10 Tf 54 700 Td (Allergies: None) Tj ET";
-    assert_eq!(read_row(note, &near), ["Allergies: None", "Warfarin"]);
+    let above = ("108 740 125 756", "A");
+    assert_eq!(
+        read_row(label, &[above, near]),
+        ["A", "Allergies: Warfarin"]
+    );
 }
 
 #[test]

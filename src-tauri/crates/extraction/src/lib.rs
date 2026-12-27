@@ -86,7 +86,7 @@ pub struct Token {
     /// belong apart. If the letters of one token stand far apart, the lines can also be inside it,
     /// so the first token of a line can have the mark. A token also has it if a gap inside is wide
     /// for one word, as in `Take10mg` or `55`, because the PDF may show `Take 10 mg` or `5 5`. The
-    /// value of a form field after its label has it too, and so does the word after the value.
+    /// value of a form field after its label has it too.
     pub may_be_apart: bool,
 }
 
@@ -294,12 +294,13 @@ fn read_page(
                 order: glyph.order,
             });
         }
-        let mut found = read_lines(items, Rules::new(list, checks_left));
+        let mut rules = Rules::new(list, checks_left);
+        let mut found = read_lines(items, &mut rules);
         if let Some(mut fields) = fields.take() {
             for field in &mut fields {
                 field.area = field.area.map(|area| area.turned_upright(turns));
             }
-            found = layout::add_fields(found, fields);
+            found = layout::add_fields(found, fields, &mut rules);
         }
         for ReadLine { mut line, letters } in found {
             line.quarter_turns = line_turns;
@@ -358,7 +359,7 @@ fn read_page(
     })
 }
 
-fn read_lines(mut items: Vec<Item>, mut rules: Rules) -> Vec<ReadLine> {
+fn read_lines(mut items: Vec<Item>, rules: &mut Rules) -> Vec<ReadLine> {
     let mut lines = LineBuilder::default();
     let mut last: Option<Glyph> = None;
     layout::mark_close_words(&mut items);
@@ -379,8 +380,7 @@ fn read_lines(mut items: Vec<Item>, mut rules: Rules) -> Vec<ReadLine> {
                     lines.end_line();
                     last = None;
                 }
-                let is_apart = last
-                    .is_some_and(|last| layout::may_be_apart(&last, &glyph, &mut rules))
+                let is_apart = last.is_some_and(|last| layout::may_be_apart(&last, &glyph, rules))
                     || glyph.may_be_apart;
                 last = Some(glyph);
                 lines.push(glyph, is_apart);
