@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { languageFromLocale, strings, type Language } from "./strings";
 import { useZoom } from "./useZoom";
+import { Disclaimer } from "./views/Disclaimer";
 import { DocumentView } from "./views/DocumentView";
 
 const storageKey = "language";
@@ -52,7 +53,7 @@ export function App() {
         </fieldset>
       </header>
       <DocumentView text={text} />
-      <footer>{text.disclaimer}</footer>
+      <Disclaimer text={text.disclaimer} />
     </>
   );
 }
