@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
-use rewriting::{DateOrder, Model, ModelError, Translation, Try, translate};
+use rewriting::{DateOrder, Model, ModelError, Translation, Try, check_size, translate};
 use worker::model::{LIMITS, ModelWorker, ModelWorkerError, serve};
 
 /// The first argument of the second process. The path of the model file follows it.
@@ -56,6 +56,8 @@ impl ModelProcess {
         file: &Path,
         is_wanted: impl Fn() -> bool + Sync,
     ) -> Result<Self, ModelError> {
+        // The reader may have chosen a private file by mistake. Its permissions must not change.
+        check_size(file)?;
         // On Windows, the sandbox applies before the process reads its own program or the model.
         #[cfg(windows)]
         for file in [program, file] {
@@ -92,5 +94,21 @@ impl ModelProcess {
 
     pub fn is_alive(&self) -> bool {
         self.0.borrow().is_alive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::tests::fixture;
+
+    /// The program does not exist, so another error would mean that the app went on with this file.
+    #[test]
+    fn leaves_a_wrong_file_alone() {
+        let start = |name| ModelProcess::start(Path::new("no-program"), &fixture(name), || true);
+        let wrong = start("discharge-summary.pdf").err();
+        assert_eq!(wrong, Some(ModelError::WrongFile));
+        let missing = start("no-such-file.gguf").err();
+        assert_eq!(missing, Some(ModelError::CannotReadFile));
     }
 }

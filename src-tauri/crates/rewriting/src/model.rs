@@ -224,17 +224,28 @@ fn break_marks(text: &str) -> String {
     text.replace("<|", "< |").replace("|>", "| >")
 }
 
+/// Checks only the size of the model file, which is quick. `Model::load` checks the rest.
+pub fn check_size(path: &Path) -> Result<(), ModelError> {
+    open_file(path, MODEL_BYTES).map(|_| ())
+}
+
+fn open_file(path: &Path, bytes: u64) -> Result<File, ModelError> {
+    let file = File::open(path).map_err(|_| ModelError::CannotReadFile)?;
+    let found = file.metadata().map_err(|_| ModelError::CannotReadFile)?;
+    if found.len() == bytes {
+        Ok(file)
+    } else {
+        Err(ModelError::WrongFile)
+    }
+}
+
 fn check_file(
     path: &Path,
     bytes: u64,
     sha256: &str,
     is_wanted: impl Fn() -> bool,
 ) -> Result<(), ModelError> {
-    let mut file = File::open(path).map_err(|_| ModelError::CannotReadFile)?;
-    let found = file.metadata().map_err(|_| ModelError::CannotReadFile)?;
-    if found.len() != bytes {
-        return Err(ModelError::WrongFile);
-    }
+    let mut file = open_file(path, bytes)?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 1024 * 1024];
     loop {

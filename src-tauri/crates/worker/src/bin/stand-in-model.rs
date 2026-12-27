@@ -1,6 +1,7 @@
 //! Test program: a process that answers like the one with the language model, without a model.
 //! Its argument says how it starts, and each text says what to do.
 
+use std::io::Write;
 #[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
@@ -43,6 +44,11 @@ fn main() -> std::io::Result<()> {
         #[cfg(target_os = "macos")]
         "look up a service" => Some(look_up().to_string()),
         "crash" => std::process::abort(),
+        "wrong message" => {
+            // `Ready` again.
+            std::io::stdout().write_all(&[1, 0, 0, 0, 0]).unwrap();
+            None
+        }
         "too long" => Some("a".repeat(100_000)),
         _ => is_wanted().then(|| format!("{text} {second_try}")),
     })

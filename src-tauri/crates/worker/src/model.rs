@@ -230,11 +230,11 @@ impl ModelWorker {
             }
         };
         let answer = watch(stop_if_not_wanted, || self.receive(deadline))?;
+        let Response::Answer(text) = answer else {
+            return Err(WorkerError::Stopped);
+        };
         self.input = Some(input);
-        match answer {
-            Response::Answer(text) => Ok(text),
-            _ => Err(WorkerError::Stopped),
-        }
+        Ok(text)
     }
 
     /// False after an error. Every later answer would be an error too.

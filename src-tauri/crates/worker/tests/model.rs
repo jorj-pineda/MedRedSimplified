@@ -120,6 +120,14 @@ fn reports_a_model_that_crashes() {
 }
 
 #[test]
+fn refuses_more_answers_after_a_wrong_message() {
+    let mut model = start(LIMITS);
+    let result = model.write("wrong message", false, || true);
+    assert_eq!(result, Err(WorkerError::Stopped));
+    assert!(!model.is_alive());
+}
+
+#[test]
 fn says_why_the_model_did_not_load() {
     let result = start_with(PROGRAM, "fails", LIMITS, || true).err();
     assert_eq!(result, Some(ModelWorkerError::CannotLoad(7)));

@@ -10,7 +10,7 @@ mod words;
 
 pub use locking::{DateOrder, LeaveOriginal, Part, Rejection, VerifiedRewrite};
 use locking::{Language, lock};
-pub use model::{Model, ModelError};
+pub use model::{Model, ModelError, check_size};
 
 pub enum Translation {
     Verified(VerifiedRewrite),
