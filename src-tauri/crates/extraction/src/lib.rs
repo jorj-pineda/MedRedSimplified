@@ -46,6 +46,10 @@ pub struct Page {
     /// if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
     /// and other drawings count too. An area can miss small marks, and marks on top of text.
     pub unread: Vec<Bounds>,
+    /// Rows of a form with text to the right of a filled field. The lines have another order there
+    /// than the page, but nothing is missing. If a page has more than 100, this is one box around
+    /// them.
+    pub changed_rows: Vec<Bounds>,
 }
 
 pub struct Line {
@@ -251,6 +255,7 @@ fn read_page(
     let mut letters = Vec::new();
     let mut read = HashSet::new();
     // The fields go with the first text only.
+    let mut changed_rows = Vec::new();
     let mut fields = Some(read_fields(page, page_turns != 0)?);
     for turns in directions(page, page_turns)? {
         // PDFium puts text in order by how the page is turned, so this turns the copy in memory
@@ -298,7 +303,9 @@ fn read_page(
             for field in &mut fields {
                 field.area = field.area.map(|area| area.turned_upright(turns));
             }
-            found = layout::add_fields(found, fields);
+            let (with_fields, rows) = layout::add_fields(found, fields);
+            found = with_fields;
+            changed_rows.extend(rows.iter().map(|row| drawn.area(stored.area(*row))));
         }
         for ReadLine { mut line, letters } in found {
             line.quarter_turns = line_turns;
@@ -349,11 +356,19 @@ fn read_page(
             token.hidden = true;
         }
     }
+    if changed_rows.len() > unread::MOST_AREAS {
+        changed_rows = changed_rows
+            .into_iter()
+            .reduce(Bounds::union)
+            .into_iter()
+            .collect();
+    }
     Ok(Page {
         width,
         height,
         lines,
         unread: unread.areas,
+        changed_rows,
     })
 }
 

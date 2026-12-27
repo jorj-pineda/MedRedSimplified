@@ -39,8 +39,9 @@ The table shows `medred-worker`. The app program needs 21 ms to start (21 to 844
 | Tokens | 1,000,000 | 440,000 |
 | Text | 8.4 MB | 1.4 MB |
 | Unread areas | 20,000 | 0 |
+| Changed form rows | 20,000 | 0 |
 
-Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 30 MB, and decoding it took about 100 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app only says that it could not read the PDF.
+Each dense page has 110 lines of 20 short words in 5-point print. The largest answer that the app accepts is 31 MB, and decoding it took about 100 MB of memory. The test allows 200 MB. A document above a limit ends with `Stopped`, so the app only says that it could not read the PDF.
 
 The app also refuses page sizes that are not between 0 and 14,400 points, boxes that are inside out or more than 16 million points away, and control characters. It accepts `U+FFFD`, which the reader uses for unknown characters.
 

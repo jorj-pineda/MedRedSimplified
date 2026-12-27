@@ -1567,6 +1567,85 @@ fn does_not_take_text_from_another_column_for_a_label() {
 }
 
 #[test]
+fn marks_a_row_with_text_after_a_filled_field() {
+    let row = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 200 0 Td (How much:) Tj ET";
+    let apart = row.replace("200 0 Td", "ET BT /F1 10 Tf 254 700 Td");
+    let columns = "BT /F1 10 Tf 54 700 Td (Stop:) Tj 200 0 Td (\\(continue\\)) Tj ET";
+    let condition = "BT /F1 10 Tf 54 700 Td (INR:) Tj 200 0 Td (Hold warfarin.) Tj ET";
+    let one = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 0 -60 Td (Rest at home until Monday, and do not lift anything heavy.) Tj ET";
+    let three = row.replace("ET", "180 0 Td (daily) Tj ET");
+    let hidden = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 3 Tr 200 0 Td (How much:) Tj ET";
+    let first = "/Subtype/Widget/FT/Tx/T(a)/Rect[130 696 240 712]/V(Warfarin)";
+    let second = "/Subtype/Widget/FT/Tx/T(b)/Rect[310 696 420 712]/V(5 mg)";
+    let empty = "/Subtype/Widget/FT/Tx/T(a)/Rect[130 696 240 712]";
+    let check_box = "/Subtype/Widget/FT/Btn/T(a)/Rect[130 696 142 708]/AS/Yes/V/Yes";
+    let below = "/Subtype/Widget/FT/Tx/T(c)/Rect[54 600 560 616]/V(Notes)";
+    let whole_row = [54.0, 696.0, 420.0, 712.0];
+    let to_text = |right: f32| [54.0, 696.0, right, 712.0];
+    for (text, fields, expected) in [
+        (row, vec![first, second], vec![whole_row]),
+        (row, vec![second, first], vec![whole_row]),
+        (&apart, vec![first, second], vec![whole_row]),
+        (row, vec![first, second, below], vec![whole_row]),
+        (
+            &three,
+            vec![first, second],
+            vec![[54.0, 696.0, 456.0, 712.0]],
+        ),
+        (columns, vec![first], vec![to_text(298.0)]),
+        (condition, vec![first], vec![to_text(315.7)]),
+        // The order is the same as on the page, or the field shows no text.
+        (one, vec![first], vec![]),
+        (one, vec![first, second], vec![]),
+        (row, vec![empty, second], vec![]),
+        (row, vec![check_box], vec![]),
+        (hidden, vec![first], vec![]),
+    ] {
+        let pages = read(&pdf_with_annotations(text, &fields));
+        check_changed_rows(&format!("{text} {fields:?}"), &pages[0], &expected);
+    }
+
+    // The lines beside a tall box for notes have nothing to do with it.
+    let left = "54 740 Td 14 TL (Rest.) Tj T* (Walk.) Tj T* (Drink water.) Tj";
+    let notes_left = "BT /F1 10 Tf 320 740 Td 14 TL (Rest.) Tj T* (Walk.) Tj T* (Eat.) Tj ET";
+    let beside = format!("BT /F1 10 Tf {left} ET {row}");
+    let notes =
+        |area: &str, value: &str| format!("/Subtype/Widget/FT/Tx/Ff 4096/T(n)/Rect[{area}]{value}");
+    let empty = notes("430 600 580 760", "");
+    let filled = notes("430 600 580 760", "/V(Ask about pain)");
+    for notes in [&empty, &filled] {
+        let pages = read(&pdf_with_annotations(&beside, &[first, second, notes]));
+        check_changed_rows("notes on the right", &pages[0], &[whole_row]);
+    }
+    let filled = notes("54 700 300 760", "/V(Ask about pain)");
+    let pages = read(&pdf_with_annotations(notes_left, &[&filled]));
+    check_changed_rows("notes on the left", &pages[0], &[]);
+}
+
+#[test]
+fn counts_very_many_rows_as_one_area() {
+    let read_rows = |count: usize| {
+        let bottom = |row: usize| 780.0 - 7.0 * row as f32;
+        let text = |row| {
+            format!(
+                "BT /F1 5 Tf 54 {} Td (A) Tj 200 0 Td (mg) Tj ET ",
+                bottom(row)
+            )
+        };
+        let text: String = (0..count).map(text).collect();
+        let field = |row| {
+            let (low, high) = (bottom(row) - 1.0, bottom(row) + 5.0);
+            format!("/Subtype/Widget/FT/Tx/T(f{row})/Rect[100 {low} 180 {high}]/V(5)")
+        };
+        let fields: Vec<String> = (0..count).map(field).collect();
+        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+        read(&pdf_with_annotations(&text, &fields)).remove(0)
+    };
+    assert_eq!(read_rows(100).changed_rows.len(), 100);
+    check_changed_rows("101 rows", &read_rows(101), &[[54.0, 79.0, 262.0, 785.0]]);
+}
+
+#[test]
 fn does_not_attach_a_yes_or_no_box_to_an_instruction() {
     let check_box = |left: u32, state: &str| {
         let right = left + 12;
@@ -1701,10 +1780,18 @@ fn puts_a_field_after_its_row_in_any_drawing_order() {
     assert_eq!(text_of(&pages), ["Footer", "Dose:", "5 mg"]);
 }
 
-/// Checks that each area is within 3 points of the expected one: left, bottom, right, top.
+fn check_changed_rows(name: &str, page: &Page, expected: &[[f32; 4]]) {
+    assert!(page.unread.is_empty(), "{name}: nothing is missing");
+    check_areas(name, &page.changed_rows, expected);
+}
+
 fn check_unread(name: &str, page: &Page, expected: &[[f32; 4]]) {
-    let areas: Vec<[f32; 4]> = page
-        .unread
+    check_areas(name, &page.unread, expected);
+}
+
+/// Checks that each area is within 3 points of the expected one: left, bottom, right, top.
+fn check_areas(name: &str, areas: &[Bounds], expected: &[[f32; 4]]) {
+    let areas: Vec<[f32; 4]> = areas
         .iter()
         .map(|area| [area.left, area.bottom, area.right, area.top])
         .collect();

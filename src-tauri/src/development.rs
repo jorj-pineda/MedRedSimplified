@@ -13,8 +13,7 @@ use extraction::{Bounds, Page, UNKNOWN_CHARACTER};
 use serde::Deserialize;
 
 use crate::document::tests::{DOCUMENTS, read_pages};
-use crate::page_view::PageView;
-use crate::time_tables;
+use crate::page_view::{PageView, add_outlines};
 
 const DOCUMENT_NAMES: [&str; 9] = [
     "summary-prose",
@@ -946,7 +945,7 @@ fn compare(name: &str) -> Option<Report> {
         (Err(error), None) => panic!("the app refuses {name}: {error:?}"),
     };
     let mut pages = read_pages(&documents, &pdf);
-    pages.iter_mut().for_each(time_tables::mark);
+    pages.iter_mut().for_each(add_outlines);
     documents.close();
     assert_eq!(pages.len(), answers.pages.len(), "{name}");
     let comparison = Comparison {

@@ -18,15 +18,16 @@ const MAX_IMAGE: u32 = 8 + MAX_IMAGE_WIDTH * MAX_IMAGE_HEIGHT * 4;
 pub const MAX_LINES: usize = 100_000;
 pub const MAX_TOKENS: usize = 1_000_000;
 pub const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
-/// The reader returns at most 100 unread areas for each page.
+/// The reader returns at most 100 unread areas and 100 changed rows for each page.
 pub const MAX_UNREAD: usize = extraction::MAX_PAGES * 100;
+pub const MAX_CHANGED_ROWS: usize = extraction::MAX_PAGES * 100;
 /// The size of an answer that reaches every limit above.
 const MAX_PAGES_ANSWER: u32 = (4
-    + extraction::MAX_PAGES * 16
+    + extraction::MAX_PAGES * 20
     + MAX_LINES * 5
     + MAX_TOKENS * 21
     + MAX_TEXT_BYTES
-    + MAX_UNREAD * 16) as u32;
+    + (MAX_UNREAD + MAX_CHANGED_ROWS) * 16) as u32;
 
 /// The largest page in the PDF 1.7 standard, in points. This is 200 inches.
 const MAX_PAGE_SIZE: f32 = 14_400.0;
@@ -193,9 +194,11 @@ fn encode_pages(pages: &[Page]) -> Vec<u8> {
                 out.extend(token.text.as_bytes());
             }
         }
-        push_length(&mut out, page.unread.len());
-        for area in &page.unread {
-            push_bounds(&mut out, *area);
+        for areas in [&page.unread, &page.changed_rows] {
+            push_length(&mut out, areas.len());
+            for area in areas {
+                push_bounds(&mut out, *area);
+            }
         }
     }
     out
@@ -225,6 +228,7 @@ fn decode_pages(payload: &[u8]) -> Result<Vec<Page>, Malformed> {
     let mut tokens_left = MAX_TOKENS;
     let mut text_left = MAX_TEXT_BYTES;
     let mut unread_left = MAX_UNREAD;
+    let mut changed_rows_left = MAX_CHANGED_ROWS;
 
     let page_count = fields.count(&mut pages_left)?;
     let mut pages = Vec::with_capacity(page_count);
@@ -247,16 +251,18 @@ fn decode_pages(payload: &[u8]) -> Result<Vec<Page>, Malformed> {
                 quarter_turns,
             });
         }
-        let unread_count = fields.count(&mut unread_left)?;
-        let mut unread = Vec::with_capacity(unread_count);
-        for _ in 0..unread_count {
-            unread.push(fields.bounds()?);
-        }
+        let mut areas = |left: &mut usize| -> Result<Vec<Bounds>, Malformed> {
+            let count = fields.count(left)?;
+            (0..count).map(|_| fields.bounds()).collect()
+        };
+        let unread = areas(&mut unread_left)?;
+        let changed_rows = areas(&mut changed_rows_left)?;
         pages.push(Page {
             width,
             height,
             lines,
             unread,
+            changed_rows,
         });
     }
     if !fields.0.is_empty() {
@@ -479,6 +485,7 @@ mod tests {
             height: size[1],
             lines: lines.collect(),
             unread: Vec::new(),
+            changed_rows: Vec::new(),
         }])
     }
 
@@ -531,6 +538,8 @@ mod tests {
             payload.truncate(12);
             push_length(&mut payload, count);
             payload.resize(payload.len() + count * 5, 0);
+            // No unread areas and no changed rows.
+            push_length(&mut payload, 0);
             push_length(&mut payload, 0);
             payload
         };
@@ -552,15 +561,18 @@ mod tests {
         assert!(!refuses(3, &text(MAX_TEXT_BYTES)));
         assert!(refuses(3, &text(MAX_TEXT_BYTES + 2)));
 
-        let unread = |count: usize| {
+        let areas = |unread: usize, changed_rows: usize| {
             let mut payload = page([612.0, 792.0], &[]);
             payload.truncate(16);
-            push_length(&mut payload, count);
-            payload.resize(payload.len() + count * 16, 0);
+            for count in [unread, changed_rows] {
+                push_length(&mut payload, count);
+                payload.resize(payload.len() + count * 16, 0);
+            }
             payload
         };
-        assert!(!refuses(3, &unread(MAX_UNREAD)));
-        assert!(refuses(3, &unread(MAX_UNREAD + 1)));
+        assert!(!refuses(3, &areas(MAX_UNREAD, MAX_CHANGED_ROWS)));
+        assert!(refuses(3, &areas(MAX_UNREAD + 1, 0)));
+        assert!(refuses(3, &areas(0, MAX_CHANGED_ROWS + 1)));
 
         let pages = |count: usize| {
             let mut payload = Vec::new();
@@ -600,14 +612,16 @@ mod tests {
                     quarter_turns,
                 }],
                 unread: vec![bounds(4.0), bounds(5.0)],
+                changed_rows: vec![bounds(6.0)],
             }]);
             let page = &decode_pages(&payload).unwrap()[0];
             let (line, token) = (&page.lines[0], &page.lines[0].tokens[0]);
             assert_eq!(line.quarter_turns, quarter_turns);
             let marks = [token.hidden, token.is_bold, token.may_be_apart];
             assert_eq!(marks, [has(0), has(1), has(2)]);
-            let lefts: Vec<f32> = page.unread.iter().map(|area| area.left).collect();
-            assert_eq!(lefts, [4.0, 5.0]);
+            let lefts = |areas: &[Bounds]| areas.iter().map(|area| area.left).collect::<Vec<_>>();
+            assert_eq!(lefts(&page.unread), [4.0, 5.0]);
+            assert_eq!(lefts(&page.changed_rows), [6.0]);
 
             // The turns of the line come after the page size and the number of lines.
             let turns = 4 + 8 + 4;
@@ -617,11 +631,13 @@ mod tests {
                 payload[place] = wrong;
                 assert!(refuses(3, &payload));
             }
-            // An unread area that is inside out.
-            let mut payload = payload.clone();
-            let last = payload.len() - 16;
-            payload[last..last + 4].copy_from_slice(&10_f32.to_le_bytes());
-            assert!(refuses(3, &payload));
+            // A changed row and an unread area that are inside out.
+            let changed_row = payload.len() - 16;
+            for place in [changed_row, changed_row - 4 - 16] {
+                let mut payload = payload.clone();
+                payload[place..place + 4].copy_from_slice(&10_f32.to_le_bytes());
+                assert!(refuses(3, &payload));
+            }
         }
     }
 

@@ -1,7 +1,9 @@
 //! Measures this process, so it holds only one test: another one would change the numbers.
 #![cfg(target_os = "macos")]
 
-use worker::protocol::{MAX_LINES, MAX_TEXT_BYTES, MAX_TOKENS, MAX_UNREAD, Response};
+use worker::protocol::{
+    MAX_CHANGED_ROWS, MAX_LINES, MAX_TEXT_BYTES, MAX_TOKENS, MAX_UNREAD, Response,
+};
 
 /// The highest "physical footprint" of this process so far, in bytes.
 fn peak_memory() -> u64 {
@@ -34,8 +36,10 @@ fn the_largest_answer_needs_little_memory() {
             payload.extend(std::iter::repeat_n(b'a', length));
         }
     }
-    payload.extend((MAX_UNREAD as u32).to_le_bytes());
-    payload.resize(payload.len() + MAX_UNREAD * 16, 0);
+    for count in [MAX_UNREAD, MAX_CHANGED_ROWS] {
+        payload.extend((count as u32).to_le_bytes());
+        payload.resize(payload.len() + count * 16, 0);
+    }
     let mut message = vec![3];
     message.extend((payload.len() as u32).to_le_bytes());
     message.extend(&payload);

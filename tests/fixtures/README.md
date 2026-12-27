@@ -60,7 +60,7 @@ Recorded on December 24, 2026, before the reader used positions. The page image 
 
 The tests in [pdf.rs](../../src-tauri/crates/extraction/tests/pdf.rs) now check the text of all three documents. The table in `lab-columns` still comes out in the same way.
 
-In `raised-fractions`, the stacked `1/2` is now `�`, because its position does not prove that it is a fraction. In `form-fields`, each value and each box is now on its own line after the text of its row, because its position does not prove which label it belongs to. The `.txt` file shows what a person reads.
+In `raised-fractions`, the stacked `1/2` is now `�`, because its position does not prove that it is a fraction. In `form-fields`, each value and each box is now on its own line after the text of its row, because its position does not prove which label it belongs to. If a row has text to the right of a filled value, the order of the lines differs from the page, so the reader lists that row in `Page.changed_rows`. The app outlines it, but nothing is missing there, so it translates the same lines as without the outline. It does not do so for a field much taller than a line of text, such as a box for notes, because the lines beside it have nothing to do with it. The `.txt` file shows what a person reads.
 
 ## Layouts that can still go wrong
 

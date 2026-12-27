@@ -724,36 +724,69 @@ pub struct ReadLine {
     pub letters: Vec<Vec<usize>>,
 }
 
+/// The tallest field that is part of a row, compared with the height of the text. A box for notes can
+/// stand beside many lines that have nothing to do with it.
+const TALLEST_FIELD: f32 = 2.5;
+
 /// Adds what each form field shows, on lines of its own after the text of the same row.
 ///
 /// Nearness does not show which label a field belongs to: it can be on either side, above, or in
 /// another column. So this never joins a value or a box with other text. Their positions stay
 /// available. A field with an unknown place comes last.
-pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> Vec<ReadLine> {
+///
+/// Also gives the rows where text stands to the right of a value. There the lines have another order
+/// than the page, as in `Medicine: How much:` before `Warfarin`, so a person must look at the page.
+pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> (Vec<ReadLine>, Vec<Bounds>) {
     let left = |field: &Field| field.area.map_or(f32::INFINITY, |area| area.left);
     fields.sort_by(|a, b| left(a).total_cmp(&left(b)));
     let middle = |b: Bounds| (b.bottom + b.top) / 2.0;
     let areas: Vec<Bounds> = lines.iter().map(|read| line_bounds(&read.line)).collect();
     // The new lines, by the place of the old line that follows them.
     let mut new_lines: Vec<Vec<ReadLine>> = (0..=lines.len()).map(|_| Vec::new()).collect();
+    let mut changed_rows: Vec<Bounds> = Vec::new();
+    let places: Vec<Bounds> = fields.iter().filter_map(|field| field.area).collect();
     for Field { value, area } in fields {
+        let is_box = matches!(value, FieldValue::Mark(_));
         let place = area.and_then(|area| {
             let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
             let below = areas.iter().position(|line| middle(*line) < middle(area));
             in_row.map(|line| line + 1).or(below)
         });
         let place = place.unwrap_or(areas.len());
-        let lines = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
-        new_lines[place].extend(lines.into_iter().map(|line| ReadLine {
+        let values = field_lines(value, area.unwrap_or(OFF_THE_PAGE));
+        if let Some(area) = area.filter(|_| !is_box && !values.is_empty()) {
+            let tokens = lines.iter().flat_map(|read| &read.line.tokens);
+            let height = |b: Bounds| b.top - b.bottom;
+            let is_in_row = |word: Bounds| {
+                share_a_row(word, area) && height(area) < TALLEST_FIELD * height(word)
+            };
+            let row: Vec<Bounds> = tokens
+                .filter(|token| !token.hidden && is_in_row(token.bounds))
+                .map(|token| token.bounds)
+                .collect();
+            if row.iter().any(|word| word.right > area.right) {
+                let is_low = |b: Bounds| {
+                    row.iter()
+                        .any(|word| height(b) < TALLEST_FIELD * height(*word))
+                };
+                let fields = places
+                    .iter()
+                    .filter(|place| share_a_row(**place, area) && is_low(**place));
+                let whole = row.iter().chain(fields).fold(area, |a, b| a.union(*b));
+                if !changed_rows.contains(&whole) {
+                    changed_rows.push(whole);
+                }
+            }
+        }
+        new_lines[place].extend(values.into_iter().map(|line| ReadLine {
             letters: vec![Vec::new(); line.tokens.len()],
             line,
         }));
     }
     let last = new_lines.pop().unwrap_or_default();
     let old = new_lines.into_iter().zip(lines);
-    old.flat_map(|(new, line)| new.into_iter().chain([line]))
-        .chain(last)
-        .collect()
+    let lines = old.flat_map(|(new, line)| new.into_iter().chain([line]));
+    (lines.chain(last).collect(), changed_rows)
 }
 
 fn field_lines(value: FieldValue, area: Bounds) -> Vec<Line> {
