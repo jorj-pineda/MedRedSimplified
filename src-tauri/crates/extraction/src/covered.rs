@@ -30,6 +30,11 @@ pub const FAR_AWAY: f32 = 100_000.0;
 /// size.
 const SAME_LETTER: f32 = 0.2;
 
+/// How far a shadow stands from its digit, compared with the text size. Equal digits beside each other
+/// are farther apart, also in narrow text. The areas cannot tell this, because they overlap on a
+/// slanted line.
+const SHADOW: f32 = 0.3;
+
 /// The letters of a word stand closer to each other, compared with their size. The narrowest space is
 /// a little wider.
 const WORD_GAP: f32 = 0.2;
@@ -71,6 +76,11 @@ pub fn covered_letters(
     // Pieces of text that no other piece repeats as a whole.
     let mut unique = HashSet::new();
     let mut covered = Vec::new();
+    let known = KnownLetters::new(letters, letters_of);
+    let tokens = letters.iter().map(ptr::from_ref).zip(&known.token_of);
+    let tokens: HashMap<*const Letter, Option<usize>> =
+        tokens.map(|(at, token)| (at, *token)).collect();
+    let token_of = |letter: &Letter| tokens.get(&ptr::from_ref(letter)).copied().flatten();
     let Covering { gone, on_text } = find_gone(drawing, source, checks_left)?;
     let mut work = Rules::new(None, checks_left);
     for (at, letter) in letters.iter().enumerate() {
@@ -92,7 +102,16 @@ pub fn covered_letters(
         {
             unique.insert(letter.order);
         }
-        if on_it.iter().any(|other| are_mixed(letter, other)) {
+        // PDFium reads a shadow as more text if it is stored after the whole line. Then "15" becomes
+        // "1515" or "15 15".
+        let is_shadow = |other: &&&Letter| {
+            let tokens = token_of(letter).zip(token_of(other));
+            letter.value.is_numeric()
+                && letter.value == other.value
+                && distance(letter, other) < SHADOW * letter.size.min(other.size)
+                && tokens.is_some_and(|(a, b)| a.abs_diff(b) <= 1)
+        };
+        if on_it.iter().any(|other| are_mixed(letter, other)) || on_it.iter().any(is_shadow) {
             covered.push(at);
         }
         if !on_it.is_empty() || on_text.contains(&letter.order) {
@@ -131,7 +150,6 @@ pub fn covered_letters(
         return None;
     }
 
-    let known = KnownLetters::new(letters, letters_of);
     let mut incomplete: HashSet<u32> = HashSet::new();
     let mut unseen = Vec::new();
     for hidden in drawings {
@@ -194,9 +212,6 @@ pub fn covered_letters(
     };
     // The new dose on an old one can lack a digit, or belong to a part of the old word that the page
     // still shows. So nobody may trust the text at a letter that nobody sees.
-    let tokens = letters.iter().map(ptr::from_ref).zip(&known.token_of);
-    let tokens: HashMap<*const Letter, &Option<usize>> = tokens.collect();
-    let token_of = |letter: &Letter| tokens.get(&ptr::from_ref(letter));
     let page = source.page_without(&HashSet::new())?;
     let mut repeated = HashSet::new();
     let mut around: HashSet<*const Letter> = HashSet::new();
@@ -373,6 +388,12 @@ fn is_repeat(a: &Letter, b: &Letter) -> bool {
 fn is_near((x, y): (f32, f32), letter: &Letter) -> bool {
     let (letter_x, letter_y) = center(letter.area);
     (letter_x - x).hypot(letter_y - y) < SAME_LETTER * letter.size
+}
+
+/// How far apart the centers of two letters are.
+fn distance(a: &Letter, b: &Letter) -> f32 {
+    let ((a_x, a_y), (b_x, b_y)) = (center(a.area), center(b.area));
+    (a_x - b_x).hypot(a_y - b_y)
 }
 
 /// Whether one of them is a letter of a watermark or a large title, and the other one is not. Many
