@@ -41,7 +41,7 @@ fn in_spanish(
     order: &[usize],
     accepts: impl Fn(&str) -> bool,
 ) -> Vec<String> {
-    let mut context = HashSet::new();
+    let mut finished = Finished::new();
     let shown = RefCell::new(Vec::new());
     let translate = |text: &str| match accepts(text) {
         true => some_spanish(),
@@ -54,7 +54,7 @@ fn in_spanish(
                 shown.borrow_mut().push(sources[segment].text.clone());
             }
         };
-        translate_segments(*page, sources, &mut context, || true, translate, send);
+        translate_segments(*page, sources, &mut finished, || true, translate, send);
     }
     shown.into_inner()
 }

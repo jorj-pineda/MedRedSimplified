@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod context_tests;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -128,12 +128,33 @@ fn as_parts<S: Serializer>(rewrite: &VerifiedRewrite, serializer: S) -> Result<S
     serializer.collect_seq(rewrite.parts().iter().map(view))
 }
 
+/// What the model made of the parts of a document. A part has nothing if it stays in English.
+type Finished = HashMap<Place, Option<VerifiedRewrite>>;
+
+/// The finished parts of one document, on any page. So a page that the reader opens again is there at
+/// once.
+#[derive(Default)]
+struct Session {
+    document: u32,
+    finished: Finished,
+}
+
+impl Session {
+    /// Forgets the parts of any other document.
+    fn finished_in(&mut self, document: u32) -> &mut Finished {
+        if self.document != document {
+            *self = Self {
+                document,
+                finished: Finished::new(),
+            };
+        }
+        &mut self.finished
+    }
+}
+
 struct LoadedModel {
     model: ModelProcess,
-    /// The document that it last worked on.
-    document: u32,
-    /// The parts of this document that the reader got in Spanish, on any page.
-    in_spanish: HashSet<Place>,
+    session: Session,
 }
 
 pub struct Translator {
@@ -195,7 +216,7 @@ impl Translator {
     /// so it must not run on the main thread.
     fn free_unused_model(&self, documents: &Documents) {
         let mut loaded = self.loaded.lock().unwrap();
-        let is_used = |loaded: &LoadedModel| documents.english(loaded.document).is_some();
+        let is_used = |loaded: &LoadedModel| documents.english(loaded.session.document).is_some();
         if !loaded.as_ref().is_some_and(is_used) {
             *loaded = None;
         }
@@ -237,8 +258,7 @@ impl Translator {
                     Ok(model) => {
                         *loaded = Some(LoadedModel {
                             model,
-                            document,
-                            in_spanish: HashSet::new(),
+                            session: Session::default(),
                         });
                     }
                     Err(error) => {
@@ -252,21 +272,17 @@ impl Translator {
         }
         match &mut *loaded {
             Some(loaded) => {
-                if loaded.document != document {
-                    loaded.document = document;
-                    loaded.in_spanish.clear();
-                }
                 let model = &loaded.model;
                 let translate = |source: &str| model.translate(source, english.dates, is_wanted);
-                let in_spanish = &mut loaded.in_spanish;
+                let finished = loaded.session.finished_in(document);
                 let can_go_on = || is_wanted() && model.is_alive();
-                translate_segments(page, sources, in_spanish, can_go_on, translate, &send);
+                translate_segments(page, sources, finished, can_go_on, translate, &send);
             }
             // Every part of this page stays in English.
             None => {
                 let translate = |_: &str| Translation::Original(Reason::NoAnswer);
-                let in_spanish = &mut HashSet::new();
-                translate_segments(page, sources, in_spanish, is_wanted, translate, &send);
+                let finished = &mut Finished::new();
+                translate_segments(page, sources, finished, is_wanted, translate, &send);
             }
         }
         if loaded
@@ -299,7 +315,7 @@ fn problem(error: ModelError) -> Option<ModelProblem> {
 fn translate_segments(
     page: usize,
     sources: &[Source],
-    in_spanish: &mut HashSet<Place>,
+    finished: &mut Finished,
     is_wanted: impl Fn() -> bool,
     translate: impl Fn(&str) -> Translation,
     send: impl Fn(Progress),
@@ -313,23 +329,27 @@ fn translate_segments(
         }
         let has_context = source
             .introduction
-            .is_none_or(|place| in_spanish.contains(&place));
-        let can_translate = source.can_translate && has_context;
-        let translation = can_translate.then(|| translate(&source.text));
+            .is_none_or(|place| matches!(finished.get(&place), Some(Some(_))));
+        if !source.can_translate || !has_context {
+            send(Progress::KeptOriginal { segment });
+            continue;
+        }
+        let place = Place { page, segment };
+        let result = match finished.get(&place) {
+            Some(result) => result.clone(),
+            None => match translate(&source.text) {
+                Translation::Verified(spanish) => Some(spanish),
+                Translation::Original(_) => None,
+            },
+        };
         // The reader may have left the page in the meantime.
         if !is_wanted() {
             return;
         }
-        let place = Place { page, segment };
-        send(match translation {
-            Some(Translation::Verified(spanish)) => {
-                in_spanish.insert(place);
-                Progress::Translated { segment, spanish }
-            }
-            Some(Translation::Original(_)) | None => {
-                in_spanish.remove(&place);
-                Progress::KeptOriginal { segment }
-            }
+        finished.insert(place, result.clone());
+        send(match result {
+            Some(spanish) => Progress::Translated { segment, spanish },
+            None => Progress::KeptOriginal { segment },
         });
     }
 }
@@ -442,7 +462,7 @@ mod tests {
         };
         assert_eq!(rejected, Some(Reason::Rejected(Rejection::Negation)));
         let send = |progress| sent.borrow_mut().push(json(progress));
-        translate_segments(0, &segments, &mut HashSet::new(), || true, fake, send);
+        translate_segments(0, &segments, &mut Finished::new(), || true, fake, send);
 
         let text = |text: &str| json!({ "text": text, "isSource": false, "explanation": null });
         let value = |text: &str, explanation: Option<&str>| json!({ "text": text, "isSource": true, "explanation": explanation });
@@ -477,11 +497,11 @@ mod tests {
         };
         let count = |_| sent.set(sent.get() + 1);
         let is_wanted = || wanted.get();
-        let in_spanish = &mut HashSet::new();
+        let finished = &mut Finished::new();
         translate_segments(
             0,
             &segments,
-            in_spanish,
+            finished,
             is_wanted,
             leaves_during_the_first,
             count,
@@ -489,6 +509,72 @@ mod tests {
         assert_eq!(calls.get(), 1);
         // Only the news that the translation started.
         assert_eq!(sent.get(), 1);
+    }
+
+    #[test]
+    fn works_only_once_on_each_part_of_a_document() {
+        let mut item = source("Take 1 tablet PO BID.", true);
+        item.introduction = Some(Place {
+            page: 0,
+            segment: 0,
+        });
+        let pages = [
+            vec![source("Past illnesses", true), source("Walk.", true)],
+            vec![item, source("Do not take ibuprofen 200 mg.", true)],
+        ];
+        let mut session = Session::default();
+        let calls = RefCell::new(Vec::new());
+        let mut visit = |document: u32, page: usize, stops_after: usize| {
+            calls.borrow_mut().clear();
+            let sent = RefCell::new(Vec::new());
+            let fake = |source: &str| {
+                calls.borrow_mut().push(source.to_string());
+                match source {
+                    "Past illnesses" => answer(source, "Enfermedades pasadas"),
+                    "Walk." => answer(source, "Camine."),
+                    "Take 1 tablet PO BID." => answer(source, "Tome {1} tableta {2}."),
+                    // This lost its "not".
+                    _ => answer(source, "Tome {1} {2}."),
+                }
+            };
+            let is_wanted = || calls.borrow().len() < stops_after;
+            let finished = session.finished_in(document);
+            let send = |progress| sent.borrow_mut().push(json(progress));
+            translate_segments(page, &pages[page], finished, is_wanted, fake, send);
+            (sent.into_inner(), calls.borrow().clone())
+        };
+        let kept = |segment: usize| json!({ "stage": "keptOriginal", "segment": segment });
+        let (dose, warning) = ("Take 1 tablet PO BID.", "Do not take ibuprofen 200 mg.");
+
+        // The heading of the first line is on a page that nobody opened yet.
+        let (sent, asked) = visit(1, 1, 9);
+        assert_eq!(sent[1..], [kept(0), kept(1)]);
+        assert_eq!(asked, [warning]);
+        // The reader leaves during the second part, so only the first one is done.
+        let (_, asked) = visit(1, 0, 2);
+        assert_eq!(asked, ["Past illnesses", "Walk."]);
+        let (first, asked) = visit(1, 0, 9);
+        assert_eq!(asked, ["Walk."]);
+        assert_eq!((first.len(), &first[2]["stage"]), (3, &json!("translated")));
+
+        // Now the heading is in Spanish. The rejected part does not get another try.
+        let (second, asked) = visit(1, 1, 9);
+        assert_eq!(asked, [dose]);
+        assert_eq!(second[2], kept(1));
+        let values: Vec<_> = second[1]["spanish"].as_array().unwrap().iter().collect();
+        assert_eq!(values[1]["text"], "1");
+        assert_eq!(values[3]["text"], "PO BID");
+
+        // Nothing is left to do, and the reader gets the same again.
+        assert_eq!(visit(1, 0, 9), (first, vec![]));
+        assert_eq!(visit(1, 1, 9), (second, vec![]));
+
+        // Another document starts from the beginning, also when the reader comes back.
+        for document in [2, 1] {
+            let (sent, asked) = visit(document, 1, 9);
+            assert_eq!(sent[1..], [kept(0), kept(1)]);
+            assert_eq!(asked, [warning]);
+        }
     }
 
     #[test]
@@ -649,10 +735,10 @@ mod tests {
         let view = documents
             .open_now(&fixture("discharge-summary.pdf"))
             .unwrap();
-        let translate = |request, after_first: &dyn Fn()| {
+        let translate = |request, page, after_first: &dyn Fn()| {
             let sent = RefCell::new(Vec::new());
             translator.start(request);
-            translator.translate_page(&documents, view.id, 0, request, |progress| {
+            translator.translate_page(&documents, view.id, page, request, |progress| {
                 let progress = json!(progress);
                 let is_translated = progress["stage"] == "translated";
                 sent.borrow_mut().push(progress);
@@ -671,22 +757,25 @@ mod tests {
             kill.args(["-9", "-P", &id, "-f", "--", "--run-model"]);
             assert!(kill.status().unwrap().success());
         };
-        let sent = translate(1, &kill);
+        let sent = translate(1, 0, &kill);
         assert_eq!(count(&sent, "translated"), 1);
         let failed = json!({ "stage": "modelFailed", "problem": "cannotLoad" });
         assert_eq!(sent.last(), Some(&failed));
 
         // The next request starts a new one, which stays loaded for the request after it.
-        let sent = translate(2, &|| ());
+        let sent = translate(2, 0, &|| ());
         assert_eq!(count(&sent, "loadingModel"), 1);
         assert_eq!(count(&sent, "modelFailed"), 0);
         assert!(count(&sent, "translated") > 1);
-        let again = translate(3, &|| ());
-        assert_eq!(count(&again, "loadingModel"), 0);
-        assert_eq!(again, sent[1..]);
+        // The same page again needs no work.
+        let start = std::time::Instant::now();
+        assert_eq!(translate(3, 0, &|| ()), sent[1..]);
+        assert!(start.elapsed().as_millis() < 100);
 
         // Leaving the page keeps the model, and closing ends the process.
-        translate(4, &|| translator.stop(4));
+        let sent = translate(4, 1, &|| translator.stop(4));
+        assert_eq!(count(&sent, "translated"), 1);
+        assert_eq!(count(&sent, "loadingModel"), 0);
         assert!(translator.loaded.lock().unwrap().is_some());
         translator.close();
         let mut search = std::process::Command::new("/usr/bin/pgrep");
