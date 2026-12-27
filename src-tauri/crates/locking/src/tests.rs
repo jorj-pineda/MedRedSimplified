@@ -112,6 +112,8 @@ fn does_not_read_a_place_or_a_length_of_time_as_a_limit() {
         "Blood sugar 70 or below 4 oz juice.",
         "Hold pressure over 2 sites.",
         "Fever over 3 days.",
+        "Check your blood pressure over 2 that day.",
+        "Keep the label below 54 mg/dL that you wrote.",
     ]);
     has_spanish(&[
         ("Call if your blood sugar is over 300.", &["más de 300"]),
@@ -124,6 +126,10 @@ fn does_not_read_a_place_or_a_length_of_time_as_a_limit() {
             &["más de 100.4°F", "más de 2"],
         ),
         ("Fever of 100.4°F or above.", &["100.4°F o más"]),
+        (
+            "Blood sugar below 54 mg/dL that does not rise after 15 minutes.",
+            &["menos de 54 mg/dL", ""],
+        ),
         (
             "Do not give aspirin to children under 12 years old.",
             &["", "menos de 12"],

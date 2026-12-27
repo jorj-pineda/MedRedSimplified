@@ -44,7 +44,7 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 14 for t
 
 **Dates.** The note about the order of day and month was right for all 35 numeric dates.
 
-**Highlights.** Of 380 values that the app could highlight, it highlights 332. It calls 10 not clear and leaves 35 plain. The other 3 are the missing ones.
+**Highlights.** Of 380 values that the app could highlight, it highlights 334. It calls 8 not clear and leaves 35 plain. The other 3 are the missing ones.
 
 ## Fixed
 
@@ -52,6 +52,7 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 14 for t
 - **A table of times lost its columns without a word** (`summary-table`, page 2). `Sertraline 50 mg`, with `1½ tablets` under Bedtime, becomes `Sertraline 50 mg 1½ tablets` below a line that starts with `Medicine Morning Noon`. This affects 5 doses. The text is still like that, but the app now puts a dashed outline around the table on the page image, says to check it there, and keeps its rows in English. It does so for a table with times or days as headings if a cell is empty. The report lists this area as marked for no reason, because the reader can read each word.
 - **Filled fields stood apart from their labels without a word** (`going-home-form`, page 1). The app shows `Medicine: How much:`, then `Amoxicillin`, then `875 mg` on their own lines. This affects 6 values: how much of 2 medicines to take, how often, and until when. The text is still like that, because the place of a field does not prove which label it belongs to. Two attempts to join them put a medicine after `Allergies:` or `Stop:` in other forms. But the app now puts a dashed outline around each such row on the page image, and says to check it there. The report lists these 4 areas as marked for no reason, because the reader can read each word.
 - **A check box came on the line after its instruction** (`going-home-form`, page 1). So `☑` stood right above the next instruction, and a person could match it with the wrong one. The box now comes on the line before its instruction, as on the page. This affected 4 values. A box on the right of its text, or between two texts, still comes after them. The app also has a general note about check boxes.
+- **Two clear limits were called not clear** (`summary-columns` and `summary-prose`, page 2). `Blood sugar below 54 mg/dL that does not rise` stands under "Call 911", and the word `that` after the unit kept it without an explanation. `less than 2,000 mg` of salt was not clear because of the limit in the next sentence.
 - **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
 - **An instruction in a picture was left out without a word** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The app cannot read it, but now a note says that it could not read some parts of the page, and the picture has a dashed outline on the page image.
 
@@ -64,7 +65,7 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 14 for t
 
 ### With a mark, or less harmful
 
-3. **Clear values are called not clear**, among them `below 54 mg/dL` under "Call 911", and `less than 2,000 mg` of salt.
+3. **Clear values are called not clear**, among them `2 liters` in `Limit fluids to 2 liters a day`, `10:20 AM` in a table of visits, and the result `>90`.
 4. **Results in words have no highlight**, such as `Detected`, `TRACE`, and `pending`. Neither has the medicine `Potassium chloride`. Of the 35 plain values, 17 are units that stand apart from their number.
 5. **A logo counts as an unread area** (`lab-panels`). The app says that it could not read some parts of the page, and puts a dashed outline around the logo. If many pages have such a note for no reason, people may stop reading it.
 

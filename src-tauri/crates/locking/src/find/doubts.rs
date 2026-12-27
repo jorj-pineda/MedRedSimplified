@@ -243,7 +243,11 @@ fn is_amount(value: &FoundValue) -> bool {
 }
 
 fn sentence_around(text: &str, place: &Range<usize>) -> Range<usize> {
-    let before = SENTENCE_BREAK.find_iter(&text[..place.start]).last();
+    // The capital letter of a break can be the first one of the place.
+    let breaks = SENTENCE_BREAK.find_iter(text);
+    let before = breaks
+        .take_while(|found| found.start() < place.start)
+        .last();
     let after = SENTENCE_BREAK.find(&text[place.end..]);
     before.map_or(0, |found| found.start() + 1)
         ..after.map_or(text.len(), |found| place.end + found.start())

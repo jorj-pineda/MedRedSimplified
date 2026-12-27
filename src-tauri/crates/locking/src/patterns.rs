@@ -318,6 +318,8 @@ static READING_NEXT: Pattern = LazyLock::new(|| {
         r"^(?:$|[.,;:)]| (?:degrees?|percent|on|at|with|after|before|when|while|if|unless|call|tell|go)\b| for (?:more|\d)| (?:or|and) (?:if|you|your|have|has|feel|are|is|the|it|do|call|tell|go)\b)",
     )
 });
+/// After a reading with its unit, as in "blood sugar below 54 mg/dL that does not rise".
+static MORE_ABOUT_READING: Pattern = LazyLock::new(|| pattern(r"^ (?:that|which)\b"));
 static AGED_NEXT: Pattern = LazyLock::new(|| {
     pattern(r"^(?: (?:years?|months?))?(?:$|[.,;:)]| (?:with|who|if|unless|should)\b)")
 });
@@ -333,8 +335,12 @@ pub fn is_reading(amount: &str, before: &str, next: &str) -> bool {
     let is_list = ONE_DIGIT.is_match(amount) && LIST_NEXT.is_match(next);
     let is_age =
         AGE_NEXT.is_match(next) || (AGED_BEFORE.is_match(before) && AGED_NEXT.is_match(next));
-    let is_measured = (READING_BEFORE.is_match(before) || CLINICAL_UNIT.is_match(amount))
-        && READING_NEXT.is_match(next);
+    let (has_name, has_unit) = (
+        READING_BEFORE.is_match(before),
+        CLINICAL_UNIT.is_match(amount),
+    );
+    let is_measured = (has_name || has_unit) && READING_NEXT.is_match(next)
+        || has_name && has_unit && MORE_ABOUT_READING.is_match(next);
     READING.is_match(amount) && !is_list && (is_age || is_measured)
 }
 
