@@ -42,6 +42,13 @@ struct Cell {
 
 /// Adds the tables with empty cells to the areas that a person must read on the page.
 pub fn mark(page: &mut Page) {
+    let tables = find(page);
+    page.unread.extend(tables);
+}
+
+/// Where the tables with empty cells are.
+pub fn find(page: &Page) -> Vec<Bounds> {
+    let mut tables = Vec::new();
     for quarter_turns in 0..4 {
         let rows = rows(page, quarter_turns);
         let mut start = 0;
@@ -49,12 +56,12 @@ pub fn mark(page: &mut Page) {
             let table = table(&rows, start);
             if let Some(table) = table.as_ref().filter(|table| table.has_empty_cell) {
                 let cells = rows[start..table.end].iter().flatten();
-                page.unread
-                    .extend(cells.map(|cell| cell.on_page).reduce(union));
+                tables.extend(cells.map(|cell| cell.on_page).reduce(union));
             }
             start = table.map_or(start + 1, |table| table.end);
         }
     }
+    tables
 }
 
 /// The cells of each row, from top to bottom. The PDF can store the cells in any order.

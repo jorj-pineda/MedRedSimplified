@@ -13,6 +13,7 @@ use extraction::{Line, Page, Token, UNKNOWN_CHARACTER};
 use serde::Serialize;
 
 use crate::page_view::is_on_page;
+use crate::time_tables;
 
 /// Lines of one page that belong together. It has no text of its own, so that it cannot differ from
 /// the lines.
@@ -80,6 +81,9 @@ pub fn split(pages: &[Page]) -> Vec<Vec<Segment>> {
     for ((page, links), keep) in pages.iter().zip(&links).zip(&mut keep) {
         for (keep, is_unsure) in keep.iter_mut().zip(unsure_lines(page, links)) {
             *keep |= is_unsure;
+        }
+        for (keep, is_row) in keep.iter_mut().zip(rows_of_times(page)) {
+            *keep |= is_row;
         }
     }
     keep_sentences_across_pages(pages, &links, &section_starts, &mut keep);
@@ -458,6 +462,22 @@ fn is_near_unread_area(page: &Page, line: &Line) -> bool {
     })
 }
 
+/// The rows of tables that lose their times. Unlike near an unread area, nothing is missing beside
+/// the table, so a line above or below it, such as the heading of the next part, is not one of them.
+fn rows_of_times(page: &Page) -> Vec<bool> {
+    let tables = time_tables::find(page);
+    let is_row = |line: &Line| {
+        tables.iter().any(|table| {
+            let mut tokens = line.tokens.iter().map(|token| token.bounds);
+            tokens.any(|token| {
+                let middle = (token.top + token.bottom) / 2.0;
+                table.bottom < middle && middle < table.top
+            })
+        })
+    };
+    page.lines.iter().map(is_row).collect()
+}
+
 /// A number that ends a sentence can be alone on a line, so a row needs more than that.
 fn is_table_row(line: &Line) -> bool {
     line.tokens.len() > 3 && !has_prose(&line.text())
@@ -665,6 +685,30 @@ pub mod tests {
         // The app could not check the page.
         pages[0].unread = vec![area(0.0, 2000.0)];
         assert!(sent_from(&pages).is_empty());
+    }
+
+    #[test]
+    fn keeps_a_table_that_loses_its_times_but_not_the_text_around_it() {
+        let rows = |last_row| {
+            [
+                "Rest in bed today.",
+                "Medicine | Morning | Night",
+                "Iron 325 mg | 1 | 1",
+                "Take it with a full glass of water.",
+                last_row,
+                "#Wound care",
+                "Wash your hands first.",
+                "Keep the wound dry.",
+            ]
+        };
+        let complete = rows("Zinc 50 mg | 1 | 1");
+        let note = complete[3];
+        let around = ["Rest in bed today.", "Wound care", complete[6], complete[7]];
+        let expected = [&around[..1], &[note], &around[1..]].concat();
+        assert_eq!(sent(&[&complete]), expected);
+
+        // Zinc only at night. The note between the rows is part of the table.
+        assert_eq!(sent(&[&rows("Zinc 50 mg | | 1")]), around);
     }
 
     #[test]

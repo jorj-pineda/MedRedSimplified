@@ -61,9 +61,9 @@ pub struct ImageBox {
 
 pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let has_hidden_text: Vec<bool> = pages.iter_mut().map(remove_hidden_text).collect();
-    pages.iter_mut().for_each(time_tables::mark);
-
     let segments = segments::split(&pages);
+    // After `split`, because an unread area also keeps the lines near it in the original.
+    pages.iter_mut().for_each(time_tables::mark);
 
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
