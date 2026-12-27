@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::context::params::LlamaContextParams;
+use llama_cpp_2::context::session::{LlamaStateSeqFlags, SeqState};
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::LlamaModel;
@@ -43,6 +44,8 @@ const PROMPT: &str = include_str!("prompt.txt");
 const LONGEST_PROMPT: usize = 1300;
 const LONGEST_ANSWER: usize = 400;
 
+const WHOLE_STATE: LlamaStateSeqFlags = LlamaStateSeqFlags::empty();
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ModelError {
     CannotReadFile,
@@ -65,6 +68,10 @@ static BACKEND: LazyLock<Option<LlamaBackend>> = LazyLock::new(|| {
 pub struct Model {
     model: LlamaModel,
     backend: &'static LlamaBackend,
+    /// What the model knows after the part of the prompt that is the same for every text. It takes
+    /// longer to read than a text and its answer.
+    after_instructions: SeqState,
+    instructions_length: usize,
 }
 
 impl Model {
@@ -86,24 +93,25 @@ impl Model {
             .ok_or(ModelError::CannotLoad)
     }
 
-    /// Also makes a context, because a GPU can have room for the model but not for the work.
+    /// Also reads the instructions, because a GPU can have room for the model but not for the work.
     fn start(
         path: &Path,
         backend: &'static LlamaBackend,
         params: LlamaModelParams,
     ) -> Option<Self> {
         let model = LlamaModel::load_from_file(backend, path, &params).ok()?;
-        let model = Self { model, backend };
-        model.new_context()?;
-        Some(model)
-    }
-
-    fn new_context(&self) -> Option<LlamaContext<'_>> {
-        let size = u32::try_from(LONGEST_PROMPT + LONGEST_ANSWER).ok()?;
-        let params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(size))
-            .with_n_batch(size);
-        self.model.new_context(self.backend, params).ok()
+        let instructions = instructions(&model);
+        let mut context = new_context(&model, backend)?;
+        let mut batch = LlamaBatch::get_one(&instructions).ok()?;
+        context.decode(&mut batch).ok()?;
+        let after_instructions = context.state_seq_get(0, WHOLE_STATE).ok()?;
+        drop(context);
+        Some(Self {
+            model,
+            backend,
+            after_instructions,
+            instructions_length: instructions.len(),
+        })
     }
 
     /// Translates one segment into plain Spanish. `dates` comes from `DateOrder::of_document`.
@@ -123,12 +131,13 @@ impl Model {
     pub fn write(&self, text: &str, attempt: Try, is_wanted: impl Fn() -> bool) -> Option<String> {
         let vocab = self.model.vocab();
         let prompt = self.prompt(&list_to_lines(text));
-        if prompt.len() > LONGEST_PROMPT {
+        if self.instructions_length + prompt.len() > LONGEST_PROMPT {
             return None;
         }
 
         // A new context for each segment, so that nothing carries over from the last one.
-        let mut context = self.new_context()?;
+        let mut context = new_context(&self.model, self.backend)?;
+        context.state_seq_set(&self.after_instructions, 0).ok()?;
         let mut sampler = match attempt {
             Try::First => LlamaSampler::greedy(),
             Try::Second => LlamaSampler::chain_simple([
@@ -161,25 +170,44 @@ impl Model {
         None
     }
 
-    /// Text from the document cannot contain a turn mark, because it is read as plain text.
-    /// `break_marks` breaks the other marks.
+    /// The prompt after the instructions. Text from the document cannot contain a turn mark, because it
+    /// is read as plain text. `break_marks` breaks the other marks.
     fn prompt(&self, text: &str) -> Vec<LlamaToken> {
-        let vocab = self.model.vocab();
-        let marks = |text: &str| vocab.tokenize(text.as_bytes(), false, true);
-        let plain = |text: &str| vocab.tokenize(text.as_bytes(), false, false);
-        let (instructions, examples) = prompt_parts();
-        let mut prompt = [marks(BEFORE_INSTRUCTIONS), plain(instructions)].concat();
-        for (english, spanish) in examples {
-            prompt.extend(marks(BEFORE_TEXT));
-            prompt.extend(plain(english));
-            prompt.extend(marks(BEFORE_ANSWER));
-            prompt.extend(plain(spanish));
-        }
-        prompt.extend(marks(BEFORE_TEXT));
-        prompt.extend(plain(&break_marks(&with_words(text))));
-        prompt.extend(marks(BEFORE_ANSWER));
+        let mut prompt = plain(&self.model, &break_marks(&with_words(text)));
+        prompt.extend(marks(&self.model, BEFORE_ANSWER));
         prompt
     }
+}
+
+fn new_context<'a>(model: &'a LlamaModel, backend: &LlamaBackend) -> Option<LlamaContext<'a>> {
+    let size = u32::try_from(LONGEST_PROMPT + LONGEST_ANSWER).ok()?;
+    let params = LlamaContextParams::default()
+        .with_n_ctx(NonZeroU32::new(size))
+        .with_n_batch(size);
+    model.new_context(backend, params).ok()
+}
+
+/// The part of the prompt that is the same for every text: up to the mark before it.
+fn instructions(model: &LlamaModel) -> Vec<LlamaToken> {
+    let (instructions, examples) = prompt_parts();
+    let mut prompt = marks(model, BEFORE_INSTRUCTIONS);
+    prompt.extend(plain(model, instructions));
+    for (english, spanish) in examples {
+        prompt.extend(marks(model, BEFORE_TEXT));
+        prompt.extend(plain(model, english));
+        prompt.extend(marks(model, BEFORE_ANSWER));
+        prompt.extend(plain(model, spanish));
+    }
+    prompt.extend(marks(model, BEFORE_TEXT));
+    prompt
+}
+
+fn marks(model: &LlamaModel, text: &str) -> Vec<LlamaToken> {
+    model.vocab().tokenize(text.as_bytes(), false, true)
+}
+
+fn plain(model: &LlamaModel, text: &str) -> Vec<LlamaToken> {
+    model.vocab().tokenize(text.as_bytes(), false, false)
 }
 
 /// The instructions, and the English and Spanish of each example.
