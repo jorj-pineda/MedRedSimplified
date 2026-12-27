@@ -25,7 +25,9 @@ pub fn is_damaged(pdf: &[u8]) -> bool {
 
 fn is_whole(pdf: &[u8], mut bytes_left: u64) -> bool {
     // The data of a protected PDF looks like damage. Its checksums need the key.
-    if find(pdf, b"/Encrypt").is_some() {
+    let is_protected =
+        |word: &[u8]| word.starts_with(b"/Encrypt") && !word[8].is_ascii_alphabetic();
+    if pdf.windows(9).any(is_protected) {
         return true;
     }
     let end = pdf
@@ -55,10 +57,17 @@ fn is_whole(pdf: &[u8], mut bytes_left: u64) -> bool {
         let Some(length) = length else {
             return false;
         };
-        at += length;
+        at += length + padding(&data[length..]);
         description = at;
     }
     find(&pdf[description..end.max(description)], &ZEROS).is_none()
+}
+
+/// How many zeros fill the space between the packed data and its end mark.
+fn padding(after: &[u8]) -> usize {
+    let zeros = after.iter().take_while(|byte| **byte == 0).count();
+    let is_padding = after[zeros..].trim_ascii_start().starts_with(b"endstream");
+    if is_padding { zeros } else { 0 }
 }
 
 enum Packing {
@@ -279,6 +288,11 @@ mod tests {
         ));
         // Some programs fill the end of the file with zeros.
         assert!(!is_damaged(&[&whole[..], &[0; 4096]].concat()));
+        // Zeros can also fill the space up to the end mark of the data.
+        let padded = [&packed(TEXT)[..], &zeros].concat();
+        assert!(!is_damaged(&part("/Filter/FlateDecode", &padded)));
+        let lost_end = [&packed(TEXT)[..], &zeros, b"obj"].concat();
+        assert!(is_damaged(&part("/Filter/FlateDecode", &lost_end)));
         // Data without packing may contain zeros.
         assert!(!is_damaged(&part("/Length 16", &zeros)));
     }
@@ -295,9 +309,9 @@ mod tests {
             assert!(!is_damaged(&part(&header, &damaged)), "{header}");
         }
         assert!(!is_damaged(&part("/Filter/DCTDecode", &damaged)));
-        let mut protected = part("/Filter/FlateDecode", &damaged);
-        protected.extend(b"trailer <</Encrypt 9 0 R>>");
-        assert!(!is_damaged(&protected));
+        let file = part("/Filter/FlateDecode", &damaged);
+        assert!(!is_damaged(&[&file[..], b"<</Encrypt 9 0 R>>"].concat()));
+        assert!(is_damaged(&[&file[..], b"(/Encryption)"].concat()));
     }
 
     #[test]

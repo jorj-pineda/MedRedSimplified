@@ -419,7 +419,7 @@ fn documents() -> Vec<(String, Vec<u8>)> {
 }
 
 #[test]
-fn never_leaves_out_text_because_a_part_of_the_file_is_lost() {
+fn never_leaves_out_text_when_zeros_replace_a_part_of_a_test_document() {
     // A bad download or a bad disk can leave zeros in a part of the file.
     let check = |(name, pdf): &(String, Vec<u8>)| {
         let whole: Vec<String> = read(pdf).iter().map(shown_words).collect();
