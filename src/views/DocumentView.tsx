@@ -137,12 +137,16 @@ export function DocumentView({ text }: { text: Strings }) {
   }
 
   // The button that the reader pressed can disappear, and the focus with it. From the name of the
-  // document, a screen reader says what is open now.
+  // document, a screen reader says what is open now. A reader who went on to the language menu
+  // during the opening stays there.
   const shown = open?.document.id;
   const lastShown = useRef(shown);
+  const view = useRef<HTMLElement>(null);
   useEffect(() => {
     if (shown === lastShown.current) return;
     lastShown.current = shown;
+    const focused = document.activeElement;
+    if (focused !== document.body && !view.current?.contains(focused)) return;
     (documentName.current ?? openButton.current)?.focus();
   }, [shown]);
 
@@ -169,7 +173,7 @@ export function DocumentView({ text }: { text: Strings }) {
   useEffect(() => onWindowClose(() => void handleWindowClose()), []);
 
   return (
-    <main className={dragging ? "dragging" : undefined}>
+    <main ref={view} className={dragging ? "dragging" : undefined}>
       <CloseDialog isOpen={asking} text={text} onAnswer={answer} />
       {open ? (
         <>

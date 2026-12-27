@@ -722,6 +722,23 @@ test.each(["en", "es"] as const)(
   },
 );
 
+test("leaves the focus on the language menu when a document opens", async () => {
+  answers.open_dropped = other;
+  render(
+    <>
+      <button>Language</button>
+      <DocumentView text={strings.en} />
+    </>,
+  );
+  const language = screen.getByRole("button", { name: "Language" });
+  language.focus();
+  await drop(1);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    other.name,
+  );
+  expect(document.activeElement).toBe(language);
+});
+
 test("keeps the focus on the page buttons at both ends", async () => {
   await openReport();
   for (const [name, end] of [
