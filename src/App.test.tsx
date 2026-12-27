@@ -11,6 +11,7 @@ const spanish =
 
 // jsdom has no layout, so a test says when the size of an element changes.
 let resized: () => void;
+let measured: Element | undefined;
 
 beforeEach(() => {
   mockIPC(() => null);
@@ -20,7 +21,9 @@ beforeEach(() => {
       constructor(callback: () => void) {
         resized = callback;
       }
-      observe() {}
+      observe(element: Element) {
+        measured = element;
+      }
       disconnect() {}
     },
   );
@@ -170,6 +173,7 @@ test("the reader can switch language in both directions", () => {
 test("the browser knows how much of the window the disclaimer covers", () => {
   render(<App />);
   const footer = screen.getByText(english);
+  expect(measured).toBe(footer);
   const height = vi.spyOn(footer, "getBoundingClientRect");
   for (const covered of [57, 108.4]) {
     height.mockReturnValue(new DOMRect(0, 0, 800, covered));
