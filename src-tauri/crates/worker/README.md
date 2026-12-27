@@ -96,7 +96,7 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 
 The language model runs in a process of its own, which the app starts with `--run-model`. [`src/model.rs`](src/model.rs) starts it, stops it, and holds its messages. It uses the same sandbox rules and the same check by the app as the PDF worker. The app keeps the values, locks them, and checks each answer. The process gets only locked text, and it can only send text back.
 
-**On macOS, the model loads before the sandbox starts.** The driver of the GPU needs system services and files while the model loads, and nothing afterward. The app sends no text before the sandbox works. So the process does these steps:
+**On macOS, the model loads before the sandbox starts.** The driver of the GPU needs system services and files while the model loads. Afterward, it needs only the connections that are already open. The app sends no text before the sandbox works. So the process does these steps:
 
 1. Check the size and checksum of the model file, and load it. Then compile one tiny new program for the GPU, which opens a connection to Apple's compiler.
 2. Give up the port that leads to system services, so that it cannot connect to more of them. [Open connections stay open](#what-needs-care-with-the-model).
