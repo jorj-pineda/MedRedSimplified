@@ -10,6 +10,7 @@ use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 use crate::segments::{self, Segment};
+use crate::time_tables;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +61,7 @@ pub struct ImageBox {
 
 pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let has_hidden_text: Vec<bool> = pages.iter_mut().map(remove_hidden_text).collect();
+    pages.iter_mut().for_each(time_tables::mark);
 
     let segments = segments::split(&pages);
 
@@ -235,7 +237,7 @@ pub fn is_on_page(page: &Page, token: &Token) -> bool {
 const WIDEST_SPACE: f32 = 0.75;
 
 /// Whether a token goes on with the text before it, on the same row and without a column between.
-fn is_next_word(line: &Line, before: &Bounds, next: &Bounds) -> bool {
+pub fn is_next_word(line: &Line, before: &Bounds, next: &Bounds) -> bool {
     // All words of a form field have the box of the whole field.
     let sides = |b: &Bounds| [b.left, b.bottom, b.right, b.top];
     if sides(before) == sides(next) {

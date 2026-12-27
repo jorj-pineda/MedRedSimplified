@@ -9,6 +9,7 @@ mod doses;
 mod page_view;
 mod reader;
 mod segments;
+mod time_tables;
 mod translation;
 
 use std::time::Instant;
