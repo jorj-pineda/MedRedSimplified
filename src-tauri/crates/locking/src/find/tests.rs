@@ -858,6 +858,17 @@ fn doubts_a_frequency_below_any_column_that_needs_more() {
     }
 }
 
+#[test]
+fn an_unclear_limit_does_not_change_the_sentence_before_it() {
+    let line = "Limit salt to less than 2,000 mg a day. Limit fluids to 2 liters a day.";
+    let found = &spanish(&[line])[0];
+    assert_eq!(found[0].1, "menos de 2,000 mg");
+    assert_eq!(found[2].1, UNCLEAR);
+    // In the same sentence, the limit can belong to the first number.
+    let found = &spanish(&["Take 2 tablets, but limit fluids to 2 liters."])[0];
+    assert!(found.iter().all(|value| value.1 == UNCLEAR), "{found:?}");
+}
+
 /// The check box of a form is a line of its own, and can stand beside any line of an instruction.
 #[test]
 fn doubts_a_value_that_a_check_box_parts() {
