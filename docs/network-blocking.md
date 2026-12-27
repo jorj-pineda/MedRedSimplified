@@ -68,7 +68,7 @@ The second column is a check on the first. Adding one capability restored intern
 - **The Mac App Store requires the App Sandbox.** A store release would need both sandboxes, and nobody has tested them together.
 - **The sandbox covers only the worker.** The main app also holds the document, and it needs network access for the model download.
 - **Blocked routes are the ones we tried.** The results do not prove that no other route exists.
-- **The GPU test used a tiny program.** `llama.cpp` may need more permissions.
+- **The GPU test used a tiny program.** Later, `llama.cpp` ran under "Deny by default" without any of these GPU permissions, because it loads the model first. See [the language model](../src-tauri/crates/worker/README.md#the-language-model).
 
 ## Rules for the worker
 

@@ -17,11 +17,22 @@ pub type Output = ChildStdout;
 /// A worker can go above the memory limit for this long.
 const MEMORY_CHECK: Duration = Duration::from_millis(100);
 
+/// Whether the worker program starts with a way to reach system services.
+#[derive(PartialEq)]
+pub enum Services {
+    Cut,
+    /// The worker must cut it itself, before it says that it is ready.
+    Keep,
+}
+
 #[derive(Clone)]
 pub struct Process(Arc<Mutex<Child>>);
 
 impl Process {
-    pub fn start(mut command: Command) -> Result<(Self, Input, Output), WorkerError> {
+    pub fn start(
+        mut command: Command,
+        services: Services,
+    ) -> Result<(Self, Input, Output), WorkerError> {
         command
             .env_clear()
             .stdin(Stdio::piped())
@@ -31,7 +42,9 @@ impl Process {
         // SAFETY: both functions only make system calls and use no heap memory.
         unsafe {
             command.pre_exec(close_other_files_on_exec);
-            command.pre_exec(disconnect_from_services);
+            if services == Services::Cut {
+                command.pre_exec(disconnect_from_services);
+            }
         }
         let mut child = command.spawn().map_err(|_| WorkerError::CannotStart)?;
         let input = child.stdin.take().unwrap();
@@ -186,8 +199,8 @@ fn has_no_children(pid: u32) -> bool {
     unsafe { libc::proc_listchildpids(pid as i32, children.as_mut_ptr().cast(), size) == 0 }
 }
 
-/// Takes away the port that leads to all system services. This runs in the new process before the
-/// worker program starts, and the program inherits the result.
+/// Takes away the port that leads to all system services. For PDFs, this runs in the new process
+/// before the worker program starts, and the program inherits the result.
 ///
 /// Otherwise every program starts with open connections to some services, which the sandbox does
 /// not close. One of them passes 64 bits at a time to any program on this Mac.
@@ -205,6 +218,35 @@ fn disconnect_from_services() -> io::Result<()> {
         [
             task_set_special_port(mach_task_self_, BOOTSTRAP_PORT, NO_PORT),
             mach_ports_register(mach_task_self_, std::ptr::null(), 0),
+        ]
+    };
+    if results == [0; 2] {
+        Ok(())
+    } else {
+        Err(ErrorKind::Other.into())
+    }
+}
+
+/// Does the same in a program that already runs, which has its own copy of the port. This closes no
+/// connection that is already open.
+pub fn disconnect_running_program_from_services() -> io::Result<()> {
+    unsafe extern "C" {
+        static mach_task_self_: u32;
+        static mut bootstrap_port: u32;
+        fn mach_port_get_refs(task: u32, port: u32, right: u32, count: *mut u32) -> i32;
+        fn mach_port_mod_refs(task: u32, port: u32, right: u32, change: i32) -> i32;
+    }
+    const SEND: u32 = 0;
+    disconnect_from_services()?;
+    let mut count = 0;
+    // SAFETY: the pointer is valid during the call. All copies of the port in one program share a
+    // number, so this ends them all. Apple's libraries then get an error when they use it.
+    let results = unsafe {
+        let port = bootstrap_port;
+        bootstrap_port = 0;
+        [
+            mach_port_get_refs(mach_task_self_, port, SEND, &mut count),
+            mach_port_mod_refs(mach_task_self_, port, SEND, -(count as i32)),
         ]
     };
     if results == [0; 2] {

@@ -6,6 +6,7 @@ mod closing;
 mod development;
 mod document;
 mod doses;
+mod model;
 mod page_view;
 mod reader;
 mod segments;
@@ -25,6 +26,7 @@ use translation::Translator;
 
 fn main() {
     reader::serve_if_asked();
+    model::serve_if_asked();
 
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
@@ -58,13 +60,12 @@ fn main() {
             }
         })
         .setup(|app| {
-            app.manage(Translator::new(app.path().app_config_dir().ok()));
+            let program = std::env::current_exe()?;
+            let settings = app.path().app_config_dir().ok();
+            app.manage(Translator::new(program.clone(), settings));
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
-            app.manage(Documents::new(Reader::new(
-                std::env::current_exe()?,
-                library,
-            )));
+            app.manage(Documents::new(Reader::new(program, library)));
             Ok(())
         })
         .on_window_event(|window, event| match event {

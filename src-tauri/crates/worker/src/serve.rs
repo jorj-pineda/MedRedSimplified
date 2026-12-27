@@ -13,11 +13,7 @@ use crate::protocol::{Request, Response};
 /// library file. On Windows, the app has already started this process in its sandbox.
 /// Tells the app and exits if either step fails.
 pub fn prepare(library: &Path) -> PdfReader {
-    // The usual panic message could contain document text.
-    std::panic::set_hook(Box::new(|panic| {
-        let place = panic.location().map(|l| (l.file(), l.line()));
-        eprintln!("the worker panicked at {place:?}");
-    }));
+    hide_panics();
     let reader = PdfReader::load(library).unwrap_or_else(|error| refuse(Response::Failed(error)));
     if !is_sandboxed() {
         refuse(Response::SandboxFailed);
@@ -25,18 +21,28 @@ pub fn prepare(library: &Path) -> PdfReader {
     reader
 }
 
+/// The usual panic message could contain document text.
+pub(crate) fn hide_panics() {
+    std::panic::set_hook(Box::new(|panic| {
+        let place = panic.location().map(|l| (l.file(), l.line()));
+        eprintln!("the worker panicked at {place:?}");
+    }));
+}
+
+/// Starts the sandbox on a Mac.
 #[cfg(target_os = "macos")]
-fn is_sandboxed() -> bool {
+pub(crate) fn is_sandboxed() -> bool {
     crate::sandbox::start()
 }
 
 #[cfg(windows)]
-fn is_sandboxed() -> bool {
+pub(crate) fn is_sandboxed() -> bool {
     crate::process::is_in_container()
 }
 
-/// Ends this process at once. Unlike `exit`, it runs no cleanup code while PDFium works.
-fn stop() -> ! {
+/// Ends this process at once. Unlike `exit`, it runs no cleanup code while PDFium or the
+/// model works.
+pub(crate) fn stop() -> ! {
     #[cfg(target_os = "macos")]
     // SAFETY: always safe to call.
     unsafe {

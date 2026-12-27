@@ -1,6 +1,8 @@
-# Sandboxed PDF worker
+# Sandboxed workers
 
-This crate reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. The app uses it on macOS and Windows. [Windows](#windows) lists what differs. Everything else on this page is about macOS, unless it says otherwise.
+This crate also runs [the language model](#the-language-model) in a process of its own. The rest of this page is about PDFs.
+
+It reads PDFs with the `extraction` crate in a separate process, and blocks every way out that we tried. The app uses it on macOS and Windows. [Windows](#windows) lists what differs. Everything else on this page is about macOS, unless it says otherwise.
 
 The app does not ship a second program. It starts itself again with `--read-pdfs`, and [`reader.rs`](../../src/reader.rs) answers with the code of this crate before anything else in `main`. The programs in `src/bin/` are for tests and measurements. `medred-worker` does the same as the app with `--read-pdfs`, and only the others can choose another profile.
 
@@ -90,9 +92,33 @@ PDFium also looks in `/Library/Fonts`. Leaving it out changed nothing here, but 
 - Its own message for a PDF that has too much text or needs too much memory. Today the app says that the file may be damaged.
 - After a worker stops while it draws a page, every other page of that document also has no image until the user opens it again.
 
-## Guesses: llama.cpp with Metal
+## The language model
 
-Nothing here was tested. Use a second worker with its own profile, so that the process that parses PDFs never gets GPU access. Open the model before the sandbox starts, and start from the GPU profile in [the network blocking results](../../../docs/network-blocking.md). Check whether `llama.cpp` compiles its GPU code or opens files later. Repeat all route tests with that profile, and compare output with and without the sandbox.
+The language model runs in a process of its own, which the app starts with `--run-model`. [`src/model.rs`](src/model.rs) starts it, stops it, and holds its messages. It uses the same sandbox rules and the same check by the app as the PDF worker. The app keeps the values, locks them, and checks each answer. The process gets only locked text, and it can only send text back.
+
+**On macOS, the model loads before the sandbox starts.** The driver of the GPU needs system services and files while the model loads, and nothing afterward. The app sends no text before the sandbox works. So the process does these steps:
+
+1. Check the size and checksum of the model file, and load it.
+2. Give up the port that leads to system services, so that it cannot connect to more of them. [Open connections stay open](#what-needs-care-with-the-model).
+3. Start the sandbox, and say that it is ready. The app then checks the sandbox.
+4. Translate one text at a time. A new page sends `Stop`, so the model stays loaded. The app kills the process if the model does not stop in 30 seconds, or if the reader leaves while it loads.
+
+**What was measured.** These tests ran by hand on an M1 Pro with the real 5.2 GB model, on December 26 and 27, 2026:
+
+- The Spanish of 12 lines was the same with and without the sandbox, and took the same time (37 seconds).
+- The process used 215 MB with the GPU, and 368 MB at most. Without a GPU, it used 3.0 GB at most. These figures leave out the model file, which macOS can drop from memory and read again.
+- The real app program translated a page of the invented discharge summary. After something killed the process in the middle of a page, the reader got an error, and the next request loaded the model again.
+- Two tests repeat this. CI skips them, because they need the model file: one in [`model_process.rs`](../../tests/model_process.rs) and one in [`translation.rs`](../../src/translation.rs).
+
+In CI, a small program without a model takes its place. It covers starting, stopping, time limits, crashes, and answers that are too long. It also covers a missing sandbox, and access to a file and to system services.
+
+### What needs care with the model
+
+- **Connections that exist when the sandbox starts stay open.** They lead to the GPU, to Apple's shader compiler, and to Darwin notifications. The last one can pass 64 bits at a time to any program on the same Mac, but not to the network. The PDF worker does not have this gap.
+- **The process reads the model file before the sandbox starts.** The app accepts only one file, and the process checks its checksum first.
+- **The route tests above ran only with the PDF worker.** The model process has the same sandbox, but only a file and a system service were tried from inside it.
+- **Nobody has run the real model on Windows this way.** There, the sandbox covers the process from its start, so the GPU may not work. The app adds a rule for its container to the model file, after it checked the size of the file. If it cannot, such as on some USB sticks and network drives, the model does not load.
+- **A sandbox that does not start shows the same message as a model that does not load.**
 
 ## Windows
 
@@ -118,5 +144,5 @@ The app starts the worker in an AppContainer without capabilities, and puts it i
 - **The app changes the permissions of its own files if it must.** The worker has to read its program and the PDFium library. Files in "Program Files" already allow this. In other folders, the app adds a rule for this container to these two files. It opens no PDF where that is impossible, such as on many USB sticks, network drives, and read-only disks.
 - **There is no test for DNS**, because Windows answers for the computer's own name even in the sandbox. A real lookup was blocked in [the earlier experiment](../../../docs/network-blocking.md#windows-server-2025).
 - **No test asks Windows to open a link.** The shell test starts `curl` through the same function.
-- **An AppContainer can still read system files** and talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.
+- **An AppContainer can still read system files**, and files that the user or a program has opened to every container. It can also talk to some system services. A stricter kind exists ("less privileged"). Nobody has tested PDFium in it.
 - **Not measured:** memory on Windows, and the time to read and draw documents there.

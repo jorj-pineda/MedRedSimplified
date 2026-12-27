@@ -1,7 +1,8 @@
 //! Translates one page at a time into Spanish, and sends each part to the interface when it is
 //! ready.
 //!
-//! The model loads at the first translation and stays in memory until the document closes.
+//! The model loads at the first translation, in a process of its own, and stays in memory until the
+//! document closes.
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
 #[cfg(test)]
@@ -12,13 +13,14 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use rewriting::{DateOrder, Model, ModelError, Part, Reason, Translation, VerifiedRewrite};
+use rewriting::{DateOrder, ModelError, Part, Reason, Translation, VerifiedRewrite};
 use serde::{Serialize, Serializer};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::document::Documents;
 use crate::doses;
+use crate::model::ModelProcess;
 use crate::page_view::PageView;
 use crate::segments::{Place, Segment};
 
@@ -127,7 +129,7 @@ fn as_parts<S: Serializer>(rewrite: &VerifiedRewrite, serializer: S) -> Result<S
 }
 
 struct LoadedModel {
-    model: Model,
+    model: ModelProcess,
     /// The document that it last worked on.
     document: u32,
     /// The parts of this document that the reader got in Spanish, on any page.
@@ -135,6 +137,8 @@ struct LoadedModel {
 }
 
 pub struct Translator {
+    /// This app. It also runs the model, in a second process.
+    program: PathBuf,
     /// The file that remembers the model path between runs.
     settings: Option<PathBuf>,
     model_file: Mutex<Option<PathBuf>>,
@@ -145,12 +149,13 @@ pub struct Translator {
 }
 
 impl Translator {
-    pub fn new(config_folder: Option<PathBuf>) -> Self {
+    pub fn new(program: PathBuf, config_folder: Option<PathBuf>) -> Self {
         let settings = config_folder.map(|folder| folder.join("model-path.txt"));
         let remembered = settings
             .as_ref()
             .and_then(|file| fs::read_to_string(file).ok());
         Self {
+            program,
             settings,
             model_file: Mutex::new(remembered.map(PathBuf::from)),
             loaded: Mutex::default(),
@@ -179,9 +184,8 @@ impl Translator {
         }
     }
 
-    /// Stops the translation and frees the model. llama.cpp crashes on a Mac if the app quits while
-    /// a model is still loaded. This waits until a translation stops at its next word, or until
-    /// llama.cpp finishes loading.
+    /// Stops the translation and the process with the model. This waits until a translation stops at
+    /// its next word.
     pub fn close(&self) {
         *self.wanted.lock().unwrap() = None;
         *self.loaded.lock().unwrap() = None;
@@ -229,7 +233,7 @@ impl Translator {
             // Loading takes a while, so a page that stays in English does not need it.
             if sources.iter().any(|source| source.can_translate) {
                 send(Progress::LoadingModel);
-                match Model::load(&file, is_wanted) {
+                match ModelProcess::start(&self.program, &file, is_wanted) {
                     Ok(model) => {
                         *loaded = Some(LoadedModel {
                             model,
@@ -255,13 +259,24 @@ impl Translator {
                 let model = &loaded.model;
                 let translate = |source: &str| model.translate(source, english.dates, is_wanted);
                 let in_spanish = &mut loaded.in_spanish;
-                translate_segments(page, sources, in_spanish, is_wanted, translate, send);
+                let can_go_on = || is_wanted() && model.is_alive();
+                translate_segments(page, sources, in_spanish, can_go_on, translate, &send);
             }
             // Every part of this page stays in English.
             None => {
                 let translate = |_: &str| Translation::Original(Reason::NoAnswer);
                 let in_spanish = &mut HashSet::new();
-                translate_segments(page, sources, in_spanish, is_wanted, translate, send);
+                translate_segments(page, sources, in_spanish, is_wanted, translate, &send);
+            }
+        }
+        if loaded
+            .as_ref()
+            .is_some_and(|loaded| !loaded.model.is_alive())
+        {
+            *loaded = None;
+            if is_wanted() {
+                let problem = ModelProblem::CannotLoad;
+                send(Progress::ModelFailed { problem });
             }
         }
     }
@@ -375,7 +390,7 @@ pub fn stop_translation(translator: State<Translator>, request: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::tests::{DOCUMENTS, fixture};
+    use crate::document::tests::{DOCUMENTS, PROGRAM, build_folder, fixture};
     use locking::{Language, lock};
     use rewriting::Rejection;
     use serde_json::{Value, json};
@@ -404,7 +419,8 @@ mod tests {
 
     fn translator_with(name: &str) -> (Translator, PathBuf) {
         let folder = std::env::temp_dir().join(format!("medred-{name}-{}", std::process::id()));
-        (Translator::new(Some(folder.clone())), folder)
+        let translator = Translator::new(build_folder().join(PROGRAM), Some(folder.clone()));
+        (translator, folder)
     }
 
     #[test]
@@ -525,7 +541,7 @@ mod tests {
         let model = PathBuf::from("/models/año nuevo.gguf");
         translator.use_model_file(model.clone());
 
-        let next_run = Translator::new(Some(folder.clone()));
+        let next_run = Translator::new(PathBuf::new(), Some(folder.clone()));
         assert_eq!(*next_run.model_file.lock().unwrap(), Some(model));
         let files: Vec<_> = fs::read_dir(&folder).unwrap().collect();
         let text = fs::read_to_string(files[0].as_ref().unwrap().path()).unwrap();
@@ -617,5 +633,65 @@ mod tests {
         for item in ["Do not drive for 48 hours.", "Stay in bed for 3 days."] {
             assert!(kept.iter().any(|text| text.contains(item)), "{kept:?}");
         }
+    }
+
+    /// Needs the model, which has 5.2 GB, so CI cannot run it. Build the app first:
+    ///
+    /// cargo build --release
+    /// MEDRED_MODEL=<model.gguf> cargo test --release --bin medred-simplified real_model -- --ignored
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "needs the model file"]
+    fn the_real_model_translates_a_page_and_can_start_again() {
+        let (translator, folder) = translator_with("real-model");
+        translator.use_model_file(std::env::var_os("MEDRED_MODEL").unwrap().into());
+        let documents = DOCUMENTS.lock().unwrap();
+        let view = documents
+            .open_now(&fixture("discharge-summary.pdf"))
+            .unwrap();
+        let translate = |request, after_first: &dyn Fn()| {
+            let sent = RefCell::new(Vec::new());
+            translator.start(request);
+            translator.translate_page(&documents, view.id, 0, request, |progress| {
+                let progress = json!(progress);
+                let is_translated = progress["stage"] == "translated";
+                sent.borrow_mut().push(progress);
+                if is_translated {
+                    after_first();
+                }
+            });
+            sent.into_inner()
+        };
+        let count = |sent: &[Value], stage| sent.iter().filter(|one| one["stage"] == stage).count();
+
+        // The process with the model dies in the middle of a page.
+        let id = std::process::id().to_string();
+        let kill = || {
+            let mut kill = std::process::Command::new("/usr/bin/pkill");
+            kill.args(["-9", "-P", &id, "-f", "--", "--run-model"]);
+            assert!(kill.status().unwrap().success());
+        };
+        let sent = translate(1, &kill);
+        assert_eq!(count(&sent, "translated"), 1);
+        let failed = json!({ "stage": "modelFailed", "problem": "cannotLoad" });
+        assert_eq!(sent.last(), Some(&failed));
+
+        // The next request starts a new one, which stays loaded for the request after it.
+        let sent = translate(2, &|| ());
+        assert_eq!(count(&sent, "loadingModel"), 1);
+        assert_eq!(count(&sent, "modelFailed"), 0);
+        assert!(count(&sent, "translated") > 1);
+        let again = translate(3, &|| ());
+        assert_eq!(count(&again, "loadingModel"), 0);
+        assert_eq!(again, sent[1..]);
+
+        // Leaving the page keeps the model, and closing ends the process.
+        translate(4, &|| translator.stop(4));
+        assert!(translator.loaded.lock().unwrap().is_some());
+        translator.close();
+        let mut search = std::process::Command::new("/usr/bin/pgrep");
+        search.args(["-P", &id, "-f", "--", "--run-model"]);
+        assert_eq!(search.status().unwrap().code(), Some(1));
+        fs::remove_dir_all(folder).unwrap();
     }
 }

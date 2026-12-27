@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use extraction::{Page, PageImage, PdfError};
 
-use crate::process::{Input, Output, Process, Timed};
+use crate::process::{Input, Output, Process, Services, Timed};
 use crate::protocol::{Request, Response};
 
 #[derive(Debug, PartialEq)]
@@ -78,7 +78,7 @@ impl Worker {
 
     /// Returns once the system confirms that the sandbox of the worker works.
     pub fn start_command(command: Command, limits: Limits) -> Result<Self, WorkerError> {
-        let (process, input, output) = Process::start(command)?;
+        let (process, input, output) = Process::start(command, Services::Cut)?;
         // From here on, every early return drops the worker, which kills the process.
         let mut worker = Self {
             pid: process.id(),
@@ -173,7 +173,7 @@ impl Drop for Worker {
     }
 }
 
-fn stop_reason(error: &io::Error) -> WorkerError {
+pub(crate) fn stop_reason(error: &io::Error) -> WorkerError {
     match error.kind() {
         ErrorKind::TimedOut => WorkerError::TimedOut,
         _ => WorkerError::Stopped,
