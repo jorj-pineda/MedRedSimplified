@@ -23,7 +23,7 @@ These are targets. Nobody has tested full mode on a computer with 8 GB of RAM ye
 
 ## Privacy
 
-The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. Verification of the packaged app's network isolation and checks for leftover document data are still pending.
+The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. A [first check on a Mac](docs/privacy-checks.md) found no leftover document text and no network use by the app's processes. The same checks of the release, and on Windows, are still pending.
 
 The plan is to process documents offline. Full mode will support importing a verified model file or starting a separate 5.2 GB model download.
 
