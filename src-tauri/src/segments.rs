@@ -192,6 +192,7 @@ fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
             || cannot_stand_alone(&lines[line])
             || above == Some(Link::Unsure)
             || has_wide_gap(&lines[line])
+            || has_mark(&lines[line])
             || is_near_unread_area(page, &lines[line])
             || !has_prose(&lines[line].text())
     };
@@ -201,6 +202,7 @@ fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
         let has_unsure_edge = links[end] == Link::Unsure
             || start > 0 && links[start - 1] == Link::Unsure
             || lines[start..=end].iter().any(has_wide_gap)
+            || lines[start..=end].iter().any(has_mark)
             || lines[start..=end]
                 .iter()
                 .any(|line| is_near_unread_area(page, line))
@@ -483,6 +485,12 @@ fn has_wide_gap(line: &Line) -> bool {
     })
 }
 
+/// Unlike `has_wide_gap`, this also sees a mark on the first word. It must not decide what a heading
+/// is, because a heading with a mark still introduces the lines below it.
+fn has_mark(line: &Line) -> bool {
+    line.tokens.iter().any(|token| token.may_be_apart)
+}
+
 /// A line through a word, or "STOP" written by hand beside it, can change what the text says. It can
 /// also be just above or below, but not more than the height of the text away.
 fn is_near_unread_area(page: &Page, line: &Line) -> bool {
@@ -678,10 +686,26 @@ pub mod tests {
 
     #[test]
     fn keeps_a_line_with_words_that_boxes_may_keep_apart() {
-        let mut pages = layout(&[&["Take with food.", "Rest in bed. Drink water every day."]]);
-        assert_eq!(sent_from(&pages).len(), 2);
-        pages[0].lines[1].tokens[3].may_be_apart = true;
-        assert_eq!(sent_from(&pages), ["Take with food."]);
+        let item = "• Rest in bed. Drink water every day.";
+        // The mark can be on the bullet, the word after it, or any other word.
+        for token in [0, 1, 4] {
+            let mut pages = layout(&[&["Take with food.", item]]);
+            assert_eq!(sent_from(&pages), ["Take with food.", item]);
+            pages[0].lines[1].tokens[token].may_be_apart = true;
+            assert_eq!(sent_from(&pages), ["Take with food."]);
+        }
+        let mut pages = layout(&[&["Activity"]]);
+        pages[0].lines[0].tokens[0].may_be_apart = true;
+        assert!(sent_from(&pages).is_empty());
+
+        // A heading that stays in English also keeps its list in English.
+        let rows = ["# Medicines to stop", "• Rest in bed.", "• Drink water."];
+        let mut pages = layout(&[&rows]);
+        pages[0].lines[0].tokens[0].may_be_apart = true;
+        assert!(sent_from(&pages).is_empty());
+        let word = pages[0].lines[0].tokens[0].bounds;
+        pages[0].unread = vec![word];
+        assert!(sent_from(&pages).is_empty());
     }
 
     /// The place of a check box can be beside any line of a wrapped instruction.
