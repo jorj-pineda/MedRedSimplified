@@ -105,6 +105,10 @@ impl Model {
         let mut batch = LlamaBatch::get_one(&instructions).ok()?;
         context.decode(&mut batch).ok()?;
         let after_instructions = context.state_seq_get(0, WHOLE_STATE).ok()?;
+        // Without the instructions, the model could answer anything.
+        if after_instructions.byte_len() == 0 {
+            return None;
+        }
         drop(context);
         Some(Self {
             model,
