@@ -20,7 +20,9 @@ use crate::{Bounds, Glyph, Placement, UNKNOWN_CHARACTER, quarter_turns_of, read_
 /// Text on top of each other needs one drawing for each layer. A page with more is not checked.
 const MOST_DRAWINGS: usize = 12;
 
-/// The same for letters on one letter, before the app even looks for the layers.
+/// The same for the letters on each letter, before the app even looks for the layers. Otherwise a
+/// harmful page can take 1 GB of memory. This is an average for the page, because one large letter of a
+/// watermark holds hundreds of small ones.
 const MOST_LETTERS: usize = 100;
 
 /// How far the hidden text moves, in points. The page does not reach there.
@@ -76,6 +78,7 @@ pub fn covered_letters(
     // Pieces of text that no other piece repeats as a whole.
     let mut unique = HashSet::new();
     let mut covered = Vec::new();
+    let mut letters_left = MOST_LETTERS * letters.len();
     let known = KnownLetters::new(letters, letters_of);
     let tokens = letters.iter().map(ptr::from_ref).zip(&known.token_of);
     let tokens: HashMap<*const Letter, Option<usize>> =
@@ -93,9 +96,7 @@ pub fn covered_letters(
         let others = near.iter().filter(|other| other.order != letter.order);
         let on_it = others.filter(|other| can_check(other) && touch(inner, other.area));
         let on_it: Vec<_> = on_it.collect();
-        if on_it.len() > MOST_LETTERS {
-            return None;
-        }
+        spend(&mut letters_left, on_it.len())?;
         if !on_it
             .iter()
             .any(|other| is_repeat(letter, other) && counts[&letter.order] == counts[&other.order])
