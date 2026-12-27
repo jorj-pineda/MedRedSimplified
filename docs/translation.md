@@ -95,6 +95,16 @@ An accepted translation can still be wrong. New mistakes in these files include 
 
 Ten other segments took 10.8 s each with the processor only, and 8 were accepted.
 
+**The app now reads the instructions once.** They are about 610 tokens, and the model read them again before each segment. That took 1.7 of about 2.1 seconds. Now the app keeps what the model knows after them, and each segment starts from there in a new context. The Spanish of 85 other lines, with lists and long passages, stayed the same word for word. On an M1 Pro:
+
+| Test | Before | After |
+|---|---|---|
+| 32 lines of the discharge summary | 75.9 s | 19.4 s |
+| 85 other lines | 205.0 s | 56.7 s |
+| 5 lines, with the processor only | 52.1 s | 9.6 s |
+| Loading the model | 4.9 s | 6.7 s |
+| Loading the model, with the processor only | 6.1 s | 13.2 s |
+
 ## Third test
 
 This blind test compared Gemma with the old and the current setup. One LLM agent wrote 100 sentences and 20 bullet lists without seeing the prompt, and did not change them after it saw an answer. A second agent graded every accepted translation without knowing which setup wrote it. Both agents were Claude Opus 5.6.

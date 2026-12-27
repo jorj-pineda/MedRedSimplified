@@ -34,8 +34,8 @@ pub struct Limits {
     pub memory: u64,
 }
 
-/// Guesses with a wide margin. On an M1 Pro, loading took 5 to 11 seconds and one answer about 3
-/// seconds. A computer without a GPU needs much longer, and can need a second copy of the model,
+/// Guesses with a wide margin. On an M1 Pro, loading took 7 to 14 seconds and one answer less
+/// than a second. A computer without a GPU needs much longer, and can need a second copy of the model,
 /// which has 5.2 GB.
 pub const LIMITS: Limits = Limits {
     load: Duration::from_secs(600),
