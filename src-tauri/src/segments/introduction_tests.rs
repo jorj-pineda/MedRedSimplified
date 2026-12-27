@@ -247,6 +247,7 @@ fn ordinary_sections_do_not_stay_in_english() {
     let expected = [
         "Going Home After Your Surgery",
         names[1],
+        "Do not: • Drive",
         &names[6][2..],
         names[7],
     ];

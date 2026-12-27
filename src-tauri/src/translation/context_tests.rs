@@ -164,6 +164,7 @@ fn no_layout_separates_a_list_from_its_introduction() {
     };
     let intros = [
         guarded("Do not:"),
+        guarded("Avoid for one week:"),
         guarded("Call your doctor if you have"),
         guarded("STOP taking these medicines"),
         guarded("Do not do some things yet."),
@@ -212,6 +213,7 @@ fn no_layout_separates_a_list_from_its_introduction() {
     // Long enough to show which size the text has.
     let sentence = "Your body needs time to heal, so rest at home and eat well for one week.";
     let mut shown_items = 0;
+    let mut joined_lists = 0;
     for intro in &intros {
         for size in ["", "# ", "## "] {
             for style in styles {
@@ -229,7 +231,11 @@ fn no_layout_separates_a_list_from_its_introduction() {
                     let english = english(&pages);
                     let all: Vec<usize> = (0..pages.len()).collect();
 
-                    let is_intro = |text: &str| text == intro.text;
+                    // `lists` can join the introduction with its items.
+                    let is_intro = |text: &str| {
+                        let rest = text.strip_prefix(intro.text);
+                        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(" •"))
+                    };
                     let found = in_spanish_from_each_model(&english, &all, is_intro);
                     // The next section does not stay in English for no reason.
                     for found in &found[..2] {
@@ -238,12 +244,16 @@ fn no_layout_separates_a_list_from_its_introduction() {
                     for found in found {
                         let has_intro = found.iter().any(|text| is_intro(text));
                         let is_item = |text: &&String| text.contains(FIRST) || text.contains(LAST);
-                        let items = found.iter().filter(is_item).count();
+                        let (joined, items): (Vec<&String>, Vec<&String>) = found
+                            .iter()
+                            .filter(is_item)
+                            .partition(|text| is_intro(text));
                         assert!(
-                            items == 0 || has_intro && !intro.has_guard,
+                            items.is_empty() || has_intro && !intro.has_guard,
                             "{rows:#?} showed {found:#?}"
                         );
-                        shown_items += items;
+                        shown_items += items.len();
+                        joined_lists += joined.len();
                         // Even with its introduction, this line does not say that it is current.
                         let has_dose = found
                             .iter()
@@ -261,6 +271,7 @@ fn no_layout_separates_a_list_from_its_introduction() {
     }
     // The test would mean nothing if every list stayed in English.
     assert!(shown_items > 300, "{shown_items}");
+    assert!(joined_lists > 15, "{joined_lists}");
 }
 
 /// Layouts that broke an earlier rule, or that were made to break this one. "!" marks the line that

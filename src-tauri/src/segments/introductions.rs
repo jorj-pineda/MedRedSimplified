@@ -12,7 +12,8 @@ use extraction::{Line, Page};
 
 use super::{
     EDGE, Link, Place, bottom, groups, has_prose, has_wide_gap, has_word, height, is_heading,
-    is_in, is_large, is_measured, is_next_item, joined_text, left, right, starts_item, words,
+    is_in, is_large, is_measured, is_next_item, joined_text, left, lists, right, starts_item,
+    words,
 };
 
 /// A line with one of these can change the meaning of a list below it. The list then always stays
@@ -63,6 +64,8 @@ pub struct Context {
     pub introduction: Option<Place>,
     /// The segment introduces others and has a guard word.
     pub is_guard: bool,
+    /// Nothing above the segment can change what it means.
+    pub stands_alone: bool,
 }
 
 /// One segment, with what decides if it introduces others.
@@ -72,6 +75,8 @@ struct Block {
     last_line: usize,
     text: String,
     is_item: bool,
+    /// The block also has the items that `lists` joined. `text` is only the line above them.
+    has_items: bool,
     is_heading: bool,
     is_large: bool,
     is_section: bool,
@@ -158,14 +163,16 @@ pub fn find(
             && has_guard
             && is_sentence(&block.text)
             && block.first(pages).quarter_turns == 0;
+        let stands_alone = block.has_items && lists::says_when_to_get_help(&block.text);
         found[block.place.page].push(Context {
-            introduction: open.last().map(|open| open.place),
+            introduction: open.last().map(|open| open.place).filter(|_| !stands_alone),
             is_guard: introduces && has_guard,
+            stands_alone,
         });
         // An item or another line shows that the list has started.
         if block.is_measured && (block.is_item || !introduces && !is_title) {
             for open in &mut open {
-                open.awaits_list &= !block.is_item && open.sentences_left > 0;
+                open.awaits_list &= !block.is_item && !block.has_items && open.sentences_left > 0;
                 open.sentences_left = open.sentences_left.saturating_sub(1);
             }
         }
@@ -178,10 +185,11 @@ pub fn find(
                     false => f32::INFINITY,
                 },
                 awaits_list: introduces
+                    && !block.has_items
                     && !block.is_section
                     && (block.is_heading || points_below(&block.text)),
                 is_guard: introduces && has_guard,
-                sentences_left: usize::from(introduces && has_guard),
+                sentences_left: usize::from(introduces && has_guard && !block.has_items),
             });
         }
     }
@@ -214,12 +222,17 @@ fn blocks(
     for (page, content) in pages.iter().enumerate() {
         let lines = &content.lines;
         for (segment, (start, end)) in groups(&links[page]).into_iter().enumerate() {
+            let has_items = links[page][start] == Link::SameList;
+            let is_item = |line: &usize| starts_item(&lines[*line]);
+            let items = (start + 1..=end).find(is_item).filter(|_| has_items);
+            let text_end = items.map_or(end, |first| first - 1);
             blocks.push(Block {
                 place: Place { page, segment },
                 first_line: start,
                 last_line: end,
-                text: joined_text(&lines[start..=end]),
+                text: joined_text(&lines[start..=text_end]),
                 is_item: starts_item(&lines[start]),
+                has_items,
                 is_heading: is_heading(content, start, body),
                 is_large: is_large(&lines[start], body),
                 is_section: section_starts[page][start],
@@ -260,7 +273,7 @@ fn has_list_below(blocks: &[Block]) -> Vec<bool> {
         // A header can look like a heading.
         let is_header = next.place.page > 0 && next.first_line < EDGE && !next.is_section;
         let is_break = next.is_heading && !is_header;
-        has_list[index - 1] = !is_break && (next.is_item || has_list[index]);
+        has_list[index - 1] = !is_break && (next.is_item || next.has_items || has_list[index]);
     }
     has_list
 }
@@ -337,7 +350,7 @@ fn is_sentence(text: &str) -> bool {
     text.ends_with(['.', '!', '?'])
 }
 
-fn has_guard(text: &str) -> bool {
+pub fn has_guard(text: &str) -> bool {
     let is_discontinued = |word: &str| {
         let word = word.trim_start_matches(|c: char| !c.is_alphanumeric());
         word.starts_with("d/c") || word.starts_with("dc'") || word.starts_with("dc’")

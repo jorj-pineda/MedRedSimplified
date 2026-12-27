@@ -44,8 +44,8 @@ A document contains pages. A page contains tokens with text, position, and OCR c
 
 1. **Extract.** Withhold derived results for unreliable regions. If OCR is disabled, mark unread pages explicitly. When enabled, choose the PDF text layer or OCR for each page. Do not assume that a text layer is correct, because some scans contain a bad one.
 2. **Lock values.** Find doses, frequencies, dates, numbers, units, lab values, and drug names. Replace each one with a placeholder before the text reaches the model. Also reword risky phrases from a reviewed list, such as "Hold warfarin" to "Do not take warfarin".
-3. **Rewrite.** Give the model one small segment at a time, with the chosen output language.
-4. **Validate.** Check that each placeholder appears once and in order, that the output has no new numbers and is not much longer than the source, that negations such as "do not" survive, and that Spanish output has no clear sign of English or of talk about the task.
+3. **Rewrite.** Give the model one small segment at a time, with the chosen output language. A list whose first line can change its meaning, such as "Do not:", is one segment with that line.
+4. **Validate.** Check that each placeholder appears once and in order, that the output has no new numbers and is not much longer than the source, that negations such as "do not" survive, that each item of a list passes these checks on its own, and that Spanish output has no clear sign of English or of talk about the task.
 5. **Restore or fall back.** Put the source values back into a valid rewrite. If validation fails, retry once, then show the original segment with a note.
 6. **Build the checklist only when qualified.** Extract items from the original segments, never from the rewritten text.
 

@@ -109,6 +109,7 @@ fn is_real_day(day: &str, month: &str, year: &str) -> bool {
 }
 
 /// A value copied from the source, with reviewed explanations. An explanation can be empty.
+#[derive(Clone)]
 struct Value {
     source: String,
     is_number: bool,
@@ -617,6 +618,19 @@ impl LockedSegment {
     /// The text to give to the model. It has no digits except the ones in placeholders.
     pub fn text_for_model(&self) -> &str {
         &self.masked
+    }
+
+    /// One item of a list. `values_before` is the number of values in the items above it.
+    fn part(&self, masked: &str, values_before: usize) -> LockedSegment {
+        let count = PLACEHOLDER.find_iter(masked).count();
+        let values = self.values[values_before..values_before + count].to_vec();
+        let length = |text: &str| text.chars().count();
+        let values_length: usize = values.iter().map(|value| length(&value.source)).sum();
+        LockedSegment {
+            masked: checks::renumber(masked, values_before),
+            source_length: length(&PLACEHOLDER.replace_all(masked, "")) + values_length,
+            values,
+        }
     }
 
     /// Checks what the model wrote. No check can prove that the meaning is right, so the app must

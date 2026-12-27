@@ -118,6 +118,29 @@ Ten other segments took 10.8 s each with the processor only, and 8 were accepted
 | Loading the model | 4.9 s | 6.7 s |
 | Loading the model, with the processor only | 6.1 s | 13.2 s |
 
+### How much of a document is in Spanish
+
+Most text of a real layout never reaches the model. This test counts the lines that the app shows in Spanish, in the test summary and in five [development documents](../tests/development/README.md). It ran on December 27, 2026 with the app's own code, on an M1 Pro.
+
+| Document | Lines in Spanish before | With lists in one piece | All lines |
+|---|---|---|---|
+| `discharge-summary` | 22 | 22 | 32 |
+| `going-home-form` | 0 | 0 | 39 |
+| `mixed-pages` | 4 | 4 | 17 |
+| `summary-columns` | 2 | 2 | 50 |
+| `summary-prose` | 6 | 12 | 56 |
+| `summary-table` | 4 | 9 | 59 |
+
+A list below "Do not:" or "Call 911 if you have:" now goes to the model in one piece with that line. The checks compare each item on its own, so a "not" cannot move to another item. The two lists with reasons to call 911 are now in Spanish. A list about medicines always stays in English.
+
+The main reasons for the rest:
+
+- One line that the app is not sure about counts as the introduction of everything below it, often up to the end of the document. A paragraph that ends with "164 lb." is one example, because "lb." can also be in the middle of a sentence.
+- Tables, columns and forms have wide spaces, where the order of the words is not clear.
+- Medicine lines stay unless they start with their own status.
+
+These documents were known while the rules were written, so new documents can do worse.
+
 ## Third test
 
 This blind test compared Gemma with the old and the current setup. One LLM agent wrote 100 sentences and 20 bullet lists without seeing the prompt, and did not change them after it saw an answer. A second agent graded every accepted translation without knowing which setup wrote it. Both agents were Claude Opus 5.6.

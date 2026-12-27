@@ -1676,3 +1676,48 @@ fn does_not_lock_words_with_a_slash() {
         assert!(left_original(source).is_some(), "{source}");
     }
 }
+
+#[test]
+fn checks_each_item_of_a_list() {
+    let source = "Call 911 if you have: • Chest pain for more than 5 minutes \
+        • Black stools • Fever above 101 °F";
+    let right = "Llame al {1} si tiene: • Dolor en el pecho por {2} minutos \
+        • Heces negras • Fiebre {3}";
+    let segment = lock(source, None).unwrap();
+    assert_eq!(
+        segment.text_for_model(),
+        "Call {1} if you have: • Chest pain for {2} minutes • Black stools • Fever {3}"
+    );
+    assert_eq!(rejection(source, right), None);
+
+    let items = Some(Rejection::Items);
+    for (wrong, reason) in [
+        // The item without a value is gone.
+        (right.replace(" • Heces negras", ""), items),
+        // Two items became one.
+        (right.replace(" • Heces", " y heces"), items),
+        // An item without words.
+        (right.replace("Heces negras", ""), Some(Rejection::Length)),
+        (right.replace("• Fiebre", "• Mareos • Fiebre"), items),
+        // A value moved to the next item.
+        (
+            right.replace("negras • Fiebre {3}", "negras {3} • Fiebre"),
+            Some(Rejection::Placeholders),
+        ),
+    ] {
+        assert_eq!(rejection(source, &wrong), reason, "{wrong}");
+    }
+}
+
+#[test]
+fn a_not_stays_in_its_item() {
+    let source = "At home: • Do not bathe • Walk every day • Rest";
+    let right = "En casa: • No se bañe • Camine {1} • Descanse";
+    assert_eq!(rejection(source, right), None);
+    let wrong = "En casa: • Báñese • No camine {1} • Descanse";
+    assert!(rejection(source, wrong).is_some());
+    // Without values around it, only the check of each item sees this one.
+    let source = "At home: • Do not bathe • Walk • Rest";
+    let wrong = "En casa: • Báñese • No camine • Descanse";
+    assert_eq!(rejection(source, wrong), Some(Rejection::Negation));
+}

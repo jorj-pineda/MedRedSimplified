@@ -8,6 +8,9 @@
 #[cfg(test)]
 mod introduction_tests;
 mod introductions;
+#[cfg(test)]
+mod list_tests;
+mod lists;
 
 use extraction::{Line, Page, Token, UNKNOWN_CHARACTER};
 use serde::Serialize;
@@ -44,7 +47,15 @@ pub struct Place {
 enum Link {
     Separate,
     SameSentence,
+    /// Both lines are in a list that `lists` joins with its introduction.
+    SameList,
     Unsure,
+}
+
+impl Link {
+    fn joins(self) -> bool {
+        matches!(self, Link::SameSentence | Link::SameList)
+    }
 }
 
 /// A sentence that continues on the next page can have headers and footers in the middle. This is
@@ -86,21 +97,29 @@ pub fn split(pages: &[Page]) -> Vec<Vec<Segment>> {
             *keep |= is_row;
         }
     }
-    keep_sentences_across_pages(pages, &links, &section_starts, &mut keep);
+    let from_page_above = keep_sentences_across_pages(pages, &links, &section_starts, &mut keep);
 
     let mut segments: Vec<Vec<Segment>> = Vec::new();
+    // The segments whose lists must stay in the original.
+    let mut keeps_list: Vec<Vec<bool>> = Vec::new();
     let contexts = introductions::find(pages, &links, &section_starts, body);
     for (page, contexts) in contexts.into_iter().enumerate() {
         segments.push(Vec::new());
+        keeps_list.push(Vec::new());
         for ((start, end), context) in groups(&links[page]).into_iter().zip(contexts) {
             let introduction = context.introduction;
-            let is_introduction_kept = introduction
-                .is_some_and(|place| !segments[place.page][place.segment].can_translate);
-            let is_kept = keep[page][start..=end].contains(&true);
+            let is_introduction_kept =
+                introduction.is_some_and(|place| keeps_list[place.page][place.segment]);
+            let is_kept = keep[page][start..=end].contains(&true)
+                || !context.stands_alone && from_page_above[page][start..=end].contains(&true);
+            let is_list = links[page][start] == Link::SameList;
+            let can_translate = !is_kept && (!context.is_guard || is_list) && !is_introduction_kept;
+            // Other lines below this one can be a part of the same list.
+            keeps_list[page].push(!can_translate || context.is_guard);
             segments[page].push(Segment {
                 start,
                 end: end + 1,
-                can_translate: !is_kept && !context.is_guard && !is_introduction_kept,
+                can_translate,
                 introduction,
             });
         }
@@ -135,6 +154,7 @@ fn link_lines(page: &Page, body: f32) -> Vec<Link> {
             links[start..end].fill(Link::Unsure);
         }
     }
+    lists::join(page, &mut links);
     links
 }
 
@@ -174,7 +194,7 @@ fn groups(links: &[Link]) -> Vec<(usize, usize)> {
     let mut groups = Vec::new();
     let mut start = 0;
     for (line, link) in links.iter().enumerate() {
-        if *link != Link::SameSentence {
+        if !link.joins() {
             groups.push((start, line));
             start = line + 1;
         }
@@ -199,8 +219,10 @@ fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
     let mut keep: Vec<bool> = (0..lines.len()).map(is_unsure).collect();
     // A wrapped sentence can end with a line that has only a number.
     for (start, end) in groups(links).into_iter().filter(|(start, end)| start < end) {
-        let has_unsure_edge = links[end] == Link::Unsure
-            || start > 0 && links[start - 1] == Link::Unsure
+        // `lists` found clear ends in another way.
+        let is_list = links[start] == Link::SameList;
+        let has_unsure_edge = !is_list
+            && (links[end] == Link::Unsure || start > 0 && links[start - 1] == Link::Unsure)
             || lines[start..=end].iter().any(has_wide_gap)
             || lines[start..=end].iter().any(has_mark)
             || lines[start..=end]
@@ -233,13 +255,16 @@ fn lines_beside_check_boxes(page: &Page, links: &[Link]) -> Vec<usize> {
         .collect()
 }
 
-/// A sentence can continue on the next page, with headers and footers in the middle.
+/// A sentence can continue on the next page, with headers and footers in the middle. Marks the lines
+/// before the end of the page in `keep`, and returns the marks for the lines after it.
 fn keep_sentences_across_pages(
     pages: &[Page],
     links: &[Vec<Link>],
     section_starts: &[Vec<bool>],
     keep: &mut [Vec<bool>],
-) {
+) -> Vec<Vec<bool>> {
+    let mut from_page_above: Vec<Vec<bool>> =
+        keep.iter().map(|page| vec![false; page.len()]).collect();
     // A note at the side of the page is not a part of the sentence.
     let measured = |page: &Page| -> Vec<usize> {
         let lines = 0..page.lines.len();
@@ -252,7 +277,7 @@ fn keep_sentences_across_pages(
         let (lines_above, lines_below) = (measured(&pages[next - 1]), measured(&pages[next]));
         let edge = &lines_above[lines_above.len().saturating_sub(EDGE)..];
         // Joined lines form a sentence that starts and ends on its own page.
-        let joins_next = |page: usize, line: usize| links[page][line] == Link::SameSentence;
+        let joins_next = |page: usize, line: usize| links[page][line].joins();
         let is_end = |line: &usize| {
             let text = &above[*line];
             is_finished(text) || is_page_number(text) || joins_next(next - 1, *line)
@@ -275,10 +300,11 @@ fn keep_sentences_across_pages(
             if has_end || section_starts[next][*line] {
                 break;
             }
-            keep[next][*line] = true;
+            from_page_above[next][*line] = true;
             has_end = index + 1 >= EDGE && is_finished(&below[*line]);
         }
     }
+    from_page_above
 }
 
 fn joined_text(lines: &[Line]) -> String {
@@ -1293,7 +1319,12 @@ pub mod tests {
             "• Do not drive",
             "• Rest every afternoon",
         ];
-        let expected = ["Activity", "• Do not drive", "• Rest every afternoon"];
+        let expected = [
+            "Avoid: • Alcohol",
+            "Activity",
+            "• Do not drive",
+            "• Rest every afternoon",
+        ];
         assert_eq!(sent(&[&page]), expected);
     }
 

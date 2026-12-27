@@ -227,6 +227,7 @@ nav {
 
 /* The space keeps each translation closer to its own English than to the next part. */
 .spanish {
+  white-space: pre-line;
   padding-inline-start: 0.75rem;
   border-inline-start: 4px solid var(--term);
 }

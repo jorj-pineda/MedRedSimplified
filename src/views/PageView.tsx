@@ -132,11 +132,13 @@ export function PageView({ document, index, text }: Props) {
                     {page.lines.slice(start, end).map((parts, number) => (
                       <p key={number}>
                         {line(parts)}
-                        {spanish === null && start + number === end - 1 && (
-                          <span className="kept" lang={text.language}>
-                            {` ${words?.notTranslated}`}
-                          </span>
-                        )}
+                        {spanish === null &&
+                          (start + number === end - 1 ||
+                            startsItem(page.lines[start + number + 1])) && (
+                            <span className="kept" lang={text.language}>
+                              {` ${words?.notTranslated}`}
+                            </span>
+                          )}
                         {page.unreadLines.includes(start + number) && (
                           <span className="line-note" lang={text.language}>
                             {text.unreadLine}
@@ -163,6 +165,10 @@ export function PageView({ document, index, text }: Props) {
   );
 }
 
+function startsItem(line: Part[]) {
+  return line[0]?.text.startsWith("•");
+}
+
 type SpanishProps = { parts: SpanishPart[]; language: string };
 
 function Spanish({ parts, language }: SpanishProps) {
@@ -175,7 +181,8 @@ function Spanish({ parts, language }: SpanishProps) {
               {part.text}
             </span>
           ) : (
-            part.text
+            // Each item of a list goes on its own line. See `.spanish` in the styles.
+            part.text.replaceAll(" •", "\n•")
           )}
           {part.explanation && ` (${part.explanation})`}
         </Fragment>

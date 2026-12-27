@@ -116,7 +116,7 @@ fn first_words(text: &str) -> impl Iterator<Item = String> {
 
 /// A name that the app knows is enough. With another name, the line needs a form, a unit, how often
 /// to take it, or a word such as "take".
-fn is_about_medicine(text: &str) -> bool {
+pub fn is_about_medicine(text: &str) -> bool {
     let line = TextLine {
         text: text.to_string(),
         columns: Vec::new(),

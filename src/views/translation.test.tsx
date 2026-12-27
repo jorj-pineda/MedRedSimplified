@@ -420,3 +420,49 @@ test("never translates in English", async () => {
   expect(requests).toEqual([]);
   expect(shown(".translation")).toEqual([]);
 });
+
+test("shows each item of a list on its own line", async () => {
+  const list: Page = {
+    ...page("Do not:", "• Drive", "• Swim for", "30 days", "Rest."),
+    segments: [
+      { start: 0, end: 4 },
+      { start: 4, end: 5 },
+    ],
+  };
+  opened = { ...report, pages: [list] };
+  await openReport();
+  const translated = [
+    text("No: • Conduzca • Nade durante "),
+    source("30 days", "30 días"),
+    text(" • Corra"),
+  ];
+  send(
+    requests[0],
+    { stage: "translating" },
+    { stage: "translated", segment: 0, spanish: translated },
+  );
+  expect(shown(".spanish")).toEqual([
+    "No:\n• Conduzca\n• Nade durante 30 days (30 días)\n• Corra",
+  ]);
+});
+
+test("marks each item of a list that stays in English", async () => {
+  const list: Page = {
+    ...page("Do not:", "• Drive", "• Swim for", "30 days"),
+    segments: [{ start: 0, end: 4 }],
+  };
+  opened = { ...report, pages: [list] };
+  await openReport();
+  send(
+    requests[0],
+    { stage: "translating" },
+    { stage: "keptOriginal", segment: 0 },
+  );
+  const lines = [...document.querySelectorAll(".segment p")];
+  expect(lines.map((line) => line.querySelector(".kept") !== null)).toEqual([
+    true,
+    true,
+    false,
+    true,
+  ]);
+});

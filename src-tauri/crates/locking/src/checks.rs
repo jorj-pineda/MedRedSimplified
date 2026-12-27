@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 
 use crate::patterns::{PLACEHOLDER, TERM_IN_RUN, UNIT_AFTER_VALUE, VISIBLE_UNIT};
 use crate::{Language, LockedSegment, is_unsafe_character};
@@ -27,6 +27,8 @@ pub enum Rejection {
     Negation,
     /// The rewrite is empty, much longer than the source, or has extra sentences or lines.
     Length,
+    /// A list has more or fewer items than the source.
+    Items,
     /// The rewrite is not in Spanish, or it repeats the English.
     WrongLanguage,
     /// The model wrote about its task, such as "Here is the translation".
@@ -602,6 +604,55 @@ pub(crate) fn check(
     rewrite: &str,
     language: Language,
 ) -> Result<(), Rejection> {
+    check_text(segment, rewrite, language)?;
+    check_items(segment, rewrite, language)
+}
+
+/// Checks the items of a list one by one, and the line above them. In the whole list, a "not" could
+/// move to another item, and an item without a value could be missing.
+fn check_items(
+    segment: &LockedSegment,
+    rewrite: &str,
+    language: Language,
+) -> Result<(), Rejection> {
+    let items = |text: &str| -> Vec<String> {
+        let items = text.split('•').map(str::trim);
+        items.map(str::to_string).collect()
+    };
+    let (source, written) = (items(segment.text_for_model()), items(rewrite));
+    if source.len() != written.len() {
+        return Err(Rejection::Items);
+    }
+    if source.len() == 1 {
+        return Ok(());
+    }
+    let mut values_before = 0;
+    for (index, (source, written)) in source.iter().zip(&written).enumerate() {
+        // A list can start with its first bullet.
+        if index == 0 && source.is_empty() && written.is_empty() {
+            continue;
+        }
+        if source.is_empty() {
+            return Err(Rejection::Items);
+        }
+        let item = segment.part(source, values_before);
+        check_text(&item, &renumber(written, values_before), language)?;
+        values_before += item.values.len();
+    }
+    Ok(())
+}
+
+/// Counts the placeholders from 1 again, after a number of values that belong to other items.
+pub(crate) fn renumber(text: &str, values_before: usize) -> String {
+    let renumbered = PLACEHOLDER.replace_all(text, |found: &Captures| {
+        let number: usize = found[0].trim_matches(['{', '}']).parse().unwrap_or(0);
+        // A value of an earlier item gets a number that no item has.
+        format!("{{{}}}", number.saturating_sub(values_before))
+    });
+    renumbered.into_owned()
+}
+
+fn check_text(segment: &LockedSegment, rewrite: &str, language: Language) -> Result<(), Rejection> {
     let source = segment.text_for_model();
     let length = rewrite.chars().count();
     if length == 0
