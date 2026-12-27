@@ -18,7 +18,7 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM,
     NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
 };
 
@@ -159,27 +159,27 @@ const FARTHEST_REST: usize = 3;
 
 /// "Twice" can end the middle column of one line, and "daily" can be the only text of a line below.
 /// Nothing shows which column "daily" belongs to, so it is unclear at the start of any column. The
-/// PDF can store other short cells between the two, such as the number of refills.
+/// PDF can store other short cells between the two, such as "PO" or the number of refills.
 fn terms_below_open_columns(cells: &[Cell]) -> Vec<(usize, Place)> {
     let mut doubts = Vec::new();
     let mut lines_left = 0;
     let mut first = 0;
     for line in cells.chunk_by(|a, b| a.line == b.line) {
-        let mut has_term = false;
+        let mut has_rest = false;
         for (index, cell) in (first..).zip(line) {
             let term = cell.values.first().filter(|value| {
                 lines_left > 0 && value.kind == ValueKind::Term && value.range.start == 0
             });
             if let Some(term) = term {
                 doubts.push((index, (term.range.clone(), term.kind)));
-                has_term = true;
+                has_rest |= HAS_PERIOD.is_match(&cell.text[term.range.clone()]);
             }
         }
         first += line.len();
         let words: usize = line.iter().map(|cell| cell.text.split(' ').count()).sum();
         lines_left = if line.iter().any(needs_more) {
             FARTHEST_REST
-        } else if has_term || words > 2 {
+        } else if has_rest || words > 2 {
             0
         } else {
             lines_left.saturating_sub(1)

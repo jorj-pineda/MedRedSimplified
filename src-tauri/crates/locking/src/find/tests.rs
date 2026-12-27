@@ -846,6 +846,12 @@ fn doubts_a_frequency_below_any_column_that_needs_more() {
             "Lisinopril",
             "daily",
         ],
+        &[
+            "Metoprolol | take 1 tablet every | 30",
+            "BID",
+            "Lisinopril",
+            "daily",
+        ],
     ] {
         let found = table(rows);
         assert!(found.last().unwrap().contains(&daily), "{found:?}");
@@ -859,6 +865,12 @@ fn doubts_a_frequency_a_few_lines_below_an_open_column() {
         &["Metformin | take 1 tablet twice", "2", "daily"][..],
         &["Metformin | take 1 tablet twice", "with food", "daily"],
         &["Metformin | take 1 tablet twice", "2", "Diabetes", "daily"],
+        &["Metformin | take 1 tablet twice", "PO", "daily"],
+        &["Metformin | take 1 tablet twice", "PO", "2", "a day"],
+        &["Oxycodone | take 1 tablet up to", "PRN", "3 times a day"],
+        &["Oxycodone | take 1 tablet, max | Pain", "3 times a day"],
+        &["Oxycodone | take 1 as needed (max | 30", "3 times a day"],
+        &["Oxycodone | Maximum | 30", "3 times a day"],
         &["Oxycodone | take 1 tablet up to | Pain", "3 times a day"],
         &["Oxycodone | take no more than | Pain", "0", "3 times a day"],
         &["Oxycodone | take a maximum of | Pain", "3 times a day"],

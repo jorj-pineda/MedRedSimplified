@@ -167,6 +167,11 @@ pub static LIMIT_NEEDS_MORE: Pattern = LazyLock::new(|| {
     )
 });
 
+/// Shows that a term can be the rest of "twice", as "daily" and "a day" are. "PO" and "PRN" cannot.
+pub static HAS_PERIOD: Pattern = LazyLock::new(|| {
+    pattern(r"(?:hour|day|dai|night|week|month|morning|evening|bedtime)|^(?:[BTQ]\.?I\.?D|Q)")
+});
+
 fn loose_date() -> String {
     let with = |mark: &str| format!(r"\b\d{{1,2}} ?{mark} ?\d{{1,2}} ?{mark} ?\d{{4}}\b");
     either(
