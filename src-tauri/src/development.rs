@@ -14,6 +14,7 @@ use serde::Deserialize;
 
 use crate::document::tests::{DOCUMENTS, read_pages};
 use crate::page_view::PageView;
+use crate::time_tables;
 
 const DOCUMENT_NAMES: [&str; 9] = [
     "summary-prose",
@@ -944,7 +945,8 @@ fn compare(name: &str) -> Option<Report> {
         (Ok(_), Some(_)) => panic!("the app opens {name}"),
         (Err(error), None) => panic!("the app refuses {name}: {error:?}"),
     };
-    let pages = read_pages(&documents, &pdf);
+    let mut pages = read_pages(&documents, &pdf);
+    pages.iter_mut().for_each(time_tables::mark);
     documents.close();
     assert_eq!(pages.len(), answers.pages.len(), "{name}");
     let comparison = Comparison {
@@ -974,6 +976,13 @@ fn reports_what_the_reader_finds_in_the_development_documents() {
             "{name} misses a value"
         );
         assert!(!has(Outcome::Wrong), "{name} has a wrong value");
+        // Nothing else tells when to take these.
+        let is_silent =
+            |found: &Finding| found.text.contains(", column ") && found.mark != Mark::Shown;
+        assert!(
+            !report.findings.iter().any(is_silent),
+            "{name} loses a column"
+        );
         assert!(report.wrong_dates.is_empty(), "{name}: date order");
         for area in &report.unread {
             assert!(area.marked == Marked::Yes && area.is_shown, "{name}");
