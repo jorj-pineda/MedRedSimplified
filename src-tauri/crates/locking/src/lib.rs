@@ -129,6 +129,7 @@ pub struct LockedSegment {
 }
 
 /// A rewrite that passed every check. Only `LockedSegment::verify` can make one.
+#[derive(Clone)]
 pub struct VerifiedRewrite {
     parts: Vec<Part>,
 }
