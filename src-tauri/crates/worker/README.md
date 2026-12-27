@@ -98,7 +98,7 @@ The language model runs in a process of its own, which the app starts with `--ru
 
 **On macOS, the model loads before the sandbox starts.** The driver of the GPU needs system services and files while the model loads, and nothing afterward. The app sends no text before the sandbox works. So the process does these steps:
 
-1. Check the size and checksum of the model file, load it, and run it once on a fixed text. This makes macOS compile every program for the GPU while it still can.
+1. Check the size and checksum of the model file, load it, and run it once on a fixed text. This makes macOS compile the programs for the GPU while it still can.
 2. Give up the port that leads to system services, so that it cannot connect to more of them. [Open connections stay open](#what-needs-care-with-the-model).
 3. Start the sandbox, and say that it is ready. The app then checks the sandbox.
 4. Translate one text at a time. A new page sends `Stop`, so the model stays loaded. The app kills the process if the model does not stop in 30 seconds, or if the reader leaves while it loads.
@@ -115,7 +115,7 @@ In CI, a small program without a model takes its place. It covers starting, stop
 
 ### What needs care with the model
 
-- **A program for the GPU that the first run did not need could still end the process.** Then the text stays in English. In a test with seven texts of different lengths, the first run covered every program.
+- **A program for the GPU that the first run did not need could still end the process.** Then the text stays in English. On an M1 Pro, the first run covered every program for prompts of 13 lengths from 626 to 1,300 tokens, and for an answer of the longest size. A few tokens at the end of a long prompt would need other programs, so the app splits such a prompt earlier. No other chip was tested.
 - **Connections that exist when the sandbox starts stay open.** They lead to the GPU, to Apple's shader compiler, and to Darwin notifications. The last one can pass 64 bits at a time to any program on the same Mac, but not to the network. The PDF worker does not have this gap.
 - **The process reads the model file before the sandbox starts.** The app accepts only one file, and the process checks its checksum first.
 - **The route tests above ran only with the PDF worker.** The model process has the same sandbox, but only a file and a system service were tried from inside it.

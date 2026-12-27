@@ -101,11 +101,13 @@ impl Model {
 
     /// Does the work for a short text, without an answer. macOS compiles each program for the GPU when
     /// the model first needs it, and keeps it. After the load, the sandbox can stop macOS from
-    /// compiling more, and then llama.cpp ends the process. A shorter prompt would leave some out.
+    /// compiling more, and then llama.cpp ends the process.
+    ///
+    /// The prompt has more than one piece, and its last piece is not a multiple of 32 tokens. An
+    /// answer has one token at a time. Each of these needs programs of its own.
     fn warm_up(&self) -> Option<()> {
         let prompt = self.prompt("Drink water every day.");
         let mut context = self.new_context()?;
-        // An answer goes on with one token at a time, which needs other programs than the prompt.
         for tokens in [&prompt[..], &prompt[..1]] {
             context
                 .decode(&mut LlamaBatch::get_one(tokens).ok()?)
@@ -156,7 +158,11 @@ impl Model {
         };
 
         let mut answer = Vec::new();
-        let mut next = prompt;
+        let (start, end) = prompt.split_at(without_short_end(prompt.len()));
+        if !start.is_empty() {
+            context.decode(&mut LlamaBatch::get_one(start).ok()?).ok()?;
+        }
+        let mut next = end.to_vec();
         for _ in 0..LONGEST_ANSWER {
             if !is_wanted() {
                 return None;
@@ -196,6 +202,15 @@ impl Model {
         prompt.extend(marks(BEFORE_ANSWER));
         prompt
     }
+}
+
+/// Where to split a prompt, or 0. llama.cpp reads it in pieces of 512 tokens, and then what is left.
+/// A few tokens there would need programs for the GPU that `warm_up` leaves out, and they are not the
+/// same on each Mac.
+fn without_short_end(length: usize) -> usize {
+    const PIECE: usize = 512;
+    let has_short_end = length > PIECE && (1..=32).contains(&(length % PIECE));
+    if has_short_end { length - 64 } else { 0 }
 }
 
 /// The instructions, and the English and Spanish of each example.
@@ -285,6 +300,23 @@ fn check_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prompt_never_ends_with_a_short_piece() {
+        for length in 1..=LONGEST_PROMPT {
+            let start = without_short_end(length);
+            assert!(start < length);
+            for part in [start, length - start] {
+                let is_short = part > 512 && (1..=32).contains(&(part % 512));
+                assert!(!is_short, "{part} of {length}");
+            }
+        }
+        assert_eq!(without_short_end(626), 0);
+        assert_eq!(without_short_end(1024), 0);
+        assert_eq!(without_short_end(1025), 961);
+        assert_eq!(without_short_end(1056), 992);
+        assert_eq!(without_short_end(1057), 0);
+    }
 
     #[test]
     fn accepts_only_the_exact_file() {

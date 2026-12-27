@@ -70,7 +70,9 @@ fn the_app_program_translates_in_a_sandbox() {
 fn translates_when_macos_has_only_some_gpu_programs() {
     let model = PathBuf::from(std::env::var_os("MEDRED_MODEL").unwrap());
     // Programs that are not in an app share what macOS keeps, so this needs an app of its own.
-    let name = format!("medred-test-{}", std::process::id());
+    let now = std::time::SystemTime::now();
+    let time = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+    let name = format!("medred-test-{}", time.as_nanos());
     let app = std::env::temp_dir().join(format!("{name}.app"));
     let program = app.join("Contents/MacOS/medred-simplified");
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
@@ -92,6 +94,7 @@ fn translates_when_macos_has_only_some_gpu_programs() {
         .output()
         .unwrap();
     let kept = String::from_utf8(kept.stdout).unwrap();
+    assert!(Path::new(kept.trim()).is_absolute());
     // This also shows that macOS kept them for this app alone.
     std::fs::remove_dir_all(Path::new(kept.trim()).join(name)).unwrap();
     assert!(answer.unwrap().is_some());
