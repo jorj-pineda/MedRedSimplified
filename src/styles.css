@@ -243,8 +243,7 @@ progress {
   text-align: start;
   overflow-wrap: anywhere;
   user-select: text;
-  /* Keeps a focused value above the disclaimer, which covers the bottom of the window. */
-  scroll-margin-block: 1rem 6rem;
+  scroll-margin-block: 1rem;
   cursor: pointer;
 }
 

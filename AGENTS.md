@@ -119,7 +119,7 @@ Items marked "planned" do not exist yet.
 │   ├── backend.ts        The only file that calls the Rust backend
 │   ├── useZoom.ts        Shortcuts that make everything larger or smaller
 │   ├── components/       Planned: UI components
-│   └── views/            Document and page views, the translation of a page, and the question before closing. Planned: checklist view
+│   └── views/            Document and page views, the translation of a page, the disclaimer, and the question before closing. Planned: checklist view
 ├── tests/
 │   ├── check-boxes.json  Marks that the Rust and frontend tests both read
 │   ├── development/      Invented whole documents with expected answers, to find problems in the reader

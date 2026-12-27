@@ -9,12 +9,31 @@ const english =
 const spanish =
   "Esto no es un consejo médico. Siga siempre las instrucciones de su médico y comuníquese con su proveedor de atención médica si tiene preguntas.";
 
-beforeEach(() => mockIPC(() => null));
+// jsdom has no layout, so a test says when the size of an element changes.
+let resized: () => void;
+let measured: Element | undefined;
+
+beforeEach(() => {
+  mockIPC(() => null);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe(element: Element) {
+        measured = element;
+      }
+      disconnect() {}
+    },
+  );
+});
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 test.each([
@@ -149,4 +168,18 @@ test("the reader can switch language in both directions", () => {
   fireEvent.click(screen.getByLabelText("English"));
   expect(screen.getByText(english)).toBeDefined();
   expect(screen.queryByText(spanish)).toBeNull();
+});
+
+test("the browser knows how much of the window the disclaimer covers", () => {
+  render(<App />);
+  const footer = screen.getByText(english);
+  expect(measured).toBe(footer);
+  const height = vi.spyOn(footer, "getBoundingClientRect");
+  for (const covered of [57, 108.4]) {
+    height.mockReturnValue(new DOMRect(0, 0, 800, covered));
+    resized();
+    expect(document.documentElement.style.scrollPaddingBottom).toBe(
+      `${Math.ceil(covered)}px`,
+    );
+  }
 });
