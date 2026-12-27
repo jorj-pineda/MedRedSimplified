@@ -9,9 +9,9 @@ use std::ops::Range;
 use regex::{Captures, Regex};
 
 use super::patterns::{
-    ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, KIDNEY_UNIT_START,
-    NOT_HOW_OFTEN, ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT,
-    TIME_BEFORE_VALUE, TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
+    ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, KIDNEY_RESULT, NOT_HOW_OFTEN,
+    ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT, TIME_BEFORE_VALUE,
+    TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::patterns::{
@@ -198,7 +198,7 @@ fn rates_of_values(reading: &Reading) -> Vec<Range<usize>> {
     let ranges = amounts.map(|value| value.range.clone());
     ranges
         .filter(|range| {
-            !KIDNEY_UNIT_START.is_match(&reading.text[range.start..])
+            !KIDNEY_RESULT.is_match(reading.text)
                 && rates(&reading.text[range.clone()]).next().is_some()
         })
         .collect()

@@ -123,24 +123,10 @@ pub static ABOUT_A_LINE: Pattern = LazyLock::new(|| {
 pub static THOUSAND_IN_UNIT: Pattern =
     LazyLock::new(|| pattern(r"^thousand ?/ ?(?:[mcuµμ]{0,2}L|cu ?mm)\b"));
 
-/// The first line of "mL/min/1.73 m2", the unit of a kidney test. A value can stand before it.
-pub static KIDNEY_UNIT_START: Pattern = LazyLock::new(|| pattern(r"(?:^|[\d ])mL ?/ ?min ?/$"));
-
-/// "Limit fluids to" at the start of a sentence. The words between cannot start another idea.
-pub static LIMIT_ON: Pattern = LazyLock::new(|| {
-    pattern(
-        r"(?:^(?:[-–—*] )?|[.!?;:•] ?)(?P<limit>limit(?: (?:your|the|all|any))?(?P<what>(?: [a-z]+){1,4}) to )",
-    )
-});
-pub static OTHER_IDEA: Pattern =
-    LazyLock::new(|| pattern(r"\b(?:and|or|not|no|never|from|to|than|by|if|unless|until|up)\b"));
-/// After "limit fluids to 2", shows that 2 may not be the limit, as in "2 liters less than before".
-pub static CHANGES_LIMIT: Pattern = LazyLock::new(|| {
-    pattern(&format!(
-        r"\d|[½¼¾⅓⅔]|\b(?:less|more|fewer|extra|{})\b",
-        number_words()
-    ))
-});
+/// A result with the first line of "mL/min/1.73 m2", the unit of a kidney test. Not "infuse at 5
+/// mL/min/", which can go on with "kg".
+pub static KIDNEY_RESULT: Pattern =
+    LazyLock::new(|| pattern(r"^(?:[<>≤≥] ?)?\d+(?:\.\d+)? ?mL ?/ ?min ?/$"));
 
 /// "11.6" and "L" are a result and its flag. After "11.6 L", another unit shows that.
 pub static UNIT_AFTER_FLAG: Pattern = LazyLock::new(|| pattern(r"^ (?:%|[^ /]*/[^ /])"));

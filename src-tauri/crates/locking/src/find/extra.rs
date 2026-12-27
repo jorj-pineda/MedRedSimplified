@@ -7,16 +7,13 @@ use std::ops::Range;
 use regex::Captures;
 
 use super::patterns::{
-    AMOUNT_NEXT, BARE_NUMBER_BEFORE, CHANGES_LIMIT, DATE_BEFORE, DATE_NEXT, DURATION,
-    HOW_OFTEN_AFTER, LIMIT_ON, LOOSE_DATE, NUMBER_BEFORE, NUMBER_NEXT, OTHER_IDEA, Q_DAY,
-    SAID_TWICE, SENTENCE_BREAK, YEAR_DATE,
+    AMOUNT_NEXT, BARE_NUMBER_BEFORE, DATE_BEFORE, DATE_NEXT, DURATION, HOW_OFTEN_AFTER, LOOSE_DATE,
+    NUMBER_BEFORE, NUMBER_NEXT, Q_DAY, SAID_TWICE, YEAR_DATE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
-use crate::glossary::{FOR_A_TIME, LIMITS, PERIODS, Period, UNCLEAR_DATE};
+use crate::glossary::{FOR_A_TIME, PERIODS, Period, UNCLEAR_DATE};
 use crate::patterns::{DATE_ORDER, VALUE};
-use crate::{
-    DateOrder, Kind, explain, is_real_date, kind, limits_in, spanish_amount, spanish_word,
-};
+use crate::{DateOrder, Kind, explain, is_real_date, kind};
 
 pub fn extra_values(text: &str, dates: Option<DateOrder>) -> Vec<FoundValue> {
     let mut values = loose_dates(text, dates);
@@ -24,7 +21,6 @@ pub fn extra_values(text: &str, dates: Option<DateOrder>) -> Vec<FoundValue> {
     values.extend(durations(text));
     values.extend(counts_said_twice(text, dates));
     values.extend(q_days(text));
-    values.extend(limits_on_things(text));
     values.sort_by_key(|value| value.range.start);
     let mut end = 0;
     values.retain(|value| {
@@ -157,44 +153,6 @@ fn q_days(text: &str) -> Vec<FoundValue> {
     whole
         .map(|place| found(place, ValueKind::Term, known(&qd, None)))
         .collect()
-}
-
-/// "Limit fluids to 2 liters" gets the words of "limit to 2 liters". Anything else with a "limit"
-/// before a number stays unclear.
-fn limits_on_things(text: &str) -> Vec<FoundValue> {
-    let mut values = Vec::new();
-    for limit in LIMIT_ON.captures_iter(text) {
-        let words = limit.name("limit").unwrap().range();
-        let Some(amount) = VALUE.captures_at(text, words.end) else {
-            continue;
-        };
-        let place = amount.get_match().range();
-        let rest = &text[place.end..];
-        let sentence = SENTENCE_BREAK
-            .find(rest)
-            .map_or(rest, |end| &rest[..end.start()]);
-        let is_clear = place.start == words.end
-            && amount.name("amount").is_some()
-            && limits_in(&amount[0]).next().is_none()
-            && !OTHER_IDEA.is_match(&limit["what"])
-            && !CHANGES_LIMIT.is_match(sentence)
-            && matches!(kind(&amount, &text[..place.start], rest), Kind::Value);
-        if !is_clear {
-            continue;
-        }
-        let Some(number) = spanish_amount(&amount[0]) else {
-            continue;
-        };
-        let explanation = Explanation::Known {
-            english: String::new(),
-            spanish: format!("{} {number}", spanish_word("limit to", LIMITS)),
-        };
-        values.push(FoundValue {
-            is_limit: true,
-            ..found(words.start..place.end, ValueKind::Amount, explanation)
-        });
-    }
-    values
 }
 
 /// "D", "wks", and "mo" are a day, a week, and a month.
