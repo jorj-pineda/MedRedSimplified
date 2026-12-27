@@ -4,9 +4,15 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::ptr::null_mut;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use objc2::msg_send;
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2_foundation::NSString;
 
 use crate::client::WorkerError;
 use crate::sandbox;
@@ -253,6 +259,43 @@ pub fn disconnect_running_program_from_services() -> io::Result<()> {
         Ok(())
     } else {
         Err(ErrorKind::Other.into())
+    }
+}
+
+/// Compiles a tiny program for the GPU, so that this process has a connection to Apple's compiler.
+///
+/// macOS compiles each program for the GPU when the model first needs it, and keeps it for the next
+/// time. If it had every program up to now, there is no connection, and `sandbox` allows no new one.
+/// llama.cpp then ends the process at the first program that is missing. Which ones the model needs
+/// depends on the length of the text and on the chip.
+pub fn connect_to_gpu_compiler() -> Option<()> {
+    #[link(name = "Metal", kind = "framework")]
+    unsafe extern "C" {
+        fn MTLCreateSystemDefaultDevice() -> *mut AnyObject;
+    }
+    // macOS must not know this program yet.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    let source = format!(
+        "kernel void start(device uint *out [[buffer(0)]]) {{ out[0] = {}u; out[1] = {}u; }}",
+        now.as_secs() as u32,
+        now.subsec_nanos()
+    );
+    let none = null_mut::<AnyObject>();
+    let no_error = null_mut::<*mut AnyObject>();
+    // SAFETY: the types are those of Apple's headers. Each call returns a new object or nothing.
+    unsafe {
+        let gpu = Retained::from_raw(MTLCreateSystemDefaultDevice())?;
+        let source = NSString::from_str(&source);
+        let library: Option<Retained<AnyObject>> =
+            msg_send![&*gpu, newLibraryWithSource: &*source, options: none, error: no_error];
+        let library = library?;
+        let name = NSString::from_str("start");
+        let function: Option<Retained<AnyObject>> =
+            msg_send![&*library, newFunctionWithName: &*name];
+        let function = function?;
+        let program: Option<Retained<AnyObject>> = msg_send![
+            &*gpu, newComputePipelineStateWithFunction: &*function, error: no_error];
+        program.map(|_| ())
     }
 }
 

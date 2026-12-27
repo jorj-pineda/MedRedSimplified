@@ -5256,6 +5256,8 @@ version = "0.1.0"
 dependencies = [
  "extraction",
  "libc",
+ "objc2",
+ "objc2-foundation",
  "windows-sys 0.61.2",
 ]
 
