@@ -49,6 +49,19 @@ Measured on one M1 Pro Mac with 16 GB of RAM. The time is the average for one se
 
 These memory figures include the model file, which macOS maps into memory and can drop and read again when another program needs the space. Without mapped files, macOS counted 0.3 GB for Gemma with the GPU and 3.2 GB with the processor only. The true need is between the two figures. **Nobody has tested a real 8 GB computer.** Gemma may be slow there or may not fit.
 
+### Stopping without a GPU
+
+Measured once on December 27, 2026, on the same M1 Pro Mac, with the real app program in its sandbox and a temporary change that turned the GPU off. Stopping during loading ends the process, which took at most 0.04 seconds. During a translation, the model notices a stop only between two steps, and its first step reads the whole text:
+
+| Text | Time until it stopped |
+|---|---|
+| 72 letters | 0.2 s |
+| 288 letters | 0.8 s |
+| 720 letters | 2.0 s |
+| 2,520 letters | 6.4 s |
+
+The next page waits this long for its translation. A slower computer needs more time, and after 30 seconds the app ends the process. Nobody has measured this on Windows.
+
 ### Check of the app's own code
 
 This check used the prompt from the second test. The app now uses [the current setup](#current-setup).
