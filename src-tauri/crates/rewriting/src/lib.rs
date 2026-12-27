@@ -32,14 +32,17 @@ pub enum Reason {
 /// The second try lets the model choose other words, because the first one always gives the same
 /// answer for the same text.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Try {
+pub enum Try {
     First,
     Second,
 }
 
-/// `write` gives locked text to the model and returns what it wrote. Nothing starts after
+/// Translates one segment. `dates` comes from `DateOrder::of_document`.
+///
+/// `write` gives locked text to the model and returns what it wrote. The app does that in another
+/// process, and calls this in its own, so that nothing skips the checks. Nothing starts after
 /// `is_wanted` returns false.
-fn translate(
+pub fn translate(
     source: &str,
     dates: Option<DateOrder>,
     is_wanted: impl Fn() -> bool,

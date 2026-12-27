@@ -36,7 +36,7 @@ Start these tasks alongside Phase 2. The first change should add synthetic PDFs 
 
 - [ ] Recruit a second reviewer with medical Spanish experience. Seek advice on medical device rules for patient-facing software. Start Windows signing and model hosting decisions.
 - [ ] Follow the [evaluation protocol](docs/evaluation.md). Prepare development cases, regression cases and a sealed set of whole documents. Run the current reader on development cases to establish a baseline.
-- [ ] Test the worker with PDFium and real local inference on both platforms. Include GPU initialization, CPU fallback, cancellation and worker shutdown. End the OCR process before the language model loads, because macOS keeps about 440 MB for a process after OCR. Test OCR there before enabling scans.
+- [ ] Test the worker with PDFium and real local inference on both platforms. Include GPU initialization, CPU fallback, cancellation and worker shutdown. On a Mac, all of these work with the real model. Left: Windows. End the OCR process before the language model loads, because macOS keeps about 440 MB for a process after OCR. Test OCR there before enabling scans.
 - [ ] Measure basic mode at 4 GB and full mode at 8 GB with GPU disabled. The 5.2 GB model may not fit. Use constrained runs early and actual target hardware before publishing requirements. Record peak memory, time to first result, total time and memory after close. If a target fails, optimize or obtain Jorge's approval for a revised target.
 - [ ] Check dependency and model licenses, distribution terms, host file limits and deployment restrictions before selecting binaries.
 
@@ -57,7 +57,7 @@ Build the reader on Phase 2. Start the worker from the Phase 1 prototype in para
 - [ ] Connect [locking](src-tauri/crates/locking) to the reader. The reader marks dates and values, and shows their place on the page. Left: highlight instructions, and test unknown drug names in the reader.
 - [ ] Build and review the bilingual glossary. Explain frequencies beside the exact original even in fallback text. Rates such as `5 mL/hr` have no Spanish explanation yet. The reader marks them as not clear. It already says that sentences stay in English. Left: explain rates, and finish the reviews.
 - [ ] Keep the disclaimer on every results screen. The warning before close or replacement works, with the exceptions above. Left: test keyboard navigation, screen readers, large text, focus and cancellation, and inspect both desktop apps visually.
-- [ ] Move PDF parsing, OCR and inference behind a Rust worker interface. Pass data through pipes. Apply the [worker rules](docs/network-blocking.md#rules-for-the-worker) before sending document bytes. Fail closed if isolation fails.
+- [ ] Move PDF parsing, OCR and inference behind a Rust worker interface. PDF parsing and inference have their own processes. Left: OCR. Pass data through pipes. Apply the [worker rules](docs/network-blocking.md#rules-for-the-worker) before sending document bytes. Fail closed if isolation fails.
 - [ ] Test macOS deny-by-default isolation and Windows 11 AppContainer without capabilities. Automate every route with controls, including browser handoff. Audit dependencies and keep model delivery separate.
 - [ ] Complete the next milestone above on both platforms with no model installed and the network disabled.
 

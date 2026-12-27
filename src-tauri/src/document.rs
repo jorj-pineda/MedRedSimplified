@@ -369,7 +369,7 @@ pub mod tests {
     static DIRECT: LazyLock<PdfReader> =
         LazyLock::new(|| PdfReader::load(&build_folder().join(library_name())).unwrap());
 
-    const PROGRAM: &str = if cfg!(windows) {
+    pub const PROGRAM: &str = if cfg!(windows) {
         "medred-simplified.exe"
     } else {
         "medred-simplified"
@@ -377,7 +377,7 @@ pub mod tests {
 
     /// The folder with the PDFium copy that ships with the app. It is somewhere above the test
     /// program. How far above depends on the version of Cargo.
-    fn build_folder() -> PathBuf {
+    pub fn build_folder() -> PathBuf {
         let program = std::env::current_exe().unwrap();
         let mut folders = program.ancestors();
         let folder = folders.find(|folder| folder.join(library_name()).exists());

@@ -131,11 +131,11 @@ fn decode_response(kind: u8, payload: &[u8]) -> Result<Response, Malformed> {
     }
 }
 
-fn invalid(_: Malformed) -> io::Error {
+pub(crate) fn invalid(_: Malformed) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "malformed message")
 }
 
-fn write_frame(output: &mut impl Write, kind: u8, payload: &[u8]) -> io::Result<()> {
+pub(crate) fn write_frame(output: &mut impl Write, kind: u8, payload: &[u8]) -> io::Result<()> {
     let length = u32::try_from(payload.len()).map_err(|_| invalid(Malformed))?;
     output.write_all(&[kind])?;
     output.write_all(&length.to_le_bytes())?;
@@ -143,7 +143,7 @@ fn write_frame(output: &mut impl Write, kind: u8, payload: &[u8]) -> io::Result<
     output.flush()
 }
 
-fn read_frame(
+pub(crate) fn read_frame(
     input: &mut impl Read,
     limit: impl Fn(u8) -> u32,
 ) -> io::Result<Option<(u8, Vec<u8>)>> {

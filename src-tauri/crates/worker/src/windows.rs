@@ -92,8 +92,14 @@ struct Handles {
 #[derive(Clone)]
 pub struct Process(Arc<Handles>);
 
+/// On Windows, the container blocks services from the start, for every worker.
+pub enum Services {
+    Cut,
+    Keep,
+}
+
 impl Process {
-    pub fn start(command: Command) -> Result<(Self, Input, Output), WorkerError> {
+    pub fn start(command: Command, _: Services) -> Result<(Self, Input, Output), WorkerError> {
         start(&command).map_err(|_| WorkerError::CannotStart)
     }
 

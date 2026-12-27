@@ -118,8 +118,9 @@ impl Model {
         translate(source, dates, &is_wanted, write)
     }
 
-    /// Returns nothing if the text is too long or the model does not finish.
-    fn write(&self, text: &str, attempt: Try, is_wanted: impl Fn() -> bool) -> Option<String> {
+    /// Gives locked text to the model. Returns nothing if the text is too long or the model does not
+    /// finish. Only `translate` checks the answer.
+    pub fn write(&self, text: &str, attempt: Try, is_wanted: impl Fn() -> bool) -> Option<String> {
         let vocab = self.model.vocab();
         let prompt = self.prompt(&list_to_lines(text));
         if prompt.len() > LONGEST_PROMPT {

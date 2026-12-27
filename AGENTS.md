@@ -34,7 +34,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Language model.** Run Gemma 4 E4B through `llama.cpp`, with Qwen3.5 4B as the backup. The file is a 5.2 GB download. Its translations are not good enough to release yet. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage after v0.1.** Use encrypted SQLite, with the key in the OS keychain.
 
-The app reads each PDF in its own sandboxed process. Inference still runs inside the app. For public builds, run PDF parsing, OCR and inference in a sandboxed worker behind one Rust interface. Refuse processing if the sandbox cannot start.
+The app reads each PDF in its own sandboxed process, and runs the language model in another one. OCR has no such process yet. For public builds, run PDF parsing, OCR and inference in sandboxed workers. Refuse processing if the sandbox cannot start.
 
 Use GPU acceleration when it is available, but never require it. Unload the OCR engine before loading the language model.
 
@@ -93,7 +93,7 @@ Items marked "planned" do not exist yet.
 │   │                     in a separate process without access to the user's files or the network, page_view.rs, which places
 │   │                     the values on each page, segments.rs, which finds the lines that are safe to translate together
 │   │                     and the line that each part depends on, doses.rs, which finds the lines about a medicine that do not
-│   │                     say if the reader still takes it, translation.rs, which loads the model and sends each verified
+│   │                     say if the reader still takes it, model.rs, which runs the language model in a separate process, translation.rs, which sends each verified
 │   │                     translation, closing.rs, which asks before the window closes, time_tables.rs, which marks tables that
 │   │                     lose their times as text, wrapped_cells.rs, which marks lab rows where a name or unit goes on after
 │   │                     the row, and development.rs, a test that reports what the reader finds in the development documents
@@ -108,7 +108,8 @@ Items marked "planned" do not exist yet.
 │   │   ├── locking/      Protects values and risky phrases, and checks rewrites. Holds the glossary.
 │   │   ├── ocr/          Reads text and its position from page images, and marks what needs care
 │   │   ├── rewriting/    Runs the language model, checks each translation, and falls back to the original
-│   │   └── worker/       Reads PDFs in a separate process that cannot reach the network or the user's files
+│   │   └── worker/       Reads PDFs, and runs the language model, in separate processes that cannot reach the network or the
+│   │                     user's files
 │   │                     Planned crate: storage
 │   ├── ocr-files/        Downloaded OCR models and ONNX Runtime library, not committed
 │   └── pdfium/           Downloaded PDFium library, not committed
@@ -173,6 +174,14 @@ Run cargo from `src-tauri/`, because `src-tauri/.cargo/config.toml` tells it whe
 
 ```bash
 cargo run --release -p ocr --example read -- ../tests/fixtures/scans/lab-report-1-noisy.png
+```
+
+To test the model in its own process, run these from `src-tauri/`. CI cannot, because they need the model file:
+
+```bash
+cargo build --release
+MEDRED_MODEL=<model.gguf> cargo test --release --test model_process -- --ignored
+MEDRED_MODEL=<model.gguf> cargo test --release --bin medred-simplified real_model -- --ignored # Only on a Mac
 ```
 
 After any change to ONNX Runtime, check that it cannot upload usage data. CI does this on both platforms:

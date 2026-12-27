@@ -1,0 +1,53 @@
+//! Starts the real app program as the process that runs the language model.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use rewriting::{DateOrder, Translation, Try, translate};
+use worker::model::{LIMITS, ModelWorker, ModelWorkerError};
+
+fn start(model: &Path) -> Result<ModelWorker, ModelWorkerError> {
+    let program = Path::new(env!("CARGO_BIN_EXE_medred-simplified"));
+    #[cfg(windows)]
+    for file in [program, model] {
+        let _ = worker::let_worker_read(file);
+    }
+    let mut command = Command::new(program);
+    command.arg("--run-model").arg(model);
+    ModelWorker::start(command, LIMITS, || true)
+}
+
+#[test]
+fn the_app_program_refuses_a_file_that_is_not_the_model() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures");
+    let missing = start(&folder.join("no-such-file.gguf")).err();
+    assert_eq!(missing, Some(ModelWorkerError::CannotLoad(0)));
+    let wrong = start(&folder.join("lab-report.txt")).err();
+    assert_eq!(wrong, Some(ModelWorkerError::CannotLoad(1)));
+}
+
+/// Needs the model, which has 5.2 GB, so CI cannot run it:
+///
+/// MEDRED_MODEL=<model.gguf> cargo test --release --test model_process -- --ignored
+#[test]
+#[ignore = "needs the model file"]
+fn the_app_program_translates_in_a_sandbox() {
+    let model = PathBuf::from(std::env::var_os("MEDRED_MODEL").unwrap());
+    // This fails unless the system confirms the sandbox.
+    let mut worker = start(&model).unwrap();
+    let mut translate = |source: &str| {
+        let dates = Some(DateOrder::MonthFirst);
+        let write = |text: &str, attempt| {
+            let answer = worker.write(text, attempt == Try::Second, || true);
+            answer.unwrap()
+        };
+        match translate(source, dates, || true, write) {
+            Translation::Verified(rewrite) => rewrite.text(),
+            Translation::Original(reason) => panic!("{reason:?}"),
+        }
+    };
+    let spanish = translate("Do not take ibuprofen 200 mg.");
+    assert!(spanish.starts_with("No tome ibuprofen 200 mg"), "{spanish}");
+    let spanish = translate("Take 1 tablet PO BID until 03/16/2026.");
+    assert!(spanish.contains("dos veces al día"), "{spanish}");
+}
