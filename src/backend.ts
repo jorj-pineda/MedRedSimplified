@@ -111,6 +111,8 @@ export function translatePage(
 // The size of everything in the window. 1 is the normal size.
 export const setZoom = (zoom: number) => invoke<void>("set_zoom", { zoom });
 
+export const licenses = () => invoke<string>("licenses");
+
 // Closes the window without a question, also when a document is open.
 export const closeWindow = () => invoke<void>("close_window");
 

@@ -15,6 +15,7 @@ import {
 } from "../backend";
 import type { Strings } from "../strings";
 import { CloseDialog } from "./CloseDialog";
+import { Licenses } from "./Licenses";
 import { PageView } from "./PageView";
 
 type Request = () => Promise<OpenDocument | "closed" | "canceled">;
@@ -242,6 +243,7 @@ export function DocumentView({ text }: { text: Strings }) {
             {opening ? text.opening : text.openFile}
           </button>
           {opening && <button onClick={stop}>{text.stopOpening}</button>}
+          <Licenses title={text.licenses} />
         </div>
       )}
     </main>

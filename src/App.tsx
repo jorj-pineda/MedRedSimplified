@@ -18,10 +18,23 @@ function startingLanguage(): Language {
   return languageFromLocale(navigator.language);
 }
 
+// The new size moves everything, and the button must stay in view for the next press. The disclaimer
+// tells the browser its new height at the end of the next frame, so this waits for the one after it.
+function press(button: HTMLButtonElement, change?: () => void) {
+  // Safari does not focus a button that the reader clicks.
+  button.focus();
+  if (!change) return;
+  const keepInView = () => button.scrollIntoView({ block: "nearest" });
+  const afterLayout = () =>
+    requestAnimationFrame(() => requestAnimationFrame(keepInView));
+  window.addEventListener("resize", afterLayout, { once: true });
+  change();
+}
+
 export function App() {
   const [language, setLanguage] = useState(startingLanguage);
   const text = strings[language];
-  useZoom();
+  const { larger, smaller } = useZoom();
 
   // Screen readers use this attribute to choose a voice.
   useEffect(() => {
@@ -51,6 +64,21 @@ export function App() {
             </label>
           ))}
         </fieldset>
+        {/* Like the other buttons, never `disabled`, because that would lose the focus. */}
+        <div className="text-size">
+          <button
+            aria-disabled={!smaller}
+            onClick={(event) => press(event.currentTarget, smaller)}
+          >
+            {text.smallerText}
+          </button>
+          <button
+            aria-disabled={!larger}
+            onClick={(event) => press(event.currentTarget, larger)}
+          >
+            {text.largerText}
+          </button>
+        </div>
       </header>
       <DocumentView text={text} />
       <Disclaimer text={text.disclaimer} />

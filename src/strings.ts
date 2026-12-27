@@ -5,6 +5,9 @@ export type Language = "en" | "es";
 export type Strings = {
   language: Language;
   languageLabel: string;
+  largerText: string;
+  smallerText: string;
+  licenses: string;
   disclaimer: string;
   openPrompt: string;
   openFile: string;
@@ -81,6 +84,9 @@ export const strings: Record<Language, Strings> = {
   en: {
     language: "en",
     languageLabel: "Language",
+    largerText: "Larger text",
+    smallerText: "Smaller text",
+    licenses: "Licenses",
     disclaimer:
       "This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions.",
     openPrompt: "Drop a PDF here, or choose one from your computer.",
@@ -160,6 +166,9 @@ export const strings: Record<Language, Strings> = {
   es: {
     language: "es",
     languageLabel: "Idioma",
+    largerText: "Texto más grande",
+    smallerText: "Texto más pequeño",
+    licenses: "Licencias",
     disclaimer:
       "Esto no es un consejo médico. Siga siempre las instrucciones de su médico y comuníquese con su proveedor de atención médica si tiene preguntas.",
     openPrompt: "Arrastre un PDF aquí o elija uno de su computadora.",

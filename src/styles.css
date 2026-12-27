@@ -105,6 +105,30 @@ main {
   margin-left: 0.5rem;
 }
 
+.text-size {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.licenses {
+  margin-top: 2rem;
+  font-size: 1rem;
+}
+
+.licenses summary {
+  margin: auto;
+}
+
+.licenses pre {
+  max-width: 48rem;
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 dialog {
   box-sizing: border-box;
   max-width: min(32rem, 100vw - 2rem);
