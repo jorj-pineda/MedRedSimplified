@@ -7,7 +7,7 @@
 
 use extraction::{Bounds, Page};
 
-use crate::segments::is_in;
+use crate::segments::has_word;
 use crate::time_tables::{Cell, height, middle, rows, union};
 
 /// A name can have three lines.
@@ -16,9 +16,15 @@ const MOST_LINES_BELOW: usize = 2;
 /// The distance between two lines of a cell, compared with the height of the text.
 const WIDEST_LINE_GAP: f32 = 1.8;
 
-/// What can stand beside a result.
-const FLAGS: &str = "h l hh ll a aa high low abn abnormal critical";
+/// What the headings of a lab table say: one cell for the names, and one for the results. Without
+/// them, a log of blood sugar or a list of medicines can look the same.
+const NAMES: &str = "test tests component components analyte analytes assay";
+const RESULTS: &str = "result results value values range";
 
+/// A longer cell is a sentence, such as "Ask about your test results".
+const MOST_HEADING_WORDS: usize = 3;
+
+/// These can stand before a number.
 const LIMITS: [char; 4] = ['<', '>', '≤', '≥'];
 
 /// More rows than this, and more than half of all rows, do not have a wrapped name by chance. The
@@ -32,7 +38,9 @@ pub fn find(page: &Page) -> Vec<Bounds> {
         let rows = rows(page, quarter_turns);
         let mut results = 0;
         let mut wrapped = Vec::new();
-        for (index, row) in rows.iter().enumerate() {
+        let table = rows.iter().position(|row| is_heading(row));
+        let start = table.unwrap_or(rows.len());
+        for (index, row) in rows.iter().enumerate().skip(start) {
             if let Some(result) = result(row) {
                 results += 1;
                 wrapped.extend(wrapped_row(page, row, result, &rows[index + 1..]));
@@ -43,6 +51,15 @@ pub fn find(page: &Page) -> Vec<Bounds> {
         }
     }
     found
+}
+
+/// The names and the results have a heading of their own.
+fn is_heading(row: &[Cell]) -> bool {
+    let has = |list: &str, cell: &Cell| {
+        cell.text.split(' ').count() <= MOST_HEADING_WORDS && has_word(&cell.text, list)
+    };
+    let names = row.iter().position(|cell| has(NAMES, cell));
+    names.is_some_and(|names| row[names + 1..].iter().any(|cell| has(RESULTS, cell)))
 }
 
 /// Where the row is, with the lines below that can belong to it. Nothing if there are none, or if
@@ -70,31 +87,22 @@ fn result(row: &[Cell]) -> Option<&Cell> {
     is_lab_row.then_some(&row[number])
 }
 
-/// "104", "<0.01", "104 H", and "52 L mL/min/", but not "1 tablet" or "9:00 AM".
+/// "104", "<0.01", "104 H", and "52 L mL/min/".
 fn is_number(cell: &Cell) -> bool {
-    let mut words = cell.text.split(' ');
-    let first = words.next().unwrap_or_default();
+    let first = cell.text.split(' ').next().unwrap_or_default();
     parse(first.trim_start_matches(LIMITS)).is_some()
-        && words.all(|word| is_in(FLAGS, &word.to_lowercase()) || is_unit(word))
 }
 
-/// "mg/dL", "10^3/uL", and "% of total", but not "05/01/2026".
+/// "mg/dL", "10^3/uL", and "% of total".
 fn is_unit(text: &str) -> bool {
-    text.starts_with('%') || text.contains('/') && text.contains(char::is_alphabetic)
+    text.contains(['/', '%'])
 }
 
-/// "70-99", "<5.7", and "> OR = 60", but not the phone number "555-1234".
+/// "70-99", "<5.7", and "> OR = 60".
 fn is_range(text: &str) -> bool {
-    if text.starts_with(LIMITS) {
-        return text.contains(|c: char| c.is_ascii_digit());
-    }
-    let Some((low, high)) = text.split_once(['-', '–']) else {
-        return false;
-    };
-    let (low, high) = (low.trim(), high.trim());
-    let is_phone = low.len() == 3 && high.len() == 4 && !high.contains('.');
-    let numbers = parse(low).zip(parse(high));
-    !is_phone && numbers.is_some_and(|(low, high)| low < high)
+    let is_from_to =
+        |(low, high): (&str, &str)| parse(low.trim()).and(parse(high.trim())).is_some();
+    text.starts_with(LIMITS) || text.split_once(['-', '–']).is_some_and(is_from_to)
 }
 
 fn parse(number: &str) -> Option<f32> {
@@ -108,8 +116,8 @@ fn is_near(above: &[Cell], below: &[Cell]) -> bool {
     distance < WIDEST_LINE_GAP * height(&above[0].area)
 }
 
-/// Each cell starts below a cell of the row, and looks like it. Text below
-/// the result, such as "PENDING", is a result of its own.
+/// Each cell starts below a cell of the row, and looks like it. Text below the result, such as
+/// "PENDING", is a result of its own.
 fn are_parts(page: &Page, row: &[Cell], result: &Cell, below: &[Cell]) -> bool {
     let is_below_result =
         |cell: &Cell| cell.area.left < result.area.right && result.area.left < cell.area.right;
@@ -150,7 +158,14 @@ fn follows(page: &Page, row: &[Cell], cell: &Cell) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::time_tables::tests::page;
+    use crate::time_tables::tests::page as page_of;
+
+    const HEADING: &str = "Test                 Result         Units         Range\n";
+
+    /// A lab table with these rows.
+    fn page(rows: &str) -> Page {
+        page_of(&format!("{HEADING}{rows}"))
+    }
 
     /// The first words of the lines with a mark.
     fn marked(page: &Page) -> Vec<&str> {
@@ -172,7 +187,6 @@ mod tests {
     fn marks_a_row_with_the_rest_of_a_cell_below_it() {
         let table = page(
             "\
-TEST                 RESULT  FLAG   UNITS       RANGE     PREVIOUS
 SODIUM               138            mmol/L      135-146   140
 CREATININE, RANDOM   92             mg/dL       20-320    105
 URINE
@@ -270,31 +284,15 @@ Ask your doctor what these results mean for you.",
             "\
 PHOSPHATASE          128     H      U/L         Adults: 40-120
                                                 Pregnancy",
-            // Not a lab table.
-            "\
-Metformin 500 mg     1 tablet       2 times a day
-with food",
-            "\
-Metformin 500 mg     1 tablet       05/01/2026
-Take with food",
-            "\
-Heparin              2 or 3 pumps   10 units/hour
-with a pump",
-            "\
-05/10/2026           9:00 AM        Cardiology    555-0100
-Arrive early",
-            "\
-Cardiology           2              555-1234
-Second floor",
-            "\
-Office visit         1              04/03/2026    $95.00
-Paid in full",
-            "\
-Clinic               3              10-2
-Room",
             "\
 SODIUM               138            mmol/L        135-146
 Collected: 05/01/2026",
+            // Text after the table.
+            "\
+SODIUM               138            mmol/L        135-146
+
+Cardiology           2              Walk-in
+Second floor",
             // Every result has a line of its own below it.
             "\
 Glucose              92             mg/dL         70-99
@@ -311,16 +309,56 @@ Normal range: 135-146
 Potassium            4.2            mmol/L
 Normal range: 3.5-5.3
 Calcium              9.4            mg/dL",
-            "\
-Metformin 500 mg     60             2/day
-Take with food
-Lisinopril 5 mg      30             1/day
-Take with food
-Ibuprofen 200 mg     30             3/day
-Take with food",
         ] {
             let table = page(text);
             assert!(marked(&table).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn marks_only_a_table_with_the_headings_of_a_lab_report() {
+        let rows = "\
+CREATININE, RANDOM   92             mg/dL       20-320
+URINE";
+        for heading in [
+            "TEST                 RESULT  FLAG   UNITS       RANGE     PREVIOUS",
+            "Test Name            In Range       Out Of Range  Reference Range",
+            "Component            Your value     Units       Standard range",
+        ] {
+            let table = page_of(&format!("{heading}\n{rows}"));
+            assert_eq!(marked(&table), ["CREATININE,", "URINE"], "{heading}");
+        }
+        for heading in [
+            "Medicine             Amount         Units       Range",
+            "Test                 Date           Units",
+            "Results for your blood test",
+            "Ask us about the test at your visit     Your results are ready",
+        ] {
+            let table = page_of(&format!("{heading}\n{rows}"));
+            assert!(marked(&table).is_empty(), "{heading}");
+        }
+        // The heading comes after the row.
+        let table = page_of(&format!("{rows}\n{HEADING}"));
+        assert!(marked(&table).is_empty());
+
+        for list in [
+            "\
+Medicine             Quantity       How often
+Metformin 500 mg     60             2/day
+Take with food",
+            "\
+Date                 Time           Clinic        Phone
+05/10/2026           9:00 AM        Cardiology    555-0100
+Arrive early",
+            "\
+Date and time        Blood sugar
+05/01/2026
+7:00 AM              92             mg/dL
+6:00 PM              125            mg/dL
+05/02/2026
+7:00 AM              94             mg/dL",
+        ] {
+            assert!(marked(&page_of(list)).is_empty(), "{list}");
         }
     }
 
@@ -331,15 +369,15 @@ SODIUM               138            mmol/L      135-146
 URINE";
         assert!(!marked(&page(text)).is_empty());
         let mut bold = page(text);
-        bold.lines[1].tokens[0].is_bold = true;
+        bold.lines[2].tokens[0].is_bold = true;
         assert!(marked(&bold).is_empty());
         let mut large = page(text);
-        large.lines[1].tokens[0].bounds.top += 2.0;
+        large.lines[2].tokens[0].bounds.top += 2.0;
         assert!(marked(&large).is_empty());
 
         // The other cells of the row are on a line of their own, after both parts of the name.
         let mut whole = page(text);
-        let rest = whole.lines[0].tokens.split_off(1);
+        let rest = whole.lines[1].tokens.split_off(1);
         let rest = extraction::Line {
             tokens: rest,
             quarter_turns: 0,
@@ -347,7 +385,7 @@ URINE";
         whole.lines.push(rest);
         assert!(marked(&whole).is_empty());
         // They come between the two parts.
-        whole.lines.swap(1, 2);
+        whole.lines.swap(2, 3);
         assert!(!marked(&whole).is_empty());
     }
 }
