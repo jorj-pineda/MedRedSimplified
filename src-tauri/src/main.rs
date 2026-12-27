@@ -11,6 +11,7 @@ mod reader;
 mod segments;
 mod time_tables;
 mod translation;
+mod wrapped_cells;
 
 use std::time::Instant;
 

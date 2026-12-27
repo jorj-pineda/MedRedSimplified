@@ -5,6 +5,8 @@
 //! "1 tablet" under "Bedtime", becomes "Sertraline 50 mg 1 tablet", and nothing tells when to take it.
 //! So the app marks such a table, and the person must read it on the page itself.
 
+use std::ops::Range;
+
 use extraction::{Bounds, Page};
 
 use crate::page_view::is_next_word;
@@ -33,11 +35,14 @@ const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 const WIDEST_ROW_GAP: f32 = 3.0;
 
 /// Text without a wide gap inside, on one row.
-struct Cell {
-    text: String,
+pub struct Cell {
+    pub text: String,
     /// Turned so that the text is upright.
-    area: Bounds,
-    on_page: Bounds,
+    pub area: Bounds,
+    pub on_page: Bounds,
+    /// The line of the page, and its tokens in this cell.
+    pub line: usize,
+    pub tokens: Range<usize>,
 }
 
 /// Adds the tables with empty cells to the areas that a person must read on the page.
@@ -65,10 +70,10 @@ pub fn find(page: &Page) -> Vec<Bounds> {
 }
 
 /// The cells of each row, from top to bottom. The PDF can store the cells in any order.
-fn rows(page: &Page, quarter_turns: usize) -> Vec<Vec<Cell>> {
+pub fn rows(page: &Page, quarter_turns: usize) -> Vec<Vec<Cell>> {
     let mut cells: Vec<Cell> = Vec::new();
-    let lines = page.lines.iter();
-    for line in lines.filter(|line| line.quarter_turns == quarter_turns) {
+    let lines = page.lines.iter().enumerate();
+    for (number, line) in lines.filter(|(_, line)| line.quarter_turns == quarter_turns) {
         for (index, token) in line.tokens.iter().enumerate() {
             let area = token.bounds.turned_upright(quarter_turns);
             let goes_on =
@@ -79,11 +84,14 @@ fn rows(page: &Page, quarter_turns: usize) -> Vec<Vec<Cell>> {
                     cell.text += &token.text;
                     cell.area = union(cell.area, area);
                     cell.on_page = union(cell.on_page, token.bounds);
+                    cell.tokens.end = index + 1;
                 }
                 None => cells.push(Cell {
                     text: token.text.clone(),
                     area,
                     on_page: token.bounds,
+                    line: number,
+                    tokens: index..index + 1,
                 }),
             }
         }
@@ -236,15 +244,15 @@ fn bottom(row: &[Cell]) -> f32 {
         .fold(f32::MAX, f32::min)
 }
 
-fn middle(area: &Bounds) -> f32 {
+pub fn middle(area: &Bounds) -> f32 {
     (area.top + area.bottom) / 2.0
 }
 
-fn height(area: &Bounds) -> f32 {
+pub fn height(area: &Bounds) -> f32 {
     area.top - area.bottom
 }
 
-fn union(a: Bounds, b: Bounds) -> Bounds {
+pub fn union(a: Bounds, b: Bounds) -> Bounds {
     Bounds {
         left: a.left.min(b.left),
         bottom: a.bottom.min(b.bottom),
@@ -254,14 +262,14 @@ fn union(a: Bounds, b: Bounds) -> Bounds {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use extraction::{Line, Token};
 
     use super::*;
 
     /// Each line of the drawing is a row of 12 points, and each character is 5 points wide. Two spaces
     /// or more are a gap between cells.
-    fn page(drawing: &str) -> Page {
+    pub fn page(drawing: &str) -> Page {
         let lines = drawing
             .lines()
             .enumerate()
