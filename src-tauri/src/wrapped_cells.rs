@@ -27,27 +27,27 @@ const MOST_HEADING_WORDS: usize = 3;
 /// These can stand before a number.
 const LIMITS: [char; 4] = ['<', '>', '≤', '≥'];
 
-/// More rows than this, and more than half of all rows, do not have a wrapped name by chance. The
-/// report then has a line of its own below each result, such as "Final result".
-const MOST_BY_CHANCE: usize = 2;
+/// The space before the next word and the one between two columns, compared with the height of the
+/// text.
+const SPACES: f32 = 2.25;
 
 /// Where the rows are, with the lines that can belong to them.
 pub fn find(page: &Page) -> Vec<Bounds> {
     let mut found = Vec::new();
     for quarter_turns in 0..4 {
         let rows = rows(page, quarter_turns);
-        let mut results = 0;
-        let mut wrapped = Vec::new();
-        let table = rows.iter().position(|row| is_heading(row));
-        let start = table.unwrap_or(rows.len());
-        for (index, row) in rows.iter().enumerate().skip(start) {
-            if let Some(result) = result(row) {
-                results += 1;
-                wrapped.extend(wrapped_row(page, row, result, &rows[index + 1..]));
-            }
-        }
-        if wrapped.len() <= MOST_BY_CHANCE || wrapped.len() * 2 <= results {
-            found.extend(wrapped);
+        let Some(heading) = rows.iter().position(|row| is_heading(row)) else {
+            continue;
+        };
+        let columns: Vec<f32> = rows[heading].iter().map(|cell| cell.area.left).collect();
+        for (index, row) in rows.iter().enumerate().skip(heading) {
+            let below = &rows[index + 1..];
+            found.extend(result(row).and_then(|result| {
+                let is_part = |above: &[Cell], cell: &Cell| {
+                    !is_below(result, cell) && is_part(page, &columns, row, above, cell)
+                };
+                wrapped_row(page, row, below, is_part)
+            }));
         }
     }
     found
@@ -64,10 +64,15 @@ fn is_heading(row: &[Cell]) -> bool {
 
 /// Where the row is, with the lines below that can belong to it. Nothing if there are none, or if
 /// the text of the page has them in the right place.
-fn wrapped_row(page: &Page, row: &[Cell], result: &Cell, below: &[Vec<Cell>]) -> Option<Bounds> {
+fn wrapped_row(
+    page: &Page,
+    row: &[Cell],
+    below: &[Vec<Cell>],
+    is_part: impl Fn(&[Cell], &Cell) -> bool,
+) -> Option<Bounds> {
     let mut above = row;
     let rest = below.iter().take(MOST_LINES_BELOW).take_while(|below| {
-        let is_rest = is_near(above, below) && are_parts(page, row, result, below);
+        let is_rest = is_near(above, below) && below.iter().all(|cell| is_part(above, cell));
         above = below;
         is_rest
     });
@@ -116,19 +121,40 @@ fn is_near(above: &[Cell], below: &[Cell]) -> bool {
     distance < WIDEST_LINE_GAP * height(&above[0].area)
 }
 
-/// Each cell starts below a cell of the row, and looks like it. Text below the result, such as
-/// "PENDING", is a result of its own.
-fn are_parts(page: &Page, row: &[Cell], result: &Cell, below: &[Cell]) -> bool {
-    let is_below_result =
-        |cell: &Cell| cell.area.left < result.area.right && result.area.left < cell.area.right;
-    let looks_like = |cell: &Cell, other: &Cell| {
-        (height(&other.area) / height(&cell.area) - 1.0).abs() < 0.05
-            && is_bold(page, other) == is_bold(page, cell)
+/// Text below the result, such as "PENDING", is a result of its own.
+fn is_below(result: &Cell, cell: &Cell) -> bool {
+    cell.area.left < result.area.right && result.area.left < cell.area.right
+}
+
+/// The cell starts below another one, looks like it, and its first word has no room there. After
+/// "Albumin" there is room for "LIPID", so "LIPID PANEL" is a heading.
+fn is_part(page: &Page, columns: &[f32], row: &[Cell], above: &[Cell], cell: &Cell) -> bool {
+    let Some(above) = cell_above(above, cell) else {
+        return false;
     };
-    let is_part = |cell: &Cell| cell_above(row, cell).is_some_and(|other| looks_like(cell, other));
-    // "Collected: 05/01/2026" is not a part of a name.
-    let has_label = below.iter().any(|cell| cell.text.contains(": "));
-    !has_label && !below.iter().any(is_below_result) && below.iter().all(is_part)
+    let height_above = height(&above.area);
+    let looks_like = (height(&cell.area) / height_above - 1.0).abs() < 0.05
+        && is_bold(page, above) == is_bold(page, cell);
+    let starts = row.iter().map(|cell| cell.area.left);
+    let next = starts
+        .chain(columns.iter().copied())
+        .filter(|left| *left > above.area.right)
+        .reduce(f32::min);
+    let end = above.area.right + first_word_width(page, cell);
+    let has_room = next.is_none_or(|next| end + SPACES * height_above < next);
+    looks_like && !has_room && !is_date_or_number(&cell.text)
+}
+
+/// "05/02/2026" starts the next day in a log.
+fn is_date_or_number(text: &str) -> bool {
+    text.chars().all(|c| c.is_ascii_digit() || c == '/')
+}
+
+fn first_word_width(page: &Page, cell: &Cell) -> f32 {
+    let line = &page.lines[cell.line];
+    let word = line.tokens[cell.tokens.start].bounds;
+    let word = word.turned_upright(line.quarter_turns);
+    word.right - word.left
 }
 
 /// The rest of a cell can be indented a little.
@@ -231,25 +257,32 @@ FROM CYSTATIN",
         assert_eq!(marked(&one_cell), ["EGFR,", "FROM"]);
         let other_rows = page(
             "\
-INR, POINT           1.1            0.9-1.2
-OF CARE
+INR, POINT OF CARE   1.1            0.9-1.2
+MACHINE
 D-DIMER, HIGH        <0.27          mg/L
 SENSITIVITY
-HEMATOCRIT,          35.2           %
-SPUN
+HEMATOCRIT, MANUAL   35.2           %
+METHOD
 SODIUM               138            mmol/L
 POTASSIUM            4.2            mmol/L
 CHLORIDE             104            mmol/L",
         );
         let all = [
             "INR,",
-            "OF",
+            "MACHINE",
             "D-DIMER,",
             "SENSITIVITY",
             "HEMATOCRIT,",
-            "SPUN",
+            "METHOD",
         ];
         assert_eq!(marked(&other_rows), all);
+        // The result is on the right side of its column.
+        let right_side = page(
+            "\
+CREATININE, RANDOM            92    mg/dL       20-320
+URINE",
+        );
+        assert_eq!(marked(&right_side), ["CREATININE,", "URINE"]);
         // The value stands beside the unit, and the name is on the line above.
         let name_above = page(
             "\
@@ -265,20 +298,20 @@ HEMOGLOBIN A1C
         for text in [
             // The next test has no result.
             "\
-SODIUM               138            mmol/L      135-146
-POTASSIUM            PENDING        mmol/L      3.5-5.3",
+CREATININE, RANDOM   92             mg/dL       20-320
+POTASSIUM, RANDOM    PENDING        mmol/L      3.5-5.3",
             // This starts far from every cell.
             "\
-SODIUM               138            mmol/L      135-146
+CREATININE, RANDOM   92             mg/dL       20-320
           URINE",
             // An empty line shows that this is a heading.
             "\
-SODIUM               138            mmol/L      135-146
+CREATININE, RANDOM   92             mg/dL       20-320
 
 URINE
 PROTEIN              12             mg/dL       <30",
             "\
-SODIUM               138            mmol/L      135-146
+CREATININE, RANDOM   92             mg/dL       20-320
 Ask your doctor what these results mean for you.",
             // The rest of the last cell comes directly after it.
             "\
@@ -291,9 +324,29 @@ Collected: 05/01/2026",
             "\
 SODIUM               138            mmol/L        135-146
 
-Cardiology           2              Walk-in
+Cardiology clinic    2              Walk-in
 Second floor",
-            // Every result has a line of its own below it.
+            // The name is above the row, so the next name does not belong to it.
+            "\
+HEMOGLOBIN A1C
+                     7.9     HIGH   % of total  <5.7      8.4
+VITAMIN D",
+            // The next word has room in the column, so this is a heading, a flag, or a date.
+            "\
+Albumin              4.1            g/dL
+LIPID PANEL
+LDL                  108    HIGH    mg/dL
+THYROID",
+            "\
+Glucose              162            mg/dL
+HIGH
+Sodium               138            mmol/L",
+            "\
+05/01/2026
+7:00 AM              91             mg/dL
+6:00 PM              121            mg/dL
+05/02/2026
+7:00 AM              92             mg/dL",
             "\
 Glucose              92             mg/dL         70-99
 Fasting
@@ -365,7 +418,7 @@ Date and time        Blood sugar
     #[test]
     fn leaves_a_heading_that_looks_different_and_a_cell_that_is_stored_as_a_whole() {
         let text = "\
-SODIUM               138            mmol/L      135-146
+CREATININE, RANDOM   92             mg/dL       20-320
 URINE";
         assert!(!marked(&page(text)).is_empty());
         let mut bold = page(text);
