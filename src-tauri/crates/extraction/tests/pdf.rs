@@ -3500,10 +3500,9 @@ fn reads_a_full_page_with_a_large_watermark() {
     let new = "1 g 90.5 748 22 8 re f BT 0 g /F1 8 Tf 91 750 Td (7 mg) Tj ET";
     let page = &read(&small_pdf(&format!("{behind} {old} {new}")))[0];
     let words = shown_words(page);
-    assert!(
-        !words.contains("2 mg") && !words.contains("7 mg"),
-        "{words}"
-    );
+    assert!(!words.contains(['2', '7']), "{words}");
+    let is_at_dose = |area: &Bounds| area.left < 95.0 && area.right > 90.0 && area.top > 750.0;
+    assert!(page.unread.iter().any(is_at_dose));
     assert_eq!(doses(page), 210);
 }
 
