@@ -17,7 +17,7 @@ fn the_app_program_reads_a_document_in_a_sandbox() {
     });
     #[cfg(windows)]
     for file in [program, &library] {
-        worker::let_worker_read(file).unwrap();
+        worker::let_worker_run(file).unwrap();
     }
     let mut command = Command::new(program);
     command.arg("--read-pdfs").arg(library);

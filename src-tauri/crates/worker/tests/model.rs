@@ -20,7 +20,7 @@ fn start_with(
     is_wanted: impl Fn() -> bool + Sync,
 ) -> Result<ModelWorker, ModelWorkerError> {
     #[cfg(windows)]
-    worker::let_worker_read(Path::new(program)).unwrap();
+    worker::let_worker_run(Path::new(program)).unwrap();
     let mut command = Command::new(Path::new(program));
     command.arg(how);
     ModelWorker::start(command, limits, is_wanted)

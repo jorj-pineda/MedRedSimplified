@@ -74,7 +74,7 @@ const CONTAINER: &str = "io.github.jorj-pineda.medred-simplified.worker";
 /// How often to check whether the worker still runs, while the app waits for it.
 const PIPE_CHECK: Duration = Duration::from_millis(100);
 
-const READ: u32 = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+const READ_AND_RUN: u32 = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
 
 /// `ERROR_ALREADY_EXISTS` in the form that this function returns.
 const ALREADY_EXISTS: i32 = 0x8007_00B7_u32 as i32;
@@ -631,7 +631,16 @@ pub fn stop() -> ! {
 
 /// Lets the worker read and run one file of the app. Files in "Program Files" already allow this.
 /// It fails if the user may not change the file.
+pub fn let_worker_run(file: &Path) -> io::Result<()> {
+    allow(file, READ_AND_RUN)
+}
+
+/// Lets the worker read one file, but not run it. It fails if the user may not change the file.
 pub fn let_worker_read(file: &Path) -> io::Result<()> {
+    allow(file, FILE_GENERIC_READ)
+}
+
+fn allow(file: &Path, rights: u32) -> io::Result<()> {
     let container = Container::new()?;
     // Numbers, because Windows expects an identity at an address that is a multiple of 4.
     let mut everyone = [0u32; SECURITY_MAX_SID_SIZE.div_ceil(4) as usize];
@@ -647,10 +656,10 @@ pub fn let_worker_read(file: &Path) -> io::Result<()> {
     })?;
     let name = wide(file);
     let rules = Rules::of(&name, SE_FILE_OBJECT)?;
-    if rules.allow(container.0, READ) || rules.allow(everyone.as_mut_ptr().cast(), READ) {
+    if rules.allow(container.0, rights) || rules.allow(everyone.as_mut_ptr().cast(), rights) {
         return Ok(());
     }
-    let changed = rules.with(container.0, READ, GRANT_ACCESS, NO_INHERITANCE)?;
+    let changed = rules.with(container.0, rights, GRANT_ACCESS, NO_INHERITANCE)?;
     // SAFETY: every pointer is valid during the call.
     check_code(unsafe {
         SetNamedSecurityInfoW(

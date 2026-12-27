@@ -14,4 +14,4 @@ pub mod sandbox;
 pub mod serve;
 
 #[cfg(windows)]
-pub use process::let_worker_read;
+pub use process::{let_worker_read, let_worker_run};

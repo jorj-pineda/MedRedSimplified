@@ -204,3 +204,27 @@ fn files() {
     is_blocked("write-file", path.to_str().unwrap());
     assert!(!path.exists());
 }
+
+/// The model file needs this rule. A program or a library needs the right to run it as well.
+#[test]
+fn can_get_the_right_to_read_a_file_but_not_to_run_it() {
+    let path = std::env::temp_dir().join(format!("medred-readable-{}", std::process::id()));
+    std::fs::write(&path, "Invented").unwrap();
+    let target = path.to_str().unwrap();
+    is_blocked("read-file", target);
+    worker::let_worker_read(&path).unwrap();
+    assert_eq!(try_route(SANDBOX, "read-file", target).code(), WORKED);
+
+    let result = Command::new("icacls").arg(&path).output().unwrap();
+    let rules = String::from_utf8_lossy(&result.stdout).into_owned();
+    // "(I)" marks the rules that the file got from its folder.
+    let new: Vec<_> = rules
+        .lines()
+        .filter(|line| line.contains(":(") && !line.contains("(I)"))
+        .collect();
+    assert!(
+        new.len() == 1 && new[0].trim_end().ends_with(":(R)"),
+        "{rules}"
+    );
+    std::fs::remove_file(path).unwrap();
+}

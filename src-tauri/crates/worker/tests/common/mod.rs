@@ -87,7 +87,7 @@ pub const PATIENT: Limits = Limits {
 pub fn start_probe(profile: &str, route: &str, target: &str) -> Result<Worker, WorkerError> {
     #[cfg(windows)]
     for file in [Path::new(PROBE), &library()] {
-        worker::let_worker_read(file).unwrap();
+        worker::let_worker_run(file).unwrap();
     }
     Worker::start_command(probe(profile, route, target), PATIENT)
 }

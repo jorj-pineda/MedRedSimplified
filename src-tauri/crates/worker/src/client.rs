@@ -69,7 +69,7 @@ impl Worker {
         #[cfg(windows)]
         for file in [program, library] {
             // If this fails and the worker needed it, the start fails too.
-            let _ = crate::let_worker_read(file);
+            let _ = crate::let_worker_run(file);
         }
         let mut command = Command::new(program);
         command.arg(library);

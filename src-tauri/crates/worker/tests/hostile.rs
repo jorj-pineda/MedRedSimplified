@@ -17,7 +17,7 @@ const SOON: Duration = Duration::from_secs(5);
 
 fn hostile(action: &str) -> Command {
     #[cfg(windows)]
-    worker::let_worker_read(Path::new(HOSTILE)).unwrap();
+    worker::let_worker_run(Path::new(HOSTILE)).unwrap();
     let mut command = Command::new(HOSTILE);
     command.arg(action);
     command
