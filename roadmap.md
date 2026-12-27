@@ -102,7 +102,7 @@ Freeze the candidate after the required paths and any included options are integ
 ## Phase 7: Publish v0.1
 
 - [ ] Close the regulatory review and record Jorge's release decision against the evidence. Confirm unsupported paths are disabled.
-- [ ] Sign and notarize the Apple Silicon DMG. Sign the Windows MSI or EXE. Include the licenses of PDFium, ONNX Runtime, the OCR models and everything else that ships. Test clean installation, offline use and removal on both systems.
+- [ ] Sign and notarize the Apple Silicon DMG. Sign the Windows MSI or EXE. The app ships with the licenses of PDFium and everything else that it contains. Left: a way to open them from the app, and the licenses of ONNX Runtime and the OCR models when the app uses them. Test clean installation, offline use and removal on both systems.
 - [ ] Update the README with actual requirements, model setup, limitations, synthetic screenshots and usage. Add CONTRIBUTING.md. Verify the release workflow publishes only tested installers, then publish v0.1.0.
 
 ## After v0.1

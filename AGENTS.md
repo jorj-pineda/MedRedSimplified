@@ -102,6 +102,7 @@ Items marked "planned" do not exist yet.
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
 │   ├── .cargo/config.toml Tells the build where ONNX Runtime is, and turns its telemetry off
 │   ├── deny.toml         Allowed licenses and blocked networking crates
+│   ├── licenses.txt      The licenses of everything in the app. It ships with the app, and scripts/licenses.js writes it.
 │   ├── crates/
 │   │   ├── checklist/    Finds checklist items in the original text with rules
 │   │   ├── extraction/   Reads text and its position from PDFs, and draws their pages
@@ -201,6 +202,12 @@ Pull requests also run a dependency check. To run it locally, install [cargo-den
 ```bash
 cargo deny --manifest-path src-tauri/Cargo.toml --workspace check # Rust licenses, networking crates, and advisories
 node scripts/check-npm-licenses.js                                # Licenses of npm packages that ship in the app
+```
+
+After any change to a Rust or npm package or to PDFium, write the file with the licenses that ships with the app. It needs `npm ci` and the PDFium library. If a package has no license text, find it at its source, and add it to `scripts/licenses/`. CI checks that the file is up to date:
+
+```bash
+node scripts/licenses.js # With --check, it only compares the file
 ```
 
 `src-tauri/deny.toml` blocks common networking crates. Do not remove an entry to make a check pass. The model download is the only feature that may need an exception.
