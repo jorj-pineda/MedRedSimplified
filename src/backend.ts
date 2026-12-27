@@ -40,6 +40,12 @@ export type Page = {
   hasHiddenText: boolean;
   // Where the app could not read something, such as a picture.
   unread: Box[];
+  // The app could not read or check any of this page. Then `unreadLines` is empty.
+  isUnread: boolean;
+  // Lines with words that an unread area covers, counted from zero.
+  unreadLines: number[];
+  // Lines with words that may not belong together, counted from zero.
+  mixedLines: number[];
 };
 
 export type OpenDocument = {
