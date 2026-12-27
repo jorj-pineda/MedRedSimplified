@@ -59,7 +59,7 @@ Of the 45 values that are mixed, lost, split, or missing, the app marks 18 for t
 ### Silent: wrong or missing, and the app shows no mark
 
 1. **Test names and units that wrap are cut in half** (`lab-fixed-width`). `CREATININE, RANDOM URINE` becomes `CREATININE, RANDOM 92 mg/dL 20-320 105`, with `URINE` on the next line. This affects 4 tests with 17 values, and 3 units. The unit in two pieces also stands between hemoglobin A1C and 3 of its values. The same kind of row in `lab-table` is right, because that PDF stores each cell as a whole.
-2. **Two tables side by side are mixed row by row** (`lab-panels`). The app shows `HDL cholesterol 44 mg/dL >39 Free T4 0.9 ng/dL 0.8-1.8` as one line. Each result still follows its own test, so all values count as found.
+2. **Two tables side by side are mixed row by row** (`lab-panels`). The app shows `HDL cholesterol 44 mg/dL >39 Free T4 0.9 ng/dL 0.8-1.8` as one line. Each result still follows its own test, so all values count as found. An attempt to give each table its own lines ([#55](https://github.com/jorj-pineda/MedRedSimplified/pull/55)) was dropped. It cut the rows of a table further down in half, and it took `twice` away from the `daily` on the next line.
 
 ### With a mark, or less harmful
 
