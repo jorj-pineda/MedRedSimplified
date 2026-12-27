@@ -144,6 +144,16 @@ if (unused.size > 0) {
   throw new Error(`Not in the app any more: ${[...unused].join(", ")}`);
 }
 
+// The build puts a few lines of these into the frontend, although they are only build tools.
+const tools = join(root, "node_modules");
+const [vite] = read(tools, "vite/LICENSE.md").split("# Licenses of bundled");
+if (!vite.includes("Copyright")) throw new Error("Vite moved its license");
+add(vite.trim(), "Vite (MIT), https://github.com/vitejs/vite");
+const rolldown = "Rolldown (MIT), https://github.com/rolldown/rolldown";
+add(read(tools, "rolldown/LICENSE"), rolldown);
+const esbuild = "esbuild (MIT), in Rolldown, https://github.com/evanw/esbuild";
+add(read(root, "scripts/licenses/esbuild.txt"), esbuild);
+
 const pdfium = join(root, "src-tauri/pdfium");
 add(read(pdfium, "LICENSE"), "PDFium, the binary build");
 for (const file of readdirSync(join(pdfium, "licenses")).sort()) {

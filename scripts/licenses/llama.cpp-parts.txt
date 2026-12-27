@@ -30,4 +30,8 @@ Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng
 
 --------
 
-Tokenizer code in src/llama-vocab.cpp, adapted from https://github.com/cmp-nct/ggllm.cpp, under the same MIT terms as above.
+Tokenizer code in src/llama-vocab.cpp, adapted from https://github.com/cmp-nct/ggllm.cpp, under the same MIT terms as above:
+
+Copyright (c) 2023 https://github.com/cmp-nct
+
+This project includes work that is Copyright (c) 2023 by Georgi Gerganov
