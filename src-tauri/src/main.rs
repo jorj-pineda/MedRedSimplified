@@ -93,6 +93,7 @@ fn main() {
             closing::close_question_shown,
             closing::close_window,
             set_zoom,
+            licenses,
         ])
         .build(tauri::generate_context!())
         .expect("failed to start the Tauri application")
@@ -107,6 +108,12 @@ fn main() {
 #[tauri::command]
 fn set_zoom(window: WebviewWindow, zoom: f64) -> tauri::Result<()> {
     window.set_zoom(zoom)
+}
+
+/// The licenses of everything in the app. The program contains the text, so it cannot be missing.
+#[tauri::command]
+fn licenses() -> &'static str {
+    include_str!("../licenses.txt")
 }
 
 /// Stops a reload, such as F5 on Windows, while a document is open. It would empty the window

@@ -15,6 +15,7 @@ let measured: Element | undefined;
 
 beforeEach(() => {
   mockIPC(() => null);
+  Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -182,4 +183,55 @@ test("the browser knows how much of the window the disclaimer covers", () => {
       `${Math.ceil(covered)}px`,
     );
   }
+});
+
+test("the buttons change the text size and keep the focus at both ends", () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("es");
+  const zooms = watchZoom();
+  render(<App />);
+  zooms();
+  const larger = screen.getByRole("button", { name: "Texto más grande" });
+  const smaller = screen.getByRole("button", { name: "Texto más pequeño" });
+
+  for (let count = 0; count < 9; count += 1) fireEvent.click(larger);
+  expect(zooms()).toEqual([1.25, 1.5, 1.75, 2, 2.5, 3]);
+  expect(larger.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(larger);
+
+  fireEvent.click(smaller);
+  fireEvent.keyDown(window, { key: "-", ctrlKey: true });
+  expect(zooms()).toEqual([2.5, 2]);
+  expect(localStorage.getItem("zoom")).toBe("2");
+
+  fireEvent.keyDown(window, { key: "0", ctrlKey: true });
+  zooms();
+  fireEvent.click(smaller);
+  expect(zooms()).toEqual([]);
+  expect(smaller.getAttribute("aria-disabled")).toBe("true");
+});
+
+test("a pressed size button stays in view, once for each press", () => {
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => run());
+  render(<App />);
+  const larger = screen.getByRole("button", { name: "Larger text" });
+  larger.scrollIntoView = vi.fn();
+  fireEvent.click(larger);
+  expect(larger.scrollIntoView).not.toHaveBeenCalled();
+  fireEvent(window, new Event("resize"));
+  // The reader makes the window larger later, and must not lose the place in the document.
+  fireEvent(window, new Event("resize"));
+  expect(larger.scrollIntoView).toHaveBeenCalledTimes(1);
+});
+
+test("the reader can open the licenses from the first screen", async () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("es");
+  let count = 0;
+  mockIPC((command) => (command === "licenses" ? `Texts ${++count}` : null));
+  render(<App />);
+  const details = screen.getByText("Licencias").closest("details")!;
+  expect(count).toBe(0);
+  fireEvent(details, new Event("toggle"));
+  expect((await screen.findByText("Texts 1")).lang).toBe("en");
+  fireEvent(details, new Event("toggle"));
+  expect(count).toBe(1);
 });
