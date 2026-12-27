@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { languageFromLocale, strings, type Language } from "./strings";
+import { useZoom } from "./useZoom";
 import { DocumentView } from "./views/DocumentView";
 
 const storageKey = "language";
@@ -19,6 +20,7 @@ function startingLanguage(): Language {
 export function App() {
   const [language, setLanguage] = useState(startingLanguage);
   const text = strings[language];
+  useZoom();
 
   // Screen readers use this attribute to choose a voice.
   useEffect(() => {

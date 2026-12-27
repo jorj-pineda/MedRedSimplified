@@ -1,5 +1,5 @@
-// The only file that talks to the Rust backend. See document.rs, translation.rs and
-// closing.rs in src-tauri/src.
+// The only file that talks to the Rust backend. See document.rs, translation.rs,
+// closing.rs and main.rs in src-tauri/src.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Language } from "./strings";
 
@@ -101,6 +101,9 @@ export function translatePage(
     void invoke("stop_translation", { request: channel.id });
   };
 }
+
+// The size of everything in the window. 1 is the normal size.
+export const setZoom = (zoom: number) => invoke<void>("set_zoom", { zoom });
 
 // Closes the window without a question, also when a document is open.
 export const closeWindow = () => invoke<void>("close_window");
