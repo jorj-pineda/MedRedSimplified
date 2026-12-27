@@ -117,12 +117,16 @@ fn is_measured(page: &Page, line: &Line) -> bool {
 /// Returns one link for each line of a page. The last one has no line below it.
 fn link_lines(page: &Page, body: f32) -> Vec<Link> {
     let page_right = page_right(page);
-    let link = |line: usize| match page.lines.get(line + 1) {
-        None => Link::Separate,
-        Some(below) if !is_measured(page, &page.lines[line]) || !is_measured(page, below) => {
-            Link::Unsure
+    let is_lone_box = |line: &usize| is_lone_check_box(&page.lines[*line]);
+    let link = |line: usize| {
+        // The box can stand between two lines of its instruction.
+        let Some(below) = (line + 1..page.lines.len()).find(|below| !is_lone_box(below)) else {
+            return Link::Separate;
+        };
+        if !is_measured(page, &page.lines[line]) || !is_measured(page, &page.lines[below]) {
+            return Link::Unsure;
         }
-        Some(_) => link(page, line, page_right, body),
+        link(page, line, below, page_right, body)
     };
     let mut links: Vec<Link> = (0..page.lines.len()).map(link).collect();
     // If a joined sentence never ends, its lines may be a list.
@@ -134,9 +138,9 @@ fn link_lines(page: &Page, body: f32) -> Vec<Link> {
     links
 }
 
-/// Compares a line with the one below it.
-fn link(page: &Page, line: usize, page_right: f32, body: f32) -> Link {
-    let (above, below) = (&page.lines[line], &page.lines[line + 1]);
+/// Compares a line with the next one that has words.
+fn link(page: &Page, line: usize, next: usize, page_right: f32, body: f32) -> Link {
+    let (above, below) = (&page.lines[line], &page.lines[next]);
     let below_continues = continues(below) && !has_bullet(below);
     if below_continues {
         let is_joined = is_long(above, page_right)
@@ -150,15 +154,15 @@ fn link(page: &Page, line: usize, page_right: f32, body: f32) -> Link {
         } else {
             Link::Unsure
         }
-    } else if is_table_row(above)
-        || is_heading(page, line, body)
-        || is_heading(page, line + 1, body)
-    {
+    } else if is_table_row(above) || is_heading(page, line, body) || is_heading(page, next, body) {
         Link::Separate
     } else if has_wide_gap(above) {
         // The end of the line is not the end of every column.
         Link::Unsure
-    } else if is_finished(above) || has_bullet(below) || is_next_item(above, below) {
+    } else if is_finished(above)
+        || has_bullet(below) && !is_lone_check_box(above)
+        || is_next_item(above, below)
+    {
         Link::Separate
     } else {
         Link::Unsure
@@ -203,7 +207,28 @@ fn unsure_lines(page: &Page, links: &[Link]) -> Vec<bool> {
             || lines[start..=end].iter().any(cannot_stand_alone);
         keep[start..=end].fill(has_unsure_edge);
     }
+    for line in lines_beside_check_boxes(page, links) {
+        keep[line] = true;
+    }
     keep
+}
+
+/// Finds the paragraphs that have a check box of a form beside them. The box can stand beside any
+/// line of its instruction, so nothing shows where the instruction starts or ends.
+fn lines_beside_check_boxes(page: &Page, links: &[Link]) -> Vec<usize> {
+    let lines = &page.lines;
+    let with_words: Vec<usize> = (0..lines.len())
+        .filter(|line| !is_lone_check_box(&lines[*line]))
+        .collect();
+    let is_below_box = |line: &usize| {
+        *line > 0 && is_lone_check_box(&lines[line - 1]) && links[line - 1] == Link::Unsure
+    };
+    with_words
+        .chunk_by(|above, below| is_next_line_of_paragraph(&lines[*above], &lines[*below]))
+        .filter(|paragraph| paragraph.iter().any(is_below_box))
+        .flatten()
+        .copied()
+        .collect()
 }
 
 /// A sentence can continue on the next page, with headers and footers in the middle.
@@ -312,6 +337,11 @@ fn cannot_stand_alone(line: &Line) -> bool {
             .any(|mark| text.contains(mark))
 }
 
+/// The check box of a form is a line of its own.
+fn is_lone_check_box(line: &Line) -> bool {
+    cannot_stand_alone(line) && !line.text().contains(char::is_alphanumeric)
+}
+
 const CHECK_BOXES: &str = "☐☑☒○◉□■✓✔❏❑▢⬜✅✗✘❌❐❒◯◻◼◽◾⬛☓✕✖⊠⊡";
 
 /// Each font can draw something else for these characters. In Wingdings, many are check boxes.
@@ -376,7 +406,8 @@ fn label(line: &Line) -> Option<u32> {
     }
 }
 
-/// A heading is a short line in larger text, and the line above it is complete.
+/// A heading is a short line in larger text, and the line above it is complete. A large check box is
+/// not a heading.
 fn is_heading(page: &Page, line: usize, body: f32) -> bool {
     let lines = &page.lines;
     let heading = &lines[line];
@@ -386,11 +417,12 @@ fn is_heading(page: &Page, line: usize, body: f32) -> bool {
         let gap = bottom(above) - bottom(heading);
         is_finished(above)
             || is_table_row(above)
-            || is_large(above) && line == 1
+            || is_large(above) && line == 1 && !is_lone_check_box(above)
             || starts_item(above) && gap > 1.5 * height(heading)
     });
     is_measured(page, heading)
         && is_large(heading)
+        && !is_lone_check_box(heading)
         && heading.tokens.len() <= 8
         && !has_wide_gap(heading)
         && !continues(heading)
@@ -650,6 +682,137 @@ pub mod tests {
         assert_eq!(sent_from(&pages).len(), 2);
         pages[0].lines[1].tokens[3].may_be_apart = true;
         assert_eq!(sent_from(&pages), ["Take with food."]);
+    }
+
+    /// The place of a check box can be beside any line of a wrapped instruction.
+    #[test]
+    fn keeps_an_instruction_that_a_check_box_parts() {
+        let lines = [
+            "Return to your usual activities",
+            "only after your doctor confirms",
+            "that you have healed.",
+        ];
+        for mark in ["☑", "☐"] {
+            for rows in [
+                &[lines[0], mark, lines[1], lines[2]][..],
+                &[lines[0], lines[1], mark, lines[2]],
+                &[mark, lines[0], lines[1], lines[2]],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                assert!(sent.is_empty(), "{rows:?}: {sent:?}");
+            }
+            // The line above is whole.
+            let sent = sent_from(&layout(&[&["Drink water.", mark, "Rest in bed today."]]));
+            assert_eq!(sent, ["Drink water."]);
+        }
+        // A bullet, or a box with its own text, starts another item.
+        for below in ["•", "☐ Stop aspirin"] {
+            let sent = sent_from(&layout(&[&["Walk around the house", below, "Rest."]]));
+            assert_eq!(sent[0], "Walk around the house", "{below}");
+        }
+    }
+
+    /// The box is at the height of the line after it, so the lines have normal spacing.
+    #[test]
+    fn keeps_the_whole_paragraph_beside_a_check_box() {
+        for mark in ["☑", "☐", "\u{FFFD}"] {
+            for rows in [
+                &[
+                    mark,
+                    "@1885 Return to work.",
+                    "@1870 Only after your doctor confirms",
+                    "@1855 that you have healed.",
+                ][..],
+                &[
+                    "@1885 Return to work.",
+                    mark,
+                    "@1870 Only after your doctor confirms",
+                    "@1855 that you have healed.",
+                ],
+                &[
+                    "@1885 Return to work.",
+                    "@1870 Only after your doctor confirms",
+                    mark,
+                    "@1855 that you have healed.",
+                ],
+                &[
+                    "@1885 Walk every day.",
+                    mark,
+                    "@1870 Ask your doctor first.",
+                    "@1855 Rest today.",
+                ],
+                &[mark, "@1885 • Walk every day.", "@1870 Rest today."],
+                &[
+                    "@1885 Activity:",
+                    mark,
+                    "@1870 Walk every day.",
+                    mark,
+                    "@1855 Rest today.",
+                ],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                assert!(sent.is_empty(), "{rows:?}: {sent:?}");
+            }
+            // Another paragraph is free.
+            let rows = [
+                "@1885 Eat fruit.",
+                mark,
+                "@1850 Walk every day.",
+                "@1800 Drink water.",
+            ];
+            let sent = sent_from(&layout(&[&rows]));
+            assert_eq!(sent, ["Eat fruit.", "Drink water."]);
+        }
+        // A large box is not a heading, and neither is the instruction beside it.
+        for mark in ["#☑", "#☐"] {
+            for rows in [
+                &[
+                    "#Wash your hands.",
+                    mark,
+                    "@1865 Walk around the house.",
+                    "@1845 Call the office with questions.",
+                ][..],
+                &[
+                    mark,
+                    "@1885 #Walk around the house",
+                    "@1850 Call the office with any questions about your care.",
+                ],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                let is_boxed = |text: &String| text.starts_with("Walk");
+                assert!(!sent.iter().any(is_boxed), "{rows:?}: {sent:?}");
+            }
+        }
+        // A heading below the last box is free too.
+        let rows = ["Eat fruit and rice.", "☐", "@1840 #Wound care"];
+        assert_eq!(
+            sent_from(&layout(&[&rows])),
+            ["Eat fruit and rice.", "Wound care"]
+        );
+    }
+
+    /// The reader puts the check box of a form on the line before its instruction.
+    #[test]
+    fn keeps_an_instruction_below_its_check_box() {
+        let wrapped = [
+            "Do not drive a car or use any heavy machines at home or at work until",
+            "you have talked with your doctor.",
+        ];
+        for mark in ["☑", "☐", "\u{FFFD}"] {
+            for rows in [
+                &[mark, "Rest in bed today.", "Eat fruit and rice."][..],
+                &[mark, "Rest in bed today.", mark, "Eat fruit and rice."],
+                &[mark, wrapped[0], wrapped[1], mark, "Eat fruit and rice."],
+                &["Drink water.", mark, wrapped[0], wrapped[1]],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                let is_free =
+                    |text: &String| ["Eat fruit and rice.", "Drink water."].contains(&&**text);
+                let last_has_mark = rows[rows.len() - 2] == mark;
+                assert!(sent.iter().all(is_free), "{rows:?}: {sent:?}");
+                assert!(!last_has_mark || sent.is_empty(), "{rows:?}: {sent:?}");
+            }
+        }
     }
 
     #[test]

@@ -858,6 +858,44 @@ fn doubts_a_frequency_below_any_column_that_needs_more() {
     }
 }
 
+/// The check box of a form is a line of its own, and can stand beside any line of an instruction.
+#[test]
+fn doubts_a_value_that_a_check_box_parts() {
+    for mark in ["☐", "☑", "○", "\u{FFFD}"] {
+        for (first, second) in [
+            ("Take one tablet of aspirin 81", "mg with breakfast"),
+            ("Take 1 tablet twice", "a day"),
+            ("Take 1 tablet every", "6 hours"),
+            ("Return 03/04/", "2026"),
+        ] {
+            let found = spanish(&[first, mark, second]);
+            let is_unclear =
+                |value: Option<&(String, String)>| value.is_some_and(|v| v.1 == UNCLEAR);
+            assert!(is_unclear(found[0].last()), "{first} / {second}: {found:?}");
+            assert!(
+                is_unclear(found[2].first()),
+                "{first} / {second}: {found:?}"
+            );
+        }
+        let found = spanish(&["Take 1 tablet BID.", mark, "Take 1 tablet TID."]);
+        assert_eq!(found[0][1].1, "dos veces al día");
+        assert_eq!(found[2][1].1, "tres veces al día");
+        let found = table(&["Aspirin | take 81", mark, "mg with food"]);
+        assert!(found[0].contains(&("81".to_string(), true)), "{found:?}");
+        // Two columns. The value goes on in its own column.
+        for (first, second) in [
+            ("take it 2", "to 3 times daily"),
+            ("aspirin 81", "mg with breakfast"),
+        ] {
+            let above = format!("{first} | For questions about");
+            let below = format!("{second} | your medicines, call");
+            let found = table(&[&above, mark, &below]);
+            assert!(found[0].last().is_some_and(|value| value.1), "{found:?}");
+            assert!(found[2][0].1, "{found:?}");
+        }
+    }
+}
+
 /// PDFium stores a cell with one character, such as the number of refills, as a line of its own.
 #[test]
 fn doubts_a_frequency_a_few_lines_below_an_open_column() {

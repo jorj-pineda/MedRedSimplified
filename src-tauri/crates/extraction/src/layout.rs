@@ -728,7 +728,9 @@ pub struct ReadLine {
 /// stand beside many lines that have nothing to do with it.
 const TALLEST_FIELD: f32 = 2.5;
 
-/// Adds what each form field shows, on lines of its own after the text of the same row.
+/// Adds what each form field shows, on lines of its own after the text of the same row. Check boxes
+/// come before it if all of them are on its left, as on the page. After it, a box would stand right
+/// above the next instruction.
 ///
 /// Nearness does not show which label a field belongs to: it can be on either side, above, or in
 /// another column. So this never joins a value or a box with other text. Their positions stay
@@ -745,9 +747,26 @@ pub fn add_fields(lines: Vec<ReadLine>, mut fields: Vec<Field>) -> (Vec<ReadLine
     let mut new_lines: Vec<Vec<ReadLine>> = (0..=lines.len()).map(|_| Vec::new()).collect();
     let mut changed_rows: Vec<Bounds> = Vec::new();
     let places: Vec<Bounds> = fields.iter().filter_map(|field| field.area).collect();
+    let boxes: Vec<Bounds> = fields
+        .iter()
+        .filter(|field| matches!(field.value, FieldValue::Mark(_)))
+        .filter_map(|field| field.area)
+        .collect();
+    let is_before_text = |area: Bounds| {
+        let in_row = |other: &&Bounds| share_a_row(**other, area);
+        let text = areas.iter().filter(in_row).map(|line| line.left);
+        let text = text.fold(f32::INFINITY, f32::min);
+        boxes.iter().filter(in_row).all(|other| other.right <= text)
+    };
     for Field { value, area } in fields {
         let is_box = matches!(value, FieldValue::Mark(_));
         let place = area.and_then(|area| {
+            if is_box && is_before_text(area) {
+                let first = areas.iter().position(|line| share_a_row(*line, area));
+                if first.is_some() {
+                    return first;
+                }
+            }
             let in_row = areas.iter().rposition(|line| share_a_row(*line, area));
             let below = areas.iter().position(|line| middle(*line) < middle(area));
             in_row.map(|line| line + 1).or(below)
