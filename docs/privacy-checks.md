@@ -1,0 +1,38 @@
+# Traces that the app leaves
+
+This test looks for text of a document outside the app, on a Mac. It ran on 2026-12-27 with a development build. The release needs its own test in [Phase 6](../roadmap.md#phase-6-evaluation-on-synthetic-data).
+
+## Result
+
+The search found no text of the document in the files that changed, in the crash reports, or in the system log. No process of the app sent or received data over the network.
+
+| What happened to the app          | Files with text of the document | Crash report with text | Network connections |
+| --------------------------------- | ------------------------------- | ---------------------- | ------------------- |
+| It quit                           | None                            | No report              | None                |
+| It crashed                        | None                            | No                     | None                |
+| The process of its window crashed | None                            | No                     | None                |
+
+When the window process crashed, the reader and the model processes also ended. The app kept running without the document.
+
+## Method
+
+- The app was a packaged release build of commit `0f14b1f`, with its own name and data folder. Two temporary changes made it open a PDF on its own and start in Spanish. They are not in the repository.
+- The PDF was invented, with rare names in the text and in the file name. The app opened it and loaded the 5.2 GB Gemma model to translate it. The test did not look at the window, so it does not show that the translation finished.
+- After each run, a script searched every file that had changed for these names and for one dose, in UTF-8 and UTF-16. It searched the temporary folders, the log and cache folders of the Mac, and most of the user's `Library` folder. In an extra run, it found a file with one of the names that was put there on purpose.
+- The system log had one line with the name of the file. It came from the setting that told the test build which PDF to open.
+- The script listed the open files and connections of all six processes again and again during each run, including those of WebKit. In another run, macOS counted the bytes of each process for the whole run. It counted a small download that ran at the same time, and nothing for the app.
+
+## What the app writes
+
+- The path of the model file, and the language that the reader chooses.
+- WebKit writes two small databases for websites, and macOS keeps compiled graphics programs. Neither had text of the document.
+
+## Not tested
+
+- **The file picker.** The PDF opened as if the reader had dropped it. macOS may remember the folder that the reader chose last.
+- **Memory that macOS writes to the disk**, and backups.
+- **Compressed or encrypted files.** The search finds only plain text.
+- **Files that existed only for a moment**, and the folders of other sandboxed apps.
+- **The contents of network packets.** macOS counted no bytes for the app's own processes. A system service that acts for the app would not show up there.
+- **Stopping while a file opens, and replacing a document.**
+- **Windows.**

@@ -97,7 +97,7 @@ Develop these independently. Leave unqualified controls and processing paths dis
 Freeze the candidate after the required paths and any included options are integrated. Use the [sealed evaluation procedure](docs/evaluation.md) only now.
 
 - [ ] Record human review, per-language results, omissions and fallback rates for the complete reader. Resolve every failed requirement or exclude the affected option and retest.
-- [ ] Run the packaged app offline and capture traffic during processing with networking available. Verify no document-related traffic or telemetry. Inspect logs, crash reports, temporary files and backups after close, replacement, cancellation and crashes. Clear memory where possible and document limits.
+- [ ] Run the packaged app offline and capture traffic during processing with networking available. Verify no document-related traffic or telemetry. Inspect logs, crash reports, temporary files and backups after close, replacement, cancellation and crashes. Clear memory where possible and document limits. A [first check on a Mac](docs/privacy-checks.md) with a development build found no traces. Repeat it with the candidate.
 - [ ] Repeat hardware tests on both platforms with all shipping components. Publish supported configurations and exclusions. Write SECURITY.md with the threat model, evidence, platform differences and private reporting instructions.
 
 ## Phase 7: Publish v0.1
