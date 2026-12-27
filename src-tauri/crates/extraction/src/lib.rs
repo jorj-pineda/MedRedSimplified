@@ -42,12 +42,14 @@ pub struct Page {
     /// same as two tests.
     pub lines: Vec<Line>,
     /// Areas that a person must read on the page itself: scans, pictures, handwriting, drawn check
-    /// boxes, comments, text that is covered, too pale, or crossed out, and rows with a filled form
-    /// field before other text, because their lines have another order. This is one box for the
-    /// whole page if the page has no visible text, or if the app cannot check it. A blank page has
-    /// none. Logos and other drawings count too. An area can miss small marks, and marks on top of
-    /// text.
+    /// boxes, comments, and text that is covered, too pale, or crossed out. This is one box for the whole page
+    /// if the page has no visible text, or if the app cannot check it. A blank page has none. Logos
+    /// and other drawings count too. An area can miss small marks, and marks on top of text.
     pub unread: Vec<Bounds>,
+    /// Rows of a form with text to the right of a filled field. The lines have another order there
+    /// than the page, but nothing is missing. If a page has more than 100, this is one box around
+    /// them.
+    pub changed_rows: Vec<Bounds>,
 }
 
 pub struct Line {
@@ -323,7 +325,7 @@ fn read_page(
     let rules: Option<Vec<Rule>> = rules.map(|rules| rules.iter().map(place).collect());
     let notes = read_notes(page, page_turns != 0)
         .map(|notes| notes.iter().map(|area| drawn.area(*area)).collect());
-    let mut unread = unread::find_unread(Shown {
+    let unread = unread::find_unread(Shown {
         drawing,
         size: (width, height),
         lines: &lines,
@@ -354,10 +356,8 @@ fn read_page(
             token.hidden = true;
         }
     }
-    unread.areas.extend(changed_rows);
-    if unread.areas.len() > unread::MOST_AREAS {
-        unread.areas = unread
-            .areas
+    if changed_rows.len() > unread::MOST_AREAS {
+        changed_rows = changed_rows
             .into_iter()
             .reduce(Bounds::union)
             .into_iter()
@@ -368,6 +368,7 @@ fn read_page(
         height,
         lines,
         unread: unread.areas,
+        changed_rows,
     })
 }
 

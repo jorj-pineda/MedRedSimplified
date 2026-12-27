@@ -63,7 +63,7 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let has_hidden_text: Vec<bool> = pages.iter_mut().map(remove_hidden_text).collect();
     let segments = segments::split(&pages);
     // After `split`, because an unread area also keeps the lines near it in the original.
-    pages.iter_mut().for_each(time_tables::mark);
+    pages.iter_mut().for_each(add_outlines);
 
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
@@ -202,6 +202,13 @@ fn image_box(page: &Page, area: &Bounds) -> ImageBox {
     }
 }
 
+/// Adds places with readable text that a person must still check on the page, because the order of
+/// the lines or the columns is lost.
+pub fn add_outlines(page: &mut Page) {
+    time_tables::mark(page);
+    page.unread.append(&mut page.changed_rows);
+}
+
 /// The parts of the unread areas that are on the page image.
 fn unread_boxes(page: &Page) -> Vec<ImageBox> {
     let on_page = page.unread.iter().map(|area| Bounds {
@@ -286,6 +293,7 @@ mod tests {
             height: 792.0,
             lines,
             unread: Vec::new(),
+            changed_rows: Vec::new(),
         }
     }
 
@@ -325,6 +333,7 @@ mod tests {
             area(459.0, -40.0, 700.0, 198.0),
             area(700.0, 100.0, 800.0, 200.0),
         ];
+        page.changed_rows = vec![area(0.0, 0.0, 306.0, 198.0)];
         let image_box = |left, top, width, height| ImageBox {
             left,
             top,
@@ -337,8 +346,19 @@ mod tests {
                 image_box(0.25, 0.5, 0.25, 0.25),
                 image_box(0.0, 0.0, 0.5, 0.25),
                 image_box(0.75, 0.75, 0.25, 0.25),
+                image_box(0.0, 0.75, 0.5, 0.25),
             ]
         );
+    }
+
+    #[test]
+    fn translates_a_line_that_only_has_an_outline() {
+        let mut page = page(vec![line("Rest in bed today.")]);
+        let on_line = page.lines[0].tokens[0].bounds;
+        page.changed_rows = vec![on_line];
+        let view = page_views(vec![page]).remove(0);
+        assert_eq!(view.unread.len(), 1);
+        assert!(view.segments[0].can_translate);
     }
 
     #[test]

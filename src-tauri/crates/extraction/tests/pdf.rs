@@ -1602,7 +1602,7 @@ fn marks_a_row_with_text_after_a_filled_field() {
         (hidden, vec![first], vec![]),
     ] {
         let pages = read(&pdf_with_annotations(text, &fields));
-        check_unread(&format!("{text} {fields:?}"), &pages[0], &expected);
+        check_changed_rows(&format!("{text} {fields:?}"), &pages[0], &expected);
     }
 
     // The lines beside a tall box for notes have nothing to do with it.
@@ -1615,11 +1615,11 @@ fn marks_a_row_with_text_after_a_filled_field() {
     let filled = notes("430 600 580 760", "/V(Ask about pain)");
     for notes in [&empty, &filled] {
         let pages = read(&pdf_with_annotations(&beside, &[first, second, notes]));
-        check_unread("notes on the right", &pages[0], &[whole_row]);
+        check_changed_rows("notes on the right", &pages[0], &[whole_row]);
     }
     let filled = notes("54 700 300 760", "/V(Ask about pain)");
     let pages = read(&pdf_with_annotations(notes_left, &[&filled]));
-    check_unread("notes on the left", &pages[0], &[]);
+    check_changed_rows("notes on the left", &pages[0], &[]);
 }
 
 #[test]
@@ -1641,8 +1641,8 @@ fn counts_very_many_rows_as_one_area() {
         let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
         read(&pdf_with_annotations(&text, &fields)).remove(0)
     };
-    assert_eq!(read_rows(100).unread.len(), 100);
-    check_unread("101 rows", &read_rows(101), &[[54.0, 79.0, 262.0, 785.0]]);
+    assert_eq!(read_rows(100).changed_rows.len(), 100);
+    check_changed_rows("101 rows", &read_rows(101), &[[54.0, 79.0, 262.0, 785.0]]);
 }
 
 #[test]
@@ -1780,10 +1780,18 @@ fn puts_a_field_after_its_row_in_any_drawing_order() {
     assert_eq!(text_of(&pages), ["Footer", "Dose:", "5 mg"]);
 }
 
-/// Checks that each area is within 3 points of the expected one: left, bottom, right, top.
+fn check_changed_rows(name: &str, page: &Page, expected: &[[f32; 4]]) {
+    assert!(page.unread.is_empty(), "{name}: nothing is missing");
+    check_areas(name, &page.changed_rows, expected);
+}
+
 fn check_unread(name: &str, page: &Page, expected: &[[f32; 4]]) {
-    let areas: Vec<[f32; 4]> = page
-        .unread
+    check_areas(name, &page.unread, expected);
+}
+
+/// Checks that each area is within 3 points of the expected one: left, bottom, right, top.
+fn check_areas(name: &str, areas: &[Bounds], expected: &[[f32; 4]]) {
+    let areas: Vec<[f32; 4]> = areas
         .iter()
         .map(|area| [area.left, area.bottom, area.right, area.top])
         .collect();

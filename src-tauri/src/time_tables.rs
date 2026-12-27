@@ -297,6 +297,7 @@ mod tests {
             height: 792.0,
             lines: lines.collect(),
             unread: Vec::new(),
+            changed_rows: Vec::new(),
         }
     }
 

@@ -618,6 +618,7 @@ pub mod tests {
             height: 2000.0,
             lines: page(rows),
             unread: Vec::new(),
+            changed_rows: Vec::new(),
         };
         pages.iter().map(page).collect()
     }
@@ -675,6 +676,9 @@ pub mod tests {
             right: 950.0,
             top,
         };
+        // A row with its lines in another order is not missing anything.
+        pages[0].changed_rows = vec![area(word.bottom, word.top)];
+        assert_eq!(sent_from(&pages).len(), 3);
         pages[0].unread = vec![area(word.bottom, word.top)];
         assert_eq!(sent_from(&pages), [rows[0], rows[8]]);
 
