@@ -7,6 +7,7 @@
 
 use extraction::{Bounds, Page};
 
+use crate::segments::{is_in, words};
 use crate::time_tables::{Cell, height, middle, rows, union};
 
 /// A name can have three lines.
@@ -14,6 +15,14 @@ const MOST_LINES_BELOW: usize = 2;
 
 /// The distance between two lines of a cell, compared with the height of the text.
 const WIDEST_LINE_GAP: f32 = 1.8;
+
+/// What can stand beside a result.
+const FLAGS: &str = "h l hh ll a aa high low abn abnormal critical";
+
+const LIMITS: [char; 4] = ['<', '>', '≤', '≥'];
+
+/// A line that starts with one of these is about the result, and is not a part of a name.
+const NOTES: &str = "final preliminary corrected status note comment";
 
 /// Where the rows are, with the lines that can belong to them.
 pub fn find(page: &Page) -> Vec<Bounds> {
@@ -44,25 +53,43 @@ pub fn find(page: &Page) -> Vec<Bounds> {
 
 /// The result of a row: a number in a cell of its own, with a unit or a range on its right.
 fn result(row: &[Cell]) -> Option<&Cell> {
-    let is_unit_or_range = |cell: &Cell| {
-        let has_digit = cell.text.contains(|c: char| c.is_ascii_digit());
-        cell.text.contains(['/', '%'])
-            || has_digit && cell.text.contains(['-', '–', '<', '>', '≤', '≥'])
-    };
     let number = row.iter().position(is_number)?;
-    let is_lab_row = row.len() > 2 && row[number + 1..].iter().any(is_unit_or_range);
+    let mut right = row[number + 1..].iter();
+    let is_lab_row = right.any(|cell| is_unit(&cell.text) || is_range(&cell.text));
     is_lab_row.then_some(&row[number])
 }
 
-/// "104", "<0.01", and "104 H".
+/// "104", "<0.01", "104 H", and "52 L mL/min/", but not "1 tablet" or "9:00 AM".
 fn is_number(cell: &Cell) -> bool {
     let mut words = cell.text.split(' ');
     let first = words.next().unwrap_or_default();
-    let number = first.trim_start_matches(['<', '>', '≤', '≥']);
-    let is_part = |c: char| c.is_ascii_digit() || ".,:".contains(c);
-    number.starts_with(|c: char| c.is_ascii_digit())
-        && number.chars().all(is_part)
-        && words.count() <= 1
+    parse(first.trim_start_matches(LIMITS)).is_some()
+        && words.all(|word| is_in(FLAGS, &word.to_lowercase()) || is_unit(word))
+}
+
+/// "mg/dL", "10^3/uL", and "% of total", but not "05/01/2026".
+fn is_unit(text: &str) -> bool {
+    text.starts_with('%') || text.contains('/') && text.contains(char::is_alphabetic)
+}
+
+/// "70-99", "<5.7", and "> OR = 60", but not the phone number "555-1234".
+fn is_range(text: &str) -> bool {
+    if text.starts_with(LIMITS) {
+        return text.contains(|c: char| c.is_ascii_digit());
+    }
+    let Some((low, high)) = text.split_once(['-', '–']) else {
+        return false;
+    };
+    let (low, high) = (low.trim(), high.trim());
+    let is_phone = low.len() == 3 && high.len() == 4 && !high.contains('.');
+    let numbers = parse(low).zip(parse(high));
+    !is_phone && numbers.is_some_and(|(low, high)| low < high)
+}
+
+fn parse(number: &str) -> Option<f32> {
+    let is_digits = number.starts_with(|c: char| c.is_ascii_digit());
+    let number = number.replace(',', "");
+    number.parse().ok().filter(|_| is_digits)
 }
 
 fn is_near(above: &[Cell], below: &[Cell]) -> bool {
@@ -70,8 +97,8 @@ fn is_near(above: &[Cell], below: &[Cell]) -> bool {
     distance < WIDEST_LINE_GAP * height(&above[0].area)
 }
 
-/// Each cell starts below a cell of the row, and looks like it. Text
-/// below the result, such as "PENDING", is a result of its own.
+/// Each cell starts below a cell of the row, and looks like it. Text below
+/// the result, such as "PENDING", is a result of its own.
 fn are_parts(page: &Page, row: &[Cell], result: &Cell, below: &[Cell]) -> bool {
     let is_below_result =
         |cell: &Cell| cell.area.left < result.area.right && result.area.left < cell.area.right;
@@ -80,7 +107,9 @@ fn are_parts(page: &Page, row: &[Cell], result: &Cell, below: &[Cell]) -> bool {
             && is_bold(page, other) == is_bold(page, cell)
     };
     let is_part = |cell: &Cell| cell_above(row, cell).is_some_and(|other| looks_like(cell, other));
-    !below.iter().any(is_below_result) && below.iter().all(is_part)
+    let first = words(&below[0].text).next();
+    let is_note = first.is_some_and(|word| is_in(NOTES, &word));
+    !is_note && !below.iter().any(is_below_result) && below.iter().all(is_part)
 }
 
 /// The rest of a cell can be indented a little.
@@ -168,6 +197,31 @@ CREATININE, RANDOM   92             mg/dL       20-320
    URINE",
         );
         assert_eq!(marked(&indented), ["CREATININE,", "URINE"]);
+        // The flag and the unit are in the same cell as the result.
+        let one_cell = page(
+            "\
+EGFR, CALCULATED     1,052 L mL/min/  >60
+FROM CYSTATIN",
+        );
+        assert_eq!(marked(&one_cell), ["EGFR,", "FROM"]);
+        let other_rows = page(
+            "\
+INR, POINT           1.1            0.9-1.2
+OF CARE
+D-DIMER, HIGH        <0.27          mg/L
+SENSITIVITY
+HEMATOCRIT,          35.2           %
+SPUN",
+        );
+        let all = [
+            "INR,",
+            "OF",
+            "D-DIMER,",
+            "SENSITIVITY",
+            "HEMATOCRIT,",
+            "SPUN",
+        ];
+        assert_eq!(marked(&other_rows), all);
         // The value stands beside the unit, and the name is on the line above.
         let name_above = page(
             "\
@@ -207,8 +261,26 @@ PHOSPHATASE          128     H      U/L         Adults: 40-120
 Metformin 500 mg     1 tablet       2 times a day
 with food",
             "\
+Metformin 500 mg     1 tablet       05/01/2026
+Take with food",
+            "\
 Heparin              2 or 3 pumps   10 units/hour
 with a pump",
+            "\
+05/10/2026           9:00 AM        Cardiology    555-0100
+Arrive early",
+            "\
+Cardiology           2              555-1234
+Second floor",
+            "\
+Office visit         1              04/03/2026    $95.00
+Paid in full",
+            "\
+Clinic               3              10-2
+Room",
+            "\
+SODIUM               138            mmol/L        135-146
+Final result",
         ] {
             let table = page(text);
             assert!(marked(&table).is_empty(), "{text}");
