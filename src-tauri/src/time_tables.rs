@@ -16,6 +16,11 @@ const TIMES_OF_DAY: &str = "morning noon midday afternoon evening night bedtime 
 const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday \
     mon tue tues wed thu thur thurs fri sat sun";
 
+/// The first cell of a visit, or of the heading above visits. It can also be a day or a full date.
+const VISITS: &str = "date day time when \
+    january february march april may june july august september october november december \
+    jan feb mar apr jun jul aug sep sept oct nov dec";
+
 /// A longer cell is a sentence, such as "Take it in the morning with food".
 const MOST_HEADING_WORDS: usize = 4;
 
@@ -140,6 +145,7 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         if gap > WIDEST_ROW_GAP * height(&row[0].area)
             || is_next_part
             || self::columns(row).is_some()
+            || is_visit(row)
         {
             break;
         }
@@ -148,8 +154,10 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
             table.has_empty_cell |= doses < columns.len();
         }
         widest_gap = widest_gap.max(gap);
-        is_name_above = has_name && doses == 0;
-        is_sentence_above = is_name_above && row.iter().any(is_below);
+        let is_text = has_name && doses == 0;
+        let has_full_stop = row.iter().any(|cell| cell.text.ends_with('.'));
+        is_name_above = is_text && !has_full_stop;
+        is_sentence_above = is_text && (has_full_stop || row.iter().any(is_below));
     }
     Some(table)
 }
@@ -165,8 +173,26 @@ fn columns(row: &[Cell]) -> Option<Vec<Bounds>> {
         Some(days)
     } else {
         // With a day beside the times, it is a visit or opening hours.
-        (times.len() > 1 && days.is_empty()).then_some(times)
+        (times.len() > 1 && !is_visit(row)).then_some(times)
     }
+}
+
+fn is_visit(row: &[Cell]) -> bool {
+    let first = row
+        .iter()
+        .min_by(|a, b| a.area.left.total_cmp(&b.area.left));
+    first.is_some_and(|cell| {
+        // "07/30/2026", but not the strength "5/325"
+        let word = cell.text.split(' ').next().unwrap_or_default();
+        let is_date = word.starts_with(|c: char| c.is_ascii_digit())
+            && word
+                .split(['/', '-'])
+                .filter(|part| !part.is_empty())
+                .count()
+                == 3;
+        let word = words(&cell.text).next().unwrap_or_default();
+        is_date || is_in(VISITS, &word) || is_in(DAYS, &word)
+    })
 }
 
 fn has_time(cell: &Cell, kind: &str) -> bool {
@@ -328,6 +354,10 @@ Date              Time        Who
             // A name with three lines, and a complete row after the other one.
             "Medicine     Morning     Night\nMetoprolol\nsuccinate\n25 mg        1 tab",
             "Medicine     Morning     Night\nIron         1 tab\nZinc         1 tab       1 tab",
+            // A dose for one day.
+            "Medicine        Morning     Night\nAlendronate     Sunday",
+            // A name that goes on with two strengths.
+            "Medicine     Morning     Night\nHydrocodone\n5/325 mg     1 tab",
             // A long name with two lines, and a dose beside them.
             "Medicine     Morning     Night\nMetoprolol succinate\n                         1 tab\nIron",
             // A sentence between two rows.
@@ -397,11 +427,18 @@ Date              Time        Who
     fn stops_at_the_text_below_a_table() {
         let below = [
             "Take with food.\nCall us.",
+            "Eat well.\nVisits\nPharmacy     555-0100",
+            "Take with meals and a full glass of water\nVisits\nPharmacy     555-0100",
             "Take with meals and water.\nCall us.",
             "Take with meals and a full glass of water.\n\n             Page 1",
             "Take with meals and a full glass of water.\nVisits\nDate         Time\n07/30/2026   Noon",
             "Take with meals and a full glass of water.\n\nPharmacy     555-0100",
             "Take these with meals and a full glass of water.\nCall us.",
+            "Take with food.\n             Page 1",
+            "Take with food\nVisits\nDate         Time     Who\n07/30/2026   Noon     Dr. Sample",
+            "Visits\n07/30/2026   Noon",
+            "Visits\nJuly 30      Noon",
+            "Visits\nThursday     Noon",
             "\nNext steps\nCall us with any questions about your medicines.",
         ];
         for text in below {
@@ -429,7 +466,8 @@ Date              Time        Who
             "Medicine     AM     PM\nAspirin      1      1\nIbuprofen\n\n             Page 1",
             "Aspirin     1 tablet in the morning with food     2 tablets at bedtime with food\nIron        1 tab",
             "Morning care     Evening care\nBrush teeth      Brush teeth\nWalk\n\nCall us if you feel dizzy.",
-            "Monday - Friday     8 AM     5 PM\nSunday              Closed",
+            "Monday - Friday     8 AM     5 PM\nHolidays            Closed",
+            "07/30/2026     9 AM     9:30 AM\n08/05/2026     Call us",
             "Date         Time      Who\nMon 6/8      9 AM      Dr. Sample\nTue 6/9      10 AM     Dr. Example\n\nBring a list of your medicines.",
         ];
         for text in others {
