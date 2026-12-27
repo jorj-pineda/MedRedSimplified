@@ -882,6 +882,17 @@ fn doubts_a_value_that_a_check_box_parts() {
         assert_eq!(found[2][1].1, "tres veces al día");
         let found = table(&["Aspirin | take 81", mark, "mg with food"]);
         assert!(found[0].contains(&("81".to_string(), true)), "{found:?}");
+        // Two columns. The value goes on in its own column.
+        for (first, second) in [
+            ("take it 2", "to 3 times daily"),
+            ("aspirin 81", "mg with breakfast"),
+        ] {
+            let above = format!("{first} | For questions about");
+            let below = format!("{second} | your medicines, call");
+            let found = table(&[&above, mark, &below]);
+            assert!(found[0].last().is_some_and(|value| value.1), "{found:?}");
+            assert!(found[2][0].1, "{found:?}");
+        }
     }
 }
 

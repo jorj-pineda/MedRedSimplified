@@ -139,31 +139,30 @@ fn cells(lines: &[TextLine]) -> Vec<Cell<'_>> {
     cells
 }
 
-/// Pairs of cells where a value could go on: one after the other, the same column of the next line,
-/// and the lines around a mark, such as a check box beside an instruction with two lines.
+/// Pairs of cells where a value could go on: one after the other, and the same column of the next
+/// line. A line without words does not count, such as the check box beside an instruction with two
+/// lines.
 fn neighbors(cells: &[Cell]) -> Vec<(usize, usize)> {
     let mut pairs: Vec<(usize, usize)> = (1..cells.len()).map(|cell| (cell - 1, cell)).collect();
-    let first_of = |line: usize| cells.partition_point(|cell| cell.line < line);
-    for (index, cell) in cells.iter().enumerate() {
-        let column = index - first_of(cell.line);
-        let below = first_of(cell.line + 1) + column;
-        if below > index + 1 && cells.get(below).is_some_and(|b| b.line == cell.line + 1) {
-            pairs.push((index, below));
-        }
-    }
-    // The last cell of the last line with words.
-    let mut last = None;
-    let mut first = 0;
+    let mut start = 0;
+    let mut above = 0..0;
     for line in cells.chunk_by(|a, b| a.line == b.line) {
-        if line
+        let here = start..start + line.len();
+        start = here.end;
+        if !line
             .iter()
             .any(|cell| cell.text.contains(char::is_alphanumeric))
         {
-            pairs.extend(last.map(|last| (last, first)));
-            last = Some(first + line.len() - 1);
+            continue;
         }
-        first += line.len();
+        if !above.is_empty() {
+            pairs.push((above.end - 1, here.start));
+            pairs.extend(above.zip(here.clone()));
+        }
+        above = here;
     }
+    pairs.sort_unstable();
+    pairs.dedup();
     pairs
 }
 
