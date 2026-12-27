@@ -10,7 +10,7 @@ use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 use crate::segments::{self, Segment};
-use crate::time_tables;
+use crate::{time_tables, wrapped_cells};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -206,6 +206,8 @@ fn image_box(page: &Page, area: &Bounds) -> ImageBox {
 /// the lines or the columns is lost.
 pub fn add_outlines(page: &mut Page) {
     time_tables::mark(page);
+    let wrapped = wrapped_cells::find(page);
+    page.unread.extend(wrapped);
     page.unread.append(&mut page.changed_rows);
 }
 

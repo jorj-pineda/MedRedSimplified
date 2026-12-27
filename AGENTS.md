@@ -95,8 +95,8 @@ Items marked "planned" do not exist yet.
 │   │                     and the line that each part depends on, doses.rs, which finds the lines about a medicine that do not
 │   │                     say if the reader still takes it, translation.rs, which loads the model and sends each verified
 │   │                     translation, closing.rs, which asks before the window closes, time_tables.rs, which marks tables that
-│   │                     lose their times as text, and development.rs, a test that reports what the reader finds in the
-│   │                     development documents
+│   │                     lose their times as text, wrapped_cells.rs, which marks lab rows where a name or unit goes on after
+│   │                     the row, and development.rs, a test that reports what the reader finds in the development documents
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
