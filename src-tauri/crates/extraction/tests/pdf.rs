@@ -2473,6 +2473,76 @@ fn hides_words_that_the_page_does_not_clearly_show() {
             "Take 5 mg daily � � � �",
         ),
         (
+            "a shadow that is stored after the whole line",
+            "BT /F1 10 Tf 0.7 g 1 0 0 1 55 599 Tm (Take) Tj 1 0 0 1 80 599 Tm (Warfarin) Tj 1 0 0 1 121 599 Tm (15) Tj 1 0 0 1 135 599 Tm (mg) Tj 1 0 0 1 152 599 Tm (daily) Tj 1 0 0 1 176 599 Tm (with) Tj 1 0 0 1 197 599 Tm (food) Tj
+            0 g 1 0 0 1 54 600 Tm (Take) Tj 1 0 0 1 79 600 Tm (Warfarin) Tj 1 0 0 1 120 600 Tm (15) Tj 1 0 0 1 134 600 Tm (mg) Tj 1 0 0 1 151 600 Tm (daily) Tj 1 0 0 1 175 600 Tm (with) Tj 1 0 0 1 196 600 Tm (food) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take Take Warfarin Warfarin � mg mg daily daily with with food food",
+        ),
+        (
+            "clear equal digits in narrow slanted text that is stored one by one",
+            "BT 0 g /F1 10 Tf .8 0 .3 1 54 600 Tm (Take ) Tj 1 0 0 1 0 0 Tm .8 0 .3 1 74 600 Tm (5) Tj .8 0 .3 1 78.45 600 Tm (5) Tj
+            .8 0 .3 1 82.9 600 Tm (5) Tj .8 0 .3 1 89.6 600 Tm (mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take 555 mg",
+        ),
+        (
+            "clear equal digits in narrow slanted text on a sideways line",
+            "BT 0 g /F1 10 Tf 0 .8 -1 .3 300 500 Tm (5) Tj 0 .8 -1 .3 300 504.45 Tm (5) Tj
+            0 .8 -1 .3 300 511 Tm (mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 55 mg",
+        ),
+        (
+            "a shadow of words that stand far apart",
+            "BT /F1 10 Tf 0.7 g 1 0 0 1 55 599 Tm (Take) Tj 1 0 0 1 85 599 Tm (Warfarin) Tj 1 0 0 1 135 599 Tm (15) Tj 1 0 0 1 155 599 Tm (mg) Tj 1 0 0 1 175 599 Tm (daily) Tj 1 0 0 1 205 599 Tm (with) Tj 1 0 0 1 235 599 Tm (food) Tj
+            0 g 1 0 0 1 54 600 Tm (Take) Tj 1 0 0 1 84 600 Tm (Warfarin) Tj 1 0 0 1 134 600 Tm (15) Tj 1 0 0 1 154 600 Tm (mg) Tj 1 0 0 1 174 600 Tm (daily) Tj 1 0 0 1 204 600 Tm (with) Tj 1 0 0 1 234 600 Tm (food) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take Take Warfarin Warfarin � mg mg daily daily with with food food",
+        ),
+        (
+            "a shadow on a sideways line",
+            "BT /F1 10 Tf 0.7 g 0 1 -1 0 299 301 Tm (Take) Tj 0 1 -1 0 299 331 Tm (Warfarin) Tj 0 1 -1 0 299 381 Tm (15) Tj 0 1 -1 0 299 401 Tm (mg) Tj 0 1 -1 0 299 421 Tm (daily) Tj 0 1 -1 0 299 451 Tm (with) Tj 0 1 -1 0 299 481 Tm (food) Tj
+            0 g 0 1 -1 0 300 300 Tm (Take) Tj 0 1 -1 0 300 330 Tm (Warfarin) Tj 0 1 -1 0 300 380 Tm (15) Tj 0 1 -1 0 300 400 Tm (mg) Tj 0 1 -1 0 300 420 Tm (daily) Tj 0 1 -1 0 300 450 Tm (with) Tj 0 1 -1 0 300 480 Tm (food) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take Take Warfarin Warfarin � mg mg daily daily with with food food",
+        ),
+        (
+            "a shadow of words with spaces",
+            "BT /F1 10 Tf 0.7 g 1 0 0 1 55 599 Tm (Take ) Tj 1 0 0 1 80 599 Tm (Warfarin ) Tj 1 0 0 1 121 599 Tm (15 ) Tj 1 0 0 1 135 599 Tm (mg ) Tj 1 0 0 1 152 599 Tm (daily ) Tj 1 0 0 1 176 599 Tm (with ) Tj 1 0 0 1 197 599 Tm (food ) Tj
+            0 g 1 0 0 1 54 600 Tm (Take ) Tj 1 0 0 1 79 600 Tm (Warfarin ) Tj 1 0 0 1 120 600 Tm (15 ) Tj 1 0 0 1 134 600 Tm (mg ) Tj 1 0 0 1 151 600 Tm (daily ) Tj 1 0 0 1 175 600 Tm (with ) Tj 1 0 0 1 196 600 Tm (food ) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take Take Warfarin Warfarin � � mg mg daily daily with with food food",
+        ),
+        (
+            "a clear number in two pieces on a steep line",
+            "BT 0 g /F1 10 Tf .866 .5 -.5 .866 250 400 Tm (10) Tj .866 .5 -.5 .866 259.63 405.56 Tm (0) Tj
+            .866 .5 -.5 .866 264.45 408.34 Tm ( mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 100 mg",
+        ),
+        (
+            "clear equal digits in very narrow slanted text",
+            "BT 0 g /F1 10 Tf .6 0 .3 1 100 600 Tm (5) Tj .6 0 .3 1 103.34 600 Tm (5) Tj
+            .6 0 .3 1 108.5 600 Tm ( mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 55 mg",
+        ),
+        (
+            "a shadow that is two points away to the right and below",
+            "BT /F1 10 Tf 0.7 g 1 0 0 1 56 598 Tm (Take) Tj 1 0 0 1 81 598 Tm (Warfarin) Tj 1 0 0 1 122 598 Tm (5) Tj 1 0 0 1 136 598 Tm (mg) Tj 1 0 0 1 153 598 Tm (daily) Tj 1 0 0 1 177 598 Tm (with) Tj 1 0 0 1 198 598 Tm (food) Tj
+            0 g 1 0 0 1 54 600 Tm (Take) Tj 1 0 0 1 79 600 Tm (Warfarin) Tj 1 0 0 1 120 600 Tm (5) Tj 1 0 0 1 134 600 Tm (mg) Tj 1 0 0 1 151 600 Tm (daily) Tj 1 0 0 1 175 600 Tm (with) Tj 1 0 0 1 196 600 Tm (food) Tj ET"
+                .to_string(),
+            "Take 5 mg daily Take TakeWarfarin � mgmgdaily dailywith withfood food",
+        ),
+        (
+            "a clear decimal point in very narrow slanted text",
+            "BT 0 g /F1 10 Tf .6 0 .3 1 100 600 Tm (1) Tj .6 0 .3 1 103.34 600 Tm (.) Tj .6 0 .3 1 105 600 Tm (5) Tj
+            .6 0 .3 1 108.5 600 Tm ( mg) Tj ET"
+                .to_string(),
+            "Take 5 mg daily 1.5 mg",
+        ),
+        (
             "a new Roman number",
             "BT 0 g /F1 10 Tf 120 600 Td (i tab) Tj ET 1 g 118 597 50 13 re f
             BT 0 g /F1 10 Tf 120 600 Td (i) Tj 2.22 0 Td (i tab) Tj ET"
