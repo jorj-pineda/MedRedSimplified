@@ -406,7 +406,8 @@ fn label(line: &Line) -> Option<u32> {
     }
 }
 
-/// A heading is a short line in larger text, and the line above it is complete.
+/// A heading is a short line in larger text, and the line above it is complete. A large check box is
+/// not a heading.
 fn is_heading(page: &Page, line: usize, body: f32) -> bool {
     let lines = &page.lines;
     let heading = &lines[line];
@@ -416,11 +417,12 @@ fn is_heading(page: &Page, line: usize, body: f32) -> bool {
         let gap = bottom(above) - bottom(heading);
         is_finished(above)
             || is_table_row(above)
-            || is_large(above) && line == 1
+            || is_large(above) && line == 1 && !is_lone_check_box(above)
             || starts_item(above) && gap > 1.5 * height(heading)
     });
     is_measured(page, heading)
         && is_large(heading)
+        && !is_lone_check_box(heading)
         && heading.tokens.len() <= 8
         && !has_wide_gap(heading)
         && !continues(heading)
@@ -760,6 +762,26 @@ pub mod tests {
             ];
             let sent = sent_from(&layout(&[&rows]));
             assert_eq!(sent, ["Eat fruit.", "Drink water."]);
+        }
+        // A large box is not a heading, and neither is the instruction beside it.
+        for mark in ["#☑", "#☐"] {
+            for rows in [
+                &[
+                    "#Wash your hands.",
+                    mark,
+                    "@1865 Walk around the house.",
+                    "@1845 Call the office with questions.",
+                ][..],
+                &[
+                    mark,
+                    "@1885 #Walk around the house",
+                    "@1850 Call the office with any questions about your care.",
+                ],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                let is_boxed = |text: &String| text.starts_with("Walk");
+                assert!(!sent.iter().any(is_boxed), "{rows:?}: {sent:?}");
+            }
         }
         // A heading below the last box is free too.
         let rows = ["Eat fruit and rice.", "☐", "@1840 #Wound care"];
