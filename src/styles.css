@@ -278,7 +278,8 @@ progress {
   font-style: italic;
 }
 
-.no-place {
+.no-place,
+.line-note {
   display: block;
   padding-inline-start: 0.75rem;
   border-inline-start: 4px solid var(--unclear);

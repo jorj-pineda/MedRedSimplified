@@ -137,6 +137,16 @@ export function PageView({ document, index, text }: Props) {
                             {` ${words?.notTranslated}`}
                           </span>
                         )}
+                        {page.unreadLines.includes(start + number) && (
+                          <span className="line-note" lang={text.language}>
+                            {text.unreadLine}
+                          </span>
+                        )}
+                        {page.mixedLines.includes(start + number) && (
+                          <span className="line-note" lang={text.language}>
+                            {text.mixedLine}
+                          </span>
+                        )}
                       </p>
                     ))}
                     {spanish && (
@@ -200,6 +210,7 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
     lines.some((line) => line.includes(unknownCharacter)) &&
       text.unknownCharacter,
     page.hasHiddenText && text.hiddenText,
+    page.isUnread && text.unreadPage,
     page.unread.length > 0 &&
       [text.unreadAreas, !imageFailed && text.unreadAreasMarked]
         .filter(Boolean)

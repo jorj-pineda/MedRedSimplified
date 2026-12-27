@@ -41,6 +41,14 @@ export type Strings = {
   unreadAreas: string;
   /** Comes after `unreadAreas` when the page image is there. */
   unreadAreasMarked: string;
+  /** Pages are numbers such as "1, 3–5". */
+  pagesWithUnreadAreas: (pages: string) => string;
+  unreadPages: (pages: string) => string;
+  unreadPage: string;
+  /** Stands below a line with words that an unread area covers. */
+  unreadLine: string;
+  /** Stands below a line with words that may not belong together. */
+  mixedLine: string;
   errors: Record<OpenError, string>;
   /** Null in English, because the app does not translate into English. */
   translation: TranslationStrings | null;
@@ -120,6 +128,16 @@ export const strings: Record<Language, Strings> = {
     unreadAreas:
       "The app could not read some parts of this page, such as pictures. Check them on the original page.",
     unreadAreasMarked: "They have a dashed outline on the page image.",
+    pagesWithUnreadAreas: (pages) =>
+      `Pages with something that the app could not read: ${pages}. Check each place on the original page: it may be only a logo, or it may be an instruction.`,
+    unreadPages: (pages) =>
+      `Pages that the app could not read or check: ${pages}. Read the original, or ask your care team.`,
+    unreadPage:
+      "The app could not check this page. The text here may be wrong or incomplete. Read the original page, or ask your care team.",
+    unreadLine:
+      "The page shows something here that the app could not read. Read this line on the original page, or ask your care team.",
+    mixedLine:
+      "Some words on this line may not belong together. Check the original page.",
     errors: {
       moreThanOneFile: "Open one file at a time.",
       cannotReadFile: "The app could not open this file.",
@@ -189,6 +207,16 @@ export const strings: Record<Language, Strings> = {
     unreadAreas:
       "La aplicación no pudo leer algunas partes de esta página, como imágenes. Revíselas en la página original.",
     unreadAreasMarked: "Tienen un borde de rayas en la imagen de la página.",
+    pagesWithUnreadAreas: (pages) =>
+      `Páginas con algo que la aplicación no pudo leer: ${pages}. Revise cada lugar en la página original: puede ser solo un logotipo o puede ser una indicación.`,
+    unreadPages: (pages) =>
+      `Páginas que la aplicación no pudo leer o revisar: ${pages}. Lea el original o pregunte a su equipo de atención médica.`,
+    unreadPage:
+      "La aplicación no pudo revisar esta página. Es posible que este texto tenga errores o esté incompleto. Lea la página original o pregunte a su equipo de atención médica.",
+    unreadLine:
+      "Aquí la página muestra algo que la aplicación no pudo leer. Lea esta línea en la página original o pregunte a su equipo de atención médica.",
+    mixedLine:
+      "Es posible que algunas palabras de esta línea no vayan juntas. Revise la página original.",
     errors: {
       moreThanOneFile: "Abra un solo archivo a la vez.",
       cannotReadFile: "La aplicación no pudo abrir este archivo.",

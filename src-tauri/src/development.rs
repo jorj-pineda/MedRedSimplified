@@ -138,8 +138,7 @@ struct Shown {
 }
 
 impl Shown {
-    /// `pages` and `views` come from the same document. Only `pages` has the marks that the app
-    /// does not show yet.
+    /// `pages` and `views` come from the same document. Only `pages` has the place of each word.
     fn new(pages: &[Page], views: &[PageView]) -> Self {
         let mut shown = Self {
             text: String::new(),

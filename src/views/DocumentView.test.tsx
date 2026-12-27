@@ -18,11 +18,17 @@ const plain = (text: string): Part => ({ text, value: null });
 // Each line is a segment of its own.
 const segments = (count: number) =>
   Array.from({ length: count }, (_, start) => ({ start, end: start + 1 }));
+const nothingUnread = {
+  unread: [],
+  isUnread: false,
+  unreadLines: [],
+  mixedLines: [],
+};
 const page = (...lines: string[]) => ({
   lines: lines.map((line) => [plain(line)]),
   segments: segments(lines.length),
   hasHiddenText: false,
-  unread: [],
+  ...nothingUnread,
 });
 const report = {
   id: 1,
@@ -112,7 +118,7 @@ const medicines = {
   pages: [
     {
       hasHiddenText: false,
-      unread: [],
+      ...nothingUnread,
       segments: segments(2),
       lines: [
         [plain("Take "), value("5 mg"), plain(" "), bid, plain(".")],
@@ -263,12 +269,12 @@ test.each(["en", "es"] as const)(
     answers.choose_document = {
       ...report,
       pages: [
-        { lines, segments: segments(1), hasHiddenText: true, unread: [] },
+        { lines, segments: segments(1), hasHiddenText: true, ...nothingUnread },
         {
           lines: noBoxes,
           segments: segments(1),
           hasHiddenText: false,
-          unread: [],
+          ...nothingUnread,
         },
       ],
     };
@@ -334,6 +340,83 @@ test.each(["en", "es"] as const)(
     expect(areas()).toEqual([]);
   },
 );
+
+const area: Box = { left: 0.5, top: 0.6, width: 0.2, height: 0.1 };
+const marked = {
+  ...page("", "", ""),
+  lines: [
+    [plain("Zorvexa "), value("5 mg"), plain(" daily")],
+    [plain("Aspirin "), value("81 mg"), plain(" daily")],
+    [plain("Rest.")],
+  ],
+  // The first two lines belong together, so the numbers of lines and segments differ.
+  segments: [
+    { start: 0, end: 2 },
+    { start: 2, end: 3 },
+  ],
+  unread: [area],
+  unreadLines: [1, 2],
+  mixedLines: [0],
+};
+
+test.each(["en", "es"] as const)(
+  "sends the reader to the page for the marked lines in %s, with exact doses",
+  async (language) => {
+    const text = strings[language];
+    answers.choose_document = { ...report, pages: [marked] };
+    const { container } = render(<DocumentView text={text} />);
+    click(text.openFile);
+    await screen.findByText("Rest.", { exact: false });
+    // The page itself says it, so a document of one page needs no list.
+    expect(screen.queryByText(text.pagesWithUnreadAreas("1"))).toBeNull();
+    const lines = [...container.querySelectorAll(".lines p")];
+    expect(lines.map((line) => line.textContent)).toEqual([
+      `Zorvexa 5 mg daily${text.mixedLine}`,
+      `Aspirin 81 mg daily${text.unreadLine}`,
+      `Rest.${text.unreadLine}`,
+    ]);
+    expect(screen.getAllByText(text.unreadLine)[0].lang).toBe(language);
+    expect(screen.getByText(text.mixedLine).lang).toBe(language);
+  },
+);
+
+test.each(["en", "es"] as const)(
+  "names the pages with unread places above every page in %s",
+  async (language) => {
+    const text = strings[language];
+    const whole = [{ left: 0, top: 0, width: 1, height: 1 }];
+    const unchecked = { ...page("Take 5 mg"), isUnread: true, unread: whole };
+    const scan = { ...page(), isUnread: true, unread: whole };
+    const pages = [
+      marked,
+      page("Walk."),
+      marked,
+      marked,
+      marked,
+      unchecked,
+      scan,
+    ];
+    answers.choose_document = { ...report, pages };
+    const { container } = render(<DocumentView text={text} />);
+    click(text.openFile);
+    for (let number = 1; number <= pages.length; number++) {
+      fireEvent.load(await screen.findByAltText(text.originalPage));
+      expect(isShown(text.pagesWithUnreadAreas("1, 3–5"))).toBe(true);
+      expect(isShown(text.unreadPages("6–7"))).toBe(true);
+      expect(isShown(text.unreadPage)).toBe(number === 6);
+      expect(isShown(text.noText)).toBe(number === 7);
+      const marks = container.querySelectorAll(".unread").length;
+      expect(marks).toBe([1, 3, 4, 5, 6].includes(number) ? 1 : 0);
+      if (number < pages.length) click(text.nextPage);
+    }
+  },
+);
+
+test("says nothing about unread places when there are none", async () => {
+  const { container } = await openReport();
+  expect(container.querySelectorAll(".note")).toHaveLength(1);
+  expect(container.querySelector(".line-note")).toBeNull();
+});
 
 test("does not speak of marks when the page image fails", async () => {
   const unread = [{ left: 0.1, top: 0.2, width: 0.3, height: 0.05 }];
