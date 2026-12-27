@@ -7,7 +7,7 @@
 
 use extraction::{Bounds, Page};
 
-use crate::segments::{is_in, words};
+use crate::segments::is_in;
 use crate::time_tables::{Cell, height, middle, rows, union};
 
 /// A name can have three lines.
@@ -21,34 +21,45 @@ const FLAGS: &str = "h l hh ll a aa high low abn abnormal critical";
 
 const LIMITS: [char; 4] = ['<', '>', '≤', '≥'];
 
-/// A line that starts with one of these is about the result, and is not a part of a name.
-const NOTES: &str = "final preliminary corrected status note comment";
+/// More rows than this, and more than half of all rows, do not have a wrapped name by chance. The
+/// report then has a line of its own below each result, such as "Final result".
+const MOST_BY_CHANCE: usize = 2;
 
 /// Where the rows are, with the lines that can belong to them.
 pub fn find(page: &Page) -> Vec<Bounds> {
     let mut found = Vec::new();
     for quarter_turns in 0..4 {
         let rows = rows(page, quarter_turns);
+        let mut results = 0;
+        let mut wrapped = Vec::new();
         for (index, row) in rows.iter().enumerate() {
-            let Some(result) = result(row) else {
-                continue;
-            };
-            let below = rows[index + 1..].iter().take(MOST_LINES_BELOW);
-            let mut above = row;
-            let rest = below.take_while(|below| {
-                let is_rest = is_near(above, below) && are_parts(page, row, result, below);
-                above = below;
-                is_rest
-            });
-            let rest: Vec<&Vec<Cell>> = rest.collect();
-            let is_apart = |cell: &&Cell| !follows(page, row, cell);
-            if rest.iter().copied().flatten().any(|cell| is_apart(&cell)) {
-                let cells = row.iter().chain(rest.into_iter().flatten());
-                found.extend(cells.map(|cell| cell.on_page).reduce(union));
+            if let Some(result) = result(row) {
+                results += 1;
+                wrapped.extend(wrapped_row(page, row, result, &rows[index + 1..]));
             }
+        }
+        if wrapped.len() <= MOST_BY_CHANCE || wrapped.len() * 2 <= results {
+            found.extend(wrapped);
         }
     }
     found
+}
+
+/// Where the row is, with the lines below that can belong to it. Nothing if there are none, or if
+/// the text of the page has them in the right place.
+fn wrapped_row(page: &Page, row: &[Cell], result: &Cell, below: &[Vec<Cell>]) -> Option<Bounds> {
+    let mut above = row;
+    let rest = below.iter().take(MOST_LINES_BELOW).take_while(|below| {
+        let is_rest = is_near(above, below) && are_parts(page, row, result, below);
+        above = below;
+        is_rest
+    });
+    let rest: Vec<&Cell> = rest.flatten().collect();
+    if rest.iter().all(|cell| follows(page, row, cell)) {
+        return None;
+    }
+    let cells = row.iter().chain(rest);
+    cells.map(|cell| cell.on_page).reduce(union)
 }
 
 /// The result of a row: a number in a cell of its own, with a unit or a range on its right.
@@ -107,9 +118,9 @@ fn are_parts(page: &Page, row: &[Cell], result: &Cell, below: &[Cell]) -> bool {
             && is_bold(page, other) == is_bold(page, cell)
     };
     let is_part = |cell: &Cell| cell_above(row, cell).is_some_and(|other| looks_like(cell, other));
-    let first = words(&below[0].text).next();
-    let is_note = first.is_some_and(|word| is_in(NOTES, &word));
-    !is_note && !below.iter().any(is_below_result) && below.iter().all(is_part)
+    // "Collected: 05/01/2026" is not a part of a name.
+    let has_label = below.iter().any(|cell| cell.text.contains(": "));
+    !has_label && !below.iter().any(is_below_result) && below.iter().all(is_part)
 }
 
 /// The rest of a cell can be indented a little.
@@ -211,7 +222,10 @@ OF CARE
 D-DIMER, HIGH        <0.27          mg/L
 SENSITIVITY
 HEMATOCRIT,          35.2           %
-SPUN",
+SPUN
+SODIUM               138            mmol/L
+POTASSIUM            4.2            mmol/L
+CHLORIDE             104            mmol/L",
         );
         let all = [
             "INR,",
@@ -280,7 +294,30 @@ Clinic               3              10-2
 Room",
             "\
 SODIUM               138            mmol/L        135-146
-Final result",
+Collected: 05/01/2026",
+            // Every result has a line of its own below it.
+            "\
+Glucose              92             mg/dL         70-99
+Fasting
+Sodium               138            mmol/L        135-146
+Fasting
+Potassium            4.2            mmol/L        3.5-5.3
+Fasting",
+            "\
+Glucose              92             mg/dL
+Normal range: 70-99
+Sodium               138            mmol/L
+Normal range: 135-146
+Potassium            4.2            mmol/L
+Normal range: 3.5-5.3
+Calcium              9.4            mg/dL",
+            "\
+Metformin 500 mg     60             2/day
+Take with food
+Lisinopril 5 mg      30             1/day
+Take with food
+Ibuprofen 200 mg     30             3/day
+Take with food",
         ] {
             let table = page(text);
             assert!(marked(&table).is_empty(), "{text}");
