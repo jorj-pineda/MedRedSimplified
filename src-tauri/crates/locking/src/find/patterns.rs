@@ -160,6 +160,13 @@ pub static NEEDS_MORE: Pattern = LazyLock::new(|| {
     pattern(r"\b(?:once|twice|thrice|times?|each|per|q|every(?: \w+)?(?: ?\(\w+\))?)$|\d ?x$")
 });
 
+/// The end of a column that limits what follows, such as "up to" before "3 times a day".
+pub static LIMIT_NEEDS_MORE: Pattern = LazyLock::new(|| {
+    pattern(
+        r"\b(?:up to|at (?:most|least)|(?:no|not) (?:more|less|fewer) than|more than|max(?:imum)?(?: of)?)$",
+    )
+});
+
 fn loose_date() -> String {
     let with = |mark: &str| format!(r"\b\d{{1,2}} ?{mark} ?\d{{1,2}} ?{mark} ?\d{{4}}\b");
     either(

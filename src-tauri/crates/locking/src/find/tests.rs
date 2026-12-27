@@ -830,12 +830,44 @@ fn doubts_a_frequency_below_any_column_that_needs_more() {
         &["Metoprolol | take 1 tablet twice daily | 30", "daily"],
         &[
             "Metoprolol | take 1 tablet twice | 30",
-            "with food",
+            "Take it with food",
+            "daily",
+        ],
+        &[
+            "Metoprolol | take 1 tablet twice | 30",
+            "2",
+            "3",
+            "4",
+            "daily",
+        ],
+        &[
+            "Metoprolol | take 1 tablet twice | 30",
+            "daily",
+            "Lisinopril",
             "daily",
         ],
     ] {
         let found = table(rows);
         assert!(found.last().unwrap().contains(&daily), "{found:?}");
+    }
+}
+
+/// PDFium stores a cell with one character, such as the number of refills, as a line of its own.
+#[test]
+fn doubts_a_frequency_a_few_lines_below_an_open_column() {
+    for rows in [
+        &["Metformin | take 1 tablet twice", "2", "daily"][..],
+        &["Metformin | take 1 tablet twice", "with food", "daily"],
+        &["Metformin | take 1 tablet twice", "2", "Diabetes", "daily"],
+        &["Oxycodone | take 1 tablet up to | Pain", "3 times a day"],
+        &["Oxycodone | take no more than | Pain", "0", "3 times a day"],
+        &["Oxycodone | take a maximum of | Pain", "3 times a day"],
+        &["Oxycodone | take at most | Pain", "3 times a day"],
+    ] {
+        let found = table(rows);
+        let last = found.last().unwrap();
+        assert!(last.iter().all(|(_, is_unclear)| *is_unclear), "{found:?}");
+        assert!(!last.is_empty(), "{rows:?}");
     }
 }
 
