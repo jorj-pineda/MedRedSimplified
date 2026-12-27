@@ -8,6 +8,7 @@ rust-version = "1.95"
 publish = false
 
 [dependencies]
+flate2 = "1.1.11"
 # The pdfium feature must match the release in scripts/fetch-pdfium.js.
 # The exact version matters: src/lib.rs corrects an inverted result in 0.9.8.
 pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_8179", "thread_safe"] }
