@@ -1707,6 +1707,11 @@ fn checks_each_item_of_a_list() {
     ] {
         assert_eq!(rejection(source, &wrong), reason, "{wrong}");
     }
+
+    // The model wrote one item twice, and another one is gone.
+    let source = "Call 911 if you have: • Chest pain • Black stools";
+    let twice = "Llame al {1} si tiene: • Dolor en el pecho • Dolor en el pecho";
+    assert_eq!(rejection(source, twice), items);
 }
 
 #[test]

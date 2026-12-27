@@ -626,6 +626,11 @@ fn check_items(
     if source.len() == 1 {
         return Ok(());
     }
+    // The model wrote one item twice, so another one is missing.
+    let is_repeated = |items: &[String], index: usize| items[..index].contains(&items[index]);
+    if (1..source.len()).any(|index| is_repeated(&written, index) && !is_repeated(&source, index)) {
+        return Err(Rejection::Items);
+    }
     let mut values_before = 0;
     for (index, (source, written)) in source.iter().zip(&written).enumerate() {
         // A list can start with its first bullet.

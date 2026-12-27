@@ -165,6 +165,11 @@ export function PageView({ document, index, text }: Props) {
   );
 }
 
+function withItemsOnOwnLines(text: string, isFirst: boolean) {
+  const lines = text.replace(/ *•/g, "\n•");
+  return isFirst ? lines.trimStart() : lines;
+}
+
 function startsItem(line: Part[]) {
   return line[0]?.text.startsWith("•");
 }
@@ -182,7 +187,7 @@ function Spanish({ parts, language }: SpanishProps) {
             </span>
           ) : (
             // Each item of a list goes on its own line. See `.spanish` in the styles.
-            part.text.replaceAll(" •", "\n•")
+            withItemsOnOwnLines(part.text, number === 0)
           )}
           {part.explanation && ` (${part.explanation})`}
         </Fragment>

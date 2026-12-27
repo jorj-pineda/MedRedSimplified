@@ -96,6 +96,9 @@ struct Open {
     /// How many sentences can come before the list, as in "Things to avoid", "Your wound is still
     /// open.", and then "Activity".
     sentences_left: usize,
+    /// It ends with a colon, so everything below it can depend on it, as in "For one week only:". A
+    /// list that `lists` joined has its own end.
+    is_open_ended: bool,
 }
 
 /// Finds the headings that clearly start a new section. `is_out_of_order` marks the lines that the
@@ -137,6 +140,7 @@ pub fn find(
 
     let mut found: Vec<Vec<Context>> = pages.iter().map(|_| Vec::new()).collect();
     let mut open: Vec<Open> = Vec::new();
+    let mut above_introduces = false;
     for (index, block) in blocks.iter().enumerate() {
         if block.is_section {
             end_reach(&mut open, block.height(pages), &block.text);
@@ -163,7 +167,10 @@ pub fn find(
             && has_guard
             && is_sentence(&block.text)
             && block.first(pages).quarter_turns == 0;
-        let stands_alone = block.has_items && lists::says_when_to_get_help(&block.text);
+        let stands_alone = block.has_items
+            && lists::says_when_to_get_help(&block.text)
+            && starts_part(pages, &blocks[..=index], &open, above_introduces);
+        above_introduces = introduces;
         found[block.place.page].push(Context {
             introduction: open.last().map(|open| open.place).filter(|_| !stands_alone),
             is_guard: introduces && has_guard,
@@ -190,10 +197,24 @@ pub fn find(
                     && (block.is_heading || points_below(&block.text)),
                 is_guard: introduces && has_guard,
                 sentences_left: usize::from(introduces && has_guard && !block.has_items),
+                is_open_ended: ends_open(&block.text) && !block.has_items,
             });
         }
     }
     found
+}
+
+/// Whether the last block clearly starts a new part of the document, in large text. In "If you cannot
+/// reach your surgeon:" and then "Go to the emergency room if you have:", it does not.
+fn starts_part(pages: &[Page], blocks: &[Block], open: &[Open], above_introduces: bool) -> bool {
+    let Some((block, earlier)) = blocks.split_last() else {
+        return true;
+    };
+    let size = block.height(pages);
+    let reaches = |open: &Open| open.is_open_ended || open.awaits_list || size < open.size * 0.95;
+    let is_above_done =
+        |above: &Block| !above_introduces || above.has_items || is_sentence(&above.text);
+    block.is_large && earlier.last().is_none_or(is_above_done) && !open.iter().any(reaches)
 }
 
 /// A section heading of this size ends every introduction that is not larger.
@@ -339,7 +360,7 @@ fn points_below(text: &str) -> bool {
         || words.len() == 1 && has_guard(text)
 }
 
-fn ends_open(text: &str) -> bool {
+pub fn ends_open(text: &str) -> bool {
     // A hyphen without a space can also split a word in two.
     text.ends_with([':', '–', '—', '…']) || text.ends_with(" -") || text.ends_with("..")
 }

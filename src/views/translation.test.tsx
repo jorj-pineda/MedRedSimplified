@@ -432,7 +432,7 @@ test("shows each item of a list on its own line", async () => {
   opened = { ...report, pages: [list] };
   await openReport();
   const translated = [
-    text("No: • Conduzca • Nade durante "),
+    text("No:• Conduzca • Nade durante "),
     source("30 days", "30 días"),
     text(" • Corra"),
   ];

@@ -54,6 +54,23 @@ fn leaves_a_list_without_clear_ends() {
     // The next line goes on with the list, also after a period.
     stays(&["Do not:", "• Drive.", "- Swim."]);
     stays(&["Do not:", "• Drive.", "or swim."]);
+    // Another line introduces the list too.
+    for above in ["For the first 24 hours:", "# For the first 24 hours:"] {
+        let found = sent(&[&[above, "Rest in bed.", "", "Do not:", "• Drive"]]);
+        assert!(
+            !found.iter().any(|text| text.contains("Drive")),
+            "{found:?}"
+        );
+    }
+    let found = sent(&[&[
+        "For one week:",
+        "Rest.",
+        "",
+        "# Activity",
+        "Do not:",
+        "• Drive",
+    ]]);
+    assert!(found.contains(&"Do not: • Drive".to_string()), "{found:?}");
     // Large text can be a part of the item above it.
     stays(&["Avoid:", "• Food with", "# GRAPEFRUIT", "• Alcohol"]);
 }
@@ -72,6 +89,7 @@ fn leaves_a_list_about_medicines() {
         "Stop:",
         "Medicines to avoid:",
         "Do not use these drugs:",
+        "Do not restart:",
     ] {
         stays(&[introduction, "• Zorvexa", "• Quintolar"]);
     }
@@ -93,20 +111,78 @@ fn what_a_joined_list_leaves_out_stays_in_english() {
 #[test]
 fn only_a_list_about_getting_help_stands_alone() {
     let help = [
-        "Call 911 right away if:",
+        "# Call 911 right away if:",
         "• You faint",
         "• You have chest pain",
     ];
-    let joined = help.join(" ");
-    for above in ["Do not do some things yet.", "Things to avoid:"] {
-        let rows = [&[above, ""][..], &help].concat();
-        assert!(sent(&[&rows]).contains(&joined), "{above}");
-        let rows = [above, "", "Do not:", "• Drive", "• Swim"];
-        // The first line can turn this list around, and it is in English when it has a guard word.
-        if above.ends_with(':') {
-            assert!(sent(&[&rows]).is_empty(), "{above}");
-        }
+    let joined = help.join(" ").replace("# ", "");
+    let is_sent = |above: &[&str]| sent(&[&[above, &help].concat()]).contains(&joined);
+    // An earlier part of the document, also one that stays in English.
+    for above in [
+        &["# Things to avoid", "• Drive", "• Swim", ""][..],
+        &[
+            "# Tests that are not finished",
+            "Blood culture.",
+            "Urine test.",
+            "",
+        ],
+        &["You can leave after your lunch.", ""],
+        &["# Call your nurse if:", "• You feel dizzy", ""],
+    ] {
+        assert!(is_sent(above), "{above:?}");
     }
+    // These lines can still be about the list.
+    for above in [
+        &["If you cannot reach your surgeon:"][..],
+        &["If you cannot reach your surgeon:", ""],
+        &["# If you cannot reach your surgeon:", ""],
+        &["## If you cannot reach your surgeon", ""],
+        &[
+            "For the first 24 hours only:",
+            "Rest in bed.",
+            "Eat slowly.",
+            "",
+        ],
+        &["For the first 24 hours:", "Rest in bed.", "Eat slowly.", ""],
+        &["## Only for children", "Rest in bed.", "Eat slowly.", ""],
+        &["Only after your surgery", ""],
+        &["Do not do some things yet.", ""],
+    ] {
+        assert!(!is_sent(above), "{above:?}");
+    }
+    // Also from the page above.
+    let first = [
+        "If you cannot reach your surgeon:",
+        "- Rest in bed.",
+        "- Eat slowly.",
+    ];
+    let second = [&["Example Valley Hospital", "Page 2 of 2", ""][..], &help].concat();
+    assert!(!sent(&[&first, &second]).contains(&joined));
+    // Text of the normal size does not start a new part.
+    let small = [
+        &["# Things to avoid", "• Drive", "• Swim", ""][..],
+        &["Call 911 if:"],
+        &help[1..],
+    ];
+    assert!(
+        sent(&[&small.concat()])
+            .iter()
+            .all(|text| !text.contains("Call 911"))
+    );
+
+    let above = [
+        "Do not:",
+        "• Drive",
+        "",
+        "You should not swim yet.",
+        "",
+        "Call 911 if:",
+    ];
+    let found = sent(&[&[&above[..], &help[1..]].concat()]);
+    assert!(
+        !found.iter().any(|text| text.contains("Call 911")),
+        "{found:?}"
+    );
 
     // A sentence is not a list, so the line above it still counts.
     stays(&["Things to avoid:", "Call your doctor if you have pain."]);

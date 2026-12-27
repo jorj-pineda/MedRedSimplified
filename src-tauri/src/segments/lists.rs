@@ -13,7 +13,7 @@ use extraction::{Line, Page};
 use crate::doses;
 
 use super::{
-    Link, bottom, continues, groups, has_word, height, introductions, is_finished, is_in,
+    Link, bottom, continues, groups, has_word, height, introductions, is_finished, is_in, is_large,
     is_measured, is_next_line_of_paragraph, joined_text, left, starts_item, token_height, words,
 };
 
@@ -23,12 +23,12 @@ const BULLET: char = '•';
 /// The items below one of these can be medicines that the app does not know, as in "Hold: Zorvexa".
 const MEDICINES: &str = "
     discontinue discontinued dose doses drug drugs held hold holding medication medications medicine
-    medicines paused pause pill pills prescription prescriptions stop stopped stopping take taken
+    medicines paused pause pill pills prescription prescriptions restart resume start stop stopped stopping take taken
     taking
 ";
 
 /// Joins the lines of each list with its introduction.
-pub fn join(page: &Page, links: &mut [Link]) {
+pub fn join(page: &Page, links: &mut [Link], body: f32) {
     let is_out_of_order = introductions::out_of_order(page);
     for (start, end) in groups(links) {
         let Some(last) = last_line(page, links, start, end) else {
@@ -42,10 +42,21 @@ pub fn join(page: &Page, links: &mut [Link]) {
         let mut items = page.lines[end + 1..=last].iter();
         let has_medicine = has_word(&joined_text(&page.lines[start..=end]), MEDICINES)
             || items.any(|line| doses::is_about_medicine(&line.text()));
-        if is_in_order && !has_medicine {
+        if is_in_order && !has_medicine && !is_below_open_line(page, links, start, body) {
             links[start..last].fill(Link::SameList);
         }
     }
+}
+
+/// Another line above can be about the list too, as in "For the first 24 hours:" and then "Do not:".
+/// Some of these lines look like labels, so `introductions` does not find them all. The search ends
+/// at the closest line of large text.
+fn is_below_open_line(page: &Page, links: &[Link], start: usize, body: f32) -> bool {
+    let is_open = |line: usize| {
+        links[line] != Link::SameList && introductions::ends_open(&page.lines[line].text())
+    };
+    let part = (0..start).rfind(|line| is_large(&page.lines[*line], body));
+    (part.unwrap_or(0)..start).any(is_open)
 }
 
 /// Returns the last line of the list below an introduction, if both have clear ends.
@@ -95,8 +106,8 @@ const GET_HELP: &str = "call contact get go seek";
 const HELP: &str = "911 clinic doctor emergency help hospital nurse provider surgeon";
 
 /// Whether the introduction of a list says when to get help, as in "Call 911 right away if you have:".
-/// No line above it can turn this around, so the list does not depend on them. With another word that
-/// changes the meaning, as in "Call your doctor before you take:", it does.
+/// At the start of a new part of the document, such a list does not depend on the lines above it. With
+/// another word that changes the meaning, as in "Call your doctor before you take:", it does.
 pub fn says_when_to_get_help(introduction: &str) -> bool {
     // "Away" is also a guard, as in "Stay away from".
     let introduction = &introduction.to_lowercase().replace("right away", "");

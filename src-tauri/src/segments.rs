@@ -154,7 +154,7 @@ fn link_lines(page: &Page, body: f32) -> Vec<Link> {
             links[start..end].fill(Link::Unsure);
         }
     }
-    lists::join(page, &mut links);
+    lists::join(page, &mut links, body);
     links
 }
 

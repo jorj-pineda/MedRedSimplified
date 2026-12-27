@@ -18,12 +18,12 @@ The scripts, prompts, output, and the judge's verdicts are on the [`experiment/t
 
 Each setup translated the same 100 invented segments through the app's real value locking and checks. An AI judge (Claude Opus) then rated every accepted translation without knowing which setup wrote it.
 
-| Setup | Accepted | OK | Minor | Wrong | Harmful |
-|---|---|---|---|---|---|
-| Qwen3.5 4B Q4_K_M, first prompt | 74 | 38 | 26 | 6 | 4 |
-| Qwen3.5 4B Q4_K_M, new prompt | 83 | 48 | 25 | 6 | 4 |
-| Qwen3.5 4B Q8_0, new prompt | 83 | 54 | 20 | 5 | 4 |
-| **Gemma 4 E4B Q4_0, new prompt** | **84** | **69** | **10** | **3** | **2** |
+| Setup                            | Accepted | OK     | Minor  | Wrong | Harmful |
+| -------------------------------- | -------- | ------ | ------ | ----- | ------- |
+| Qwen3.5 4B Q4_K_M, first prompt  | 74       | 38     | 26     | 6     | 4       |
+| Qwen3.5 4B Q4_K_M, new prompt    | 83       | 48     | 25     | 6     | 4       |
+| Qwen3.5 4B Q8_0, new prompt      | 83       | 54     | 20     | 5     | 4       |
+| **Gemma 4 E4B Q4_0, new prompt** | **84**   | **69** | **10** | **3** | **2**   |
 
 The app shows the original for a segment that is not accepted.
 
@@ -31,21 +31,21 @@ Gemma's two harmful translations hid a warning. "Lock up all guns and medicines"
 
 ### The model file
 
-| | |
-|---|---|
-| File | `gemma-4-E4B_q4_0-it.gguf` from [Google](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) |
-| Size and download | 5,154,941,280 bytes (5.2 GB). Qwen's file is 2.7 GB. |
-| SHA-256 | `676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee` |
-| License | Apache-2.0 |
+|                   |                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| File              | `gemma-4-E4B_q4_0-it.gguf` from [Google](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) |
+| Size and download | 5,154,941,280 bytes (5.2 GB). Qwen's file is 2.7 GB.                                                 |
+| SHA-256           | `676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee`                                   |
+| License           | Apache-2.0                                                                                           |
 
 ### Speed and memory
 
 Measured on one M1 Pro Mac with 16 GB of RAM. The time is the average for one segment, with a second try when the first one fails. The processor runs used 10 of the segments.
 
-| | Time, GPU | Time, processor only | Most memory in use, GPU | Most memory in use, processor only |
-|---|---|---|---|---|
-| Gemma 4 E4B Q4_0 | 2.5 s | 6.3 s | 5.2 GB | 7.6 GB |
-| Qwen3.5 4B Q4_K_M, first prompt | 1.8 s | 3.8 s | 3.1 GB | 5.8 GB |
+|                                 | Time, GPU | Time, processor only | Most memory in use, GPU | Most memory in use, processor only |
+| ------------------------------- | --------- | -------------------- | ----------------------- | ---------------------------------- |
+| Gemma 4 E4B Q4_0                | 2.5 s     | 6.3 s                | 5.2 GB                  | 7.6 GB                             |
+| Qwen3.5 4B Q4_K_M, first prompt | 1.8 s     | 3.8 s                | 3.1 GB                  | 5.8 GB                             |
 
 These memory figures include the model file, which macOS maps into memory and can drop and read again when another program needs the space. Without mapped files, macOS counted 0.3 GB for Gemma with the GPU and 3.2 GB with the processor only. The true need is between the two figures. **Nobody has tested a real 8 GB computer.** Gemma may be slow there or may not fit.
 
@@ -53,12 +53,12 @@ These memory figures include the model file, which macOS maps into memory and ca
 
 Measured once on December 27, 2026, on the same M1 Pro Mac, with the real app program in its sandbox and a temporary change that turned the GPU off. Stopping during loading ends the process, which took at most 0.04 seconds. During a translation, the model notices a stop only between two steps, and its first step reads the whole text:
 
-| Text | Time until it stopped |
-|---|---|
-| 72 letters | 0.2 s |
-| 288 letters | 0.8 s |
-| 720 letters | 2.0 s |
-| 2,520 letters | 6.4 s |
+| Text          | Time until it stopped |
+| ------------- | --------------------- |
+| 72 letters    | 0.2 s                 |
+| 288 letters   | 0.8 s                 |
+| 720 letters   | 2.0 s                 |
+| 2,520 letters | 6.4 s                 |
 
 The next page waits this long for its translation. A slower computer needs more time, and after 30 seconds the app ends the process. Nobody has measured this on Windows.
 
@@ -98,11 +98,11 @@ That agent wrote 60 new segments and did not change them while it worked. The ch
 
 The app's code gave these results with the current setup, on one M1 Pro Mac:
 
-| Text | Accepted, old setup | Accepted, current setup | Time for one segment, GPU |
-|---|---|---|---|
-| Discharge summary | 25 of 32 | 30 of 32 | 2.2 s |
-| Lab report | 27 of 28 | 28 of 28 | 1.9 s |
-| Other sentences | 71 of 81 | 77 of 81 | 2.2 s |
+| Text              | Accepted, old setup | Accepted, current setup | Time for one segment, GPU |
+| ----------------- | ------------------- | ----------------------- | ------------------------- |
+| Discharge summary | 25 of 32            | 30 of 32                | 2.2 s                     |
+| Lab report        | 27 of 28            | 28 of 28                | 1.9 s                     |
+| Other sentences   | 71 of 81            | 77 of 81                | 2.2 s                     |
 
 An accepted translation can still be wrong. New mistakes in these files include "no se bañé" (a wrong verb form) for "do not soak", "durante 1 semanas", and an inhaler to use "con sibilancias" (with wheezing) instead of for wheezing.
 
@@ -110,28 +110,28 @@ Ten other segments took 10.8 s each with the processor only, and 8 were accepted
 
 **The app now reads the instructions once.** They are about 610 tokens, and the model read them again before each segment. That took 1.7 of about 2.1 seconds. Now the app keeps what the model knows after them, and each segment starts from there in a new context. The Spanish of 85 other lines, with lists and long passages, stayed the same word for word. On an M1 Pro:
 
-| Test | Before | After |
-|---|---|---|
-| 32 lines of the discharge summary | 75.9 s | 19.4 s |
-| 85 other lines | 205.0 s | 56.7 s |
-| 5 lines, with the processor only | 52.1 s | 9.6 s |
-| Loading the model | 4.9 s | 6.7 s |
-| Loading the model, with the processor only | 6.1 s | 13.2 s |
+| Test                                       | Before  | After  |
+| ------------------------------------------ | ------- | ------ |
+| 32 lines of the discharge summary          | 75.9 s  | 19.4 s |
+| 85 other lines                             | 205.0 s | 56.7 s |
+| 5 lines, with the processor only           | 52.1 s  | 9.6 s  |
+| Loading the model                          | 4.9 s   | 6.7 s  |
+| Loading the model, with the processor only | 6.1 s   | 13.2 s |
 
 ### How much of a document is in Spanish
 
 Most text of a real layout never reaches the model. This test counts the lines that the app shows in Spanish, in the test summary and in five [development documents](../tests/development/README.md). It ran on December 27, 2026 with the app's own code, on an M1 Pro.
 
-| Document | Lines in Spanish before | With lists in one piece | All lines |
-|---|---|---|---|
-| `discharge-summary` | 22 | 22 | 32 |
-| `going-home-form` | 0 | 0 | 39 |
-| `mixed-pages` | 4 | 4 | 17 |
-| `summary-columns` | 2 | 2 | 50 |
-| `summary-prose` | 6 | 12 | 56 |
-| `summary-table` | 4 | 9 | 59 |
+| Document            | Lines in Spanish before | With lists in one piece | All lines |
+| ------------------- | ----------------------- | ----------------------- | --------- |
+| `discharge-summary` | 22                      | 22                      | 32        |
+| `going-home-form`   | 0                       | 0                       | 39        |
+| `mixed-pages`       | 4                       | 4                       | 17        |
+| `summary-columns`   | 2                       | 2                       | 50        |
+| `summary-prose`     | 6                       | 12                      | 56        |
+| `summary-table`     | 4                       | 4                       | 59        |
 
-A list below "Do not:" or "Call 911 if you have:" now goes to the model in one piece with that line. The checks compare each item on its own, so a "not" cannot move to another item. The two lists with reasons to call 911 are now in Spanish. A list about medicines always stays in English.
+A list below "Do not:" or "Call 911 if you have:" now goes to the model in one piece with that line. The checks compare each item on its own, so a "not" cannot move to another item. The list with reasons to call 911 in `summary-prose` is now in Spanish. The one in `summary-table` is not, because its first line has the size of the normal text. So the app cannot be sure that a line above it, such as "If you cannot reach your surgeon:", does not belong to it. A list about medicines always stays in English.
 
 The main reasons for the rest:
 
@@ -145,12 +145,12 @@ These documents were known while the rules were written, so new documents can do
 
 This blind test compared Gemma with the old and the current setup. One LLM agent wrote 100 sentences and 20 bullet lists without seeing the prompt, and did not change them after it saw an answer. A second agent graded every accepted translation without knowing which setup wrote it. Both agents were Claude Opus 5.6.
 
-| Text | Setup | Accepted | OK | Minor | Wrong | Harmful |
-|---|---|---|---|---|---|---|
-| Sentences | Old | 74 of 100 | 52 | 20 | 1 | 1 |
-| Sentences | Current | 74 of 100 | 53 | 19 | 2 | 0 |
-| Lists | Old | 7 of 20 | 4 | 3 | 0 | 0 |
-| Lists | Current | 15 of 20 | 10 | 5 | 0 | 0 |
+| Text      | Setup   | Accepted  | OK  | Minor | Wrong | Harmful |
+| --------- | ------- | --------- | --- | ----- | ----- | ------- |
+| Sentences | Old     | 74 of 100 | 52  | 20    | 1     | 1       |
+| Sentences | Current | 74 of 100 | 53  | 19    | 2     | 0       |
+| Lists     | Old     | 7 of 20   | 4   | 3     | 0     | 0       |
+| Lists     | Current | 15 of 20  | 10  | 5     | 0     | 0       |
 
 **The current setup stays.** It handles lists much better, partly because the model now gets one line for each item. For sentences, the two are about equal. 52 of the translations were the same.
 
@@ -173,12 +173,12 @@ The scripts and full output are on the [`experiment/translation`](https://github
 
 ### Results
 
-| Model | File size | Time for 64 requests | Result |
-|---|---|---|---|
-| Qwen3.5 4B, Q4_K_M | 2.7 GB | 68 s | Good Spanish, sometimes stiff. No added symptoms. |
-| Gemma 4 E4B, Q4_0 | 5.2 GB | 54 s | The most natural Spanish. It turned "chest pain" into "strong chest pain" in the list of reasons to call 911. |
-| Hy-MT3 1.8B, Q8_0 | 1.9 GB | 35 s | Weak. It used the word for a treasure chest in "chest X-ray". |
-| Ministral 3 3B, Q4_K_M | 2.2 GB | 140 s | Unsafe. It invented doses, a diagnosis, and long advice. |
+| Model                  | File size | Time for 64 requests | Result                                                                                                        |
+| ---------------------- | --------- | -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Qwen3.5 4B, Q4_K_M     | 2.7 GB    | 68 s                 | Good Spanish, sometimes stiff. No added symptoms.                                                             |
+| Gemma 4 E4B, Q4_0      | 5.2 GB    | 54 s                 | The most natural Spanish. It turned "chest pain" into "strong chest pain" in the list of reasons to call 911. |
+| Hy-MT3 1.8B, Q8_0      | 1.9 GB    | 35 s                 | Weak. It used the word for a treasure chest in "chest X-ray".                                                 |
+| Ministral 3 3B, Q4_K_M | 2.2 GB    | 140 s                | Unsafe. It invented doses, a diagnosis, and long advice.                                                      |
 
 All four models use the Apache-2.0 license.
 
