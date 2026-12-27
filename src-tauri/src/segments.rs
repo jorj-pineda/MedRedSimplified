@@ -652,6 +652,30 @@ pub mod tests {
         assert_eq!(sent_from(&pages), ["Take with food."]);
     }
 
+    /// The reader puts the check box of a form on the line before its instruction.
+    #[test]
+    fn keeps_an_instruction_below_its_check_box() {
+        let wrapped = [
+            "Do not drive a car or use any heavy machines at home or at work until",
+            "you have talked with your doctor.",
+        ];
+        for mark in ["☑", "☐", "\u{FFFD}"] {
+            for rows in [
+                &[mark, "Rest in bed today.", "Eat fruit and rice."][..],
+                &[mark, "Rest in bed today.", mark, "Eat fruit and rice."],
+                &[mark, wrapped[0], wrapped[1], mark, "Eat fruit and rice."],
+                &["Drink water.", mark, wrapped[0], wrapped[1]],
+            ] {
+                let sent = sent_from(&layout(&[rows]));
+                let is_free =
+                    |text: &String| ["Eat fruit and rice.", "Drink water."].contains(&&**text);
+                let last_has_mark = rows[rows.len() - 2] == mark;
+                assert!(sent.iter().all(is_free), "{rows:?}: {sent:?}");
+                assert!(!last_has_mark || sent.is_empty(), "{rows:?}: {sent:?}");
+            }
+        }
+    }
+
     #[test]
     fn keeps_a_line_near_an_area_that_the_app_could_not_read() {
         let rows = [

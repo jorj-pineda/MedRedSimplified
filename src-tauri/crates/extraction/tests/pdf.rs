@@ -185,7 +185,7 @@ fn reads_form_fields_on_lines_of_their_own() {
     let expected: Vec<String> = expected_lines("form-fields")
         .iter()
         .flat_map(|line| match line.split_once(' ') {
-            Some((mark @ ("☑" | "☐"), text)) => vec![text.to_string(), mark.to_string()],
+            Some((mark @ ("☑" | "☐"), text)) => vec![mark.to_string(), text.to_string()],
             _ => match line.split_once(": ") {
                 Some((label, value)) if !line.contains("Clinic") => {
                     vec![format!("{label}:"), value.to_string()]
@@ -1660,12 +1660,32 @@ fn does_not_attach_a_yes_or_no_box_to_an_instruction() {
     let pages = read(&pdf_with_annotations(text, &[&boxes[0], &boxes[1]]));
     assert_eq!(text_of(&pages), ["No Yes", "Stop aspirin", "☑", "☐"]);
 
-    // The same with the boxes before the text.
+    // The same with the boxes before the text. The order stays as on the page.
     let text = "BT /F1 10 Tf 54 720 Td (No) Tj 20 0 Td (Yes) Tj ET
         BT /F1 10 Tf 92 700 Td (Stop aspirin) Tj ET";
     let boxes = [check_box(54, "Yes"), check_box(74, "Off")];
     let pages = read(&pdf_with_annotations(text, &[&boxes[0], &boxes[1]]));
-    assert_eq!(text_of(&pages), ["No Yes", "Stop aspirin", "☑", "☐"]);
+    assert_eq!(text_of(&pages), ["No Yes", "☑", "☐", "Stop aspirin"]);
+
+    // A box between two instructions could seem to belong to the next line.
+    let text = "BT /F1 10 Tf 72 700 Td (Rest) Tj 128 0 Td (Stop aspirin) Tj ET";
+    let boxes = [check_box(54, "Yes"), check_box(182, "Off")];
+    let pages = read(&pdf_with_annotations(text, &[&boxes[0], &boxes[1]]));
+    assert_eq!(text_of(&pages), ["Rest Stop aspirin", "☑", "☐"]);
+
+    // Another row does not matter, and the parts of a row can be lines of their own in the PDF.
+    let text = "BT /F1 10 Tf 40 730 Td (Your boxes) Tj ET BT /F1 10 Tf 72 700 Td (Rest) Tj ET
+        BT /F1 10 Tf 72 670 Td (Walk) Tj ET BT /F1 10 Tf 200 700 Td (in bed) Tj ET";
+    let below = check_box(300, "Off").replace("696 312 708", "666 312 678");
+    let pages = read(&pdf_with_annotations(text, &[&boxes[0], &below]));
+    let expected = ["Your boxes", "☑", "Rest", "Walk", "☐", "in bed"];
+    assert_eq!(text_of(&pages), expected);
+
+    // A filled text field keeps its place after the row.
+    let text = "BT /F1 10 Tf 92 700 Td (mg of aspirin) Tj ET";
+    let field = "/Subtype/Widget/FT/Tx/T(a)/Rect[54 696 84 708]/V(81)";
+    let pages = read(&pdf_with_annotations(text, &[field]));
+    assert_eq!(text_of(&pages), ["mg of aspirin", "81"]);
 }
 
 #[test]
