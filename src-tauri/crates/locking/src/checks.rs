@@ -627,7 +627,14 @@ fn check_items(
         return Ok(());
     }
     // The model wrote one item twice, so another one is missing.
-    let is_repeated = |items: &[String], index: usize| items[..index].contains(&items[index]);
+    let letters = |item: &String| -> String {
+        let letters = item.chars().filter(|c| c.is_alphanumeric());
+        letters.flat_map(char::to_lowercase).collect()
+    };
+    let is_repeated = |items: &[String], index: usize| {
+        let mut earlier = items[..index].iter();
+        earlier.any(|item| letters(item) == letters(&items[index]))
+    };
     if (1..source.len()).any(|index| is_repeated(&written, index) && !is_repeated(&source, index)) {
         return Err(Rejection::Items);
     }

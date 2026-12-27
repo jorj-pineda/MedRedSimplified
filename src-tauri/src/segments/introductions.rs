@@ -96,9 +96,10 @@ struct Open {
     /// How many sentences can come before the list, as in "Things to avoid", "Your wound is still
     /// open.", and then "Activity".
     sentences_left: usize,
-    /// It ends with a colon, so everything below it can depend on it, as in "For one week only:". A
-    /// list that `lists` joined has its own end.
-    is_open_ended: bool,
+    /// Everything below it can depend on it, because it ends with a colon or starts with a word such as
+    /// "if": "For one week only:" or "If you cannot reach your surgeon". A list that `lists` joined has
+    /// its own end.
+    is_condition: bool,
 }
 
 /// Finds the headings that clearly start a new section. `is_out_of_order` marks the lines that the
@@ -168,7 +169,7 @@ pub fn find(
             && is_sentence(&block.text)
             && block.first(pages).quarter_turns == 0;
         let stands_alone = block.has_items
-            && lists::says_when_to_get_help(&block.text)
+            && lists::says_when_to_call_911(&block.text)
             && starts_part(pages, &blocks[..=index], &open, above_introduces);
         above_introduces = introduces;
         found[block.place.page].push(Context {
@@ -197,7 +198,8 @@ pub fn find(
                     && (block.is_heading || points_below(&block.text)),
                 is_guard: introduces && has_guard,
                 sentences_left: usize::from(introduces && has_guard && !block.has_items),
-                is_open_ended: ends_open(&block.text) && !block.has_items,
+                is_condition: !block.has_items
+                    && (ends_open(&block.text) || starts_with_guard(&block.text)),
             });
         }
     }
@@ -211,7 +213,7 @@ fn starts_part(pages: &[Page], blocks: &[Block], open: &[Open], above_introduces
         return true;
     };
     let size = block.height(pages);
-    let reaches = |open: &Open| open.is_open_ended || open.awaits_list || size < open.size * 0.95;
+    let reaches = |open: &Open| open.is_condition || open.awaits_list || size < open.size * 0.95;
     let is_above_done =
         |above: &Block| !above_introduces || above.has_items || is_sentence(&above.text);
     block.is_large && earlier.last().is_none_or(is_above_done) && !open.iter().any(reaches)
@@ -358,6 +360,10 @@ fn points_below(text: &str) -> bool {
         || words.last().is_some_and(|word| is_in(OPEN_ENDS, word))
         // "STOP."
         || words.len() == 1 && has_guard(text)
+}
+
+fn starts_with_guard(text: &str) -> bool {
+    words(text).next().is_some_and(|word| has_guard(&word))
 }
 
 pub fn ends_open(text: &str) -> bool {

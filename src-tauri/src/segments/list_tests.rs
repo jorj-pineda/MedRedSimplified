@@ -1,6 +1,6 @@
 //! Layouts of lists that `lists` can or cannot join with their introduction.
 
-use super::lists::says_when_to_get_help;
+use super::lists::says_when_to_call_911;
 use super::tests::sent;
 
 /// Checks that the model sees no part of the list.
@@ -90,6 +90,7 @@ fn leaves_a_list_about_medicines() {
         "Medicines to avoid:",
         "Do not use these drugs:",
         "Do not restart:",
+        "Do not use:",
     ] {
         stays(&[introduction, "• Zorvexa", "• Quintolar"]);
     }
@@ -109,7 +110,7 @@ fn what_a_joined_list_leaves_out_stays_in_english() {
 }
 
 #[test]
-fn only_a_list_about_getting_help_stands_alone() {
+fn only_a_list_about_calling_911_stands_alone() {
     let help = [
         "# Call 911 right away if:",
         "• You faint",
@@ -145,6 +146,19 @@ fn only_a_list_about_getting_help_stands_alone() {
         ],
         &["For the first 24 hours:", "Rest in bed.", "Eat slowly.", ""],
         &["## Only for children", "Rest in bed.", "Eat slowly.", ""],
+        &[
+            "# If you cannot reach your surgeon",
+            "Call the office.",
+            "Leave a message.",
+            "",
+        ],
+        &[
+            "If you cannot reach your surgeon",
+            "",
+            "• Call the office.",
+            "• Leave a message.",
+            "",
+        ],
         &["Only after your surgery", ""],
         &["Do not do some things yet.", ""],
     ] {
@@ -152,11 +166,17 @@ fn only_a_list_about_getting_help_stands_alone() {
     }
     // Also from the page above.
     let first = [
-        "If you cannot reach your surgeon:",
+        "For the first 24 hours only:",
         "- Rest in bed.",
         "- Eat slowly.",
     ];
     let second = [&["Example Valley Hospital", "Page 2 of 2", ""][..], &help].concat();
+    assert!(!sent(&[&first, &second]).contains(&joined));
+    let first = [
+        "If you cannot reach your surgeon",
+        "- Call the office.",
+        "- Rest.",
+    ];
     assert!(!sent(&[&first, &second]).contains(&joined));
     // Text of the normal size does not start a new part.
     let small = [
@@ -190,18 +210,20 @@ fn only_a_list_about_getting_help_stands_alone() {
     for text in [
         "Call 911 right away if you have:",
         "Go to the emergency room or call 911 if you have:",
-        "Contact your doctor when you have:",
+        "Call 911 when you have:",
     ] {
-        assert!(says_when_to_get_help(text), "{text}");
+        assert!(says_when_to_call_911(text), "{text}");
     }
     for text in [
+        "Go to the emergency room if you have:",
+        "Call your doctor if you have:",
         "Do not call 911 if you have:",
-        "Call your doctor before you do any of these:",
-        "Call your doctor if you do not have:",
-        "Call your doctor if you have pain when you:",
-        "Go home if you have:",
+        "Call 911 before you do any of these:",
+        "Call 911 if you do not have:",
+        "Call 911 if you have pain when you:",
+        "Tell the 911 operator if you have:",
         "You can call 911 if you have:",
     ] {
-        assert!(!says_when_to_get_help(text), "{text}");
+        assert!(!says_when_to_call_911(text), "{text}");
     }
 }

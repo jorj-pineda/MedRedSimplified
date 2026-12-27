@@ -23,8 +23,8 @@ const BULLET: char = '•';
 /// The items below one of these can be medicines that the app does not know, as in "Hold: Zorvexa".
 const MEDICINES: &str = "
     discontinue discontinued dose doses drug drugs held hold holding medication medications medicine
-    medicines paused pause pill pills prescription prescriptions restart resume start stop stopped stopping take taken
-    taking
+    medicines paused pause pill pills prescription prescriptions restart resume start stop
+    stopped stopping take taken taking use using
 ";
 
 /// Joins the lines of each list with its introduction.
@@ -99,26 +99,22 @@ fn last_line(page: &Page, links: &[Link], start: usize, end: usize) -> Option<us
     Some(last)
 }
 
-/// Words that start an instruction to get help.
-const GET_HELP: &str = "call contact get go seek";
-
-/// Who or what gives the help.
-const HELP: &str = "911 clinic doctor emergency help hospital nurse provider surgeon";
-
-/// Whether the introduction of a list says when to get help, as in "Call 911 right away if you have:".
+/// Whether the introduction of a list says when to call 911, as in "Call 911 right away if you have:".
 /// At the start of a new part of the document, such a list does not depend on the lines above it. With
-/// another word that changes the meaning, as in "Call your doctor before you take:", it does.
-pub fn says_when_to_get_help(introduction: &str) -> bool {
+/// another word that changes the meaning, as in "Call 911 before you take:", it does. Other help can
+/// depend on a line far above, as in "If you cannot reach your surgeon" and later "Go to the emergency
+/// room if you have:".
+pub fn says_when_to_call_911(introduction: &str) -> bool {
     // "Away" is also a guard, as in "Stay away from".
     let introduction = &introduction.to_lowercase().replace("right away", "");
     let is_first = words(introduction)
         .next()
-        .is_some_and(|word| is_in(GET_HELP, &word));
+        .is_some_and(|word| is_in("call go", &word));
     let conditions = words(introduction).filter(|word| is_in("if when", word));
     let has_other_guard = words(introduction)
         .filter(|word| !is_in("if when", word))
         .any(|word| introductions::has_guard(&word));
-    is_first && has_word(introduction, HELP) && conditions.count() == 1 && !has_other_guard
+    is_first && has_word(introduction, "911") && conditions.count() == 1 && !has_other_guard
 }
 
 /// A bullet with its text.

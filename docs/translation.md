@@ -131,7 +131,7 @@ Most text of a real layout never reaches the model. This test counts the lines t
 | `summary-prose`     | 6                       | 12                      | 56        |
 | `summary-table`     | 4                       | 4                       | 59        |
 
-A list below "Do not:" or "Call 911 if you have:" now goes to the model in one piece with that line. The checks compare each item on its own, so a "not" cannot move to another item. The list with reasons to call 911 in `summary-prose` is now in Spanish. The one in `summary-table` is not, because its first line has the size of the normal text. So the app cannot be sure that a line above it, such as "If you cannot reach your surgeon:", does not belong to it. A list about medicines always stays in English.
+A list below "Do not:" or "Call 911 if you have:" now goes to the model in one piece with that line. The checks compare each item on its own, so a "not" cannot move to another item. Only a list about calling 911 can ignore the text above it, and only at the start of a new part in larger text. "Go to the emergency room if you have:" can depend on a condition far above, so it cannot. The list with reasons to call 911 in `summary-prose` is now in Spanish. The one in `summary-table` is not, because its first line has the size of the normal text. So the app cannot be sure that a line above it, such as "If you cannot reach your surgeon:", does not belong to it. A list about medicines always stays in English.
 
 The main reasons for the rest:
 
