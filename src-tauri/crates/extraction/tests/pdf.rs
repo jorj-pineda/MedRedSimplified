@@ -3464,6 +3464,48 @@ fn checks_many_letters_in_one_place_quickly() {
     check_speed(&letters);
 }
 
+/// One letter of such a watermark holds hundreds of letters of the text.
+#[test]
+fn reads_a_full_page_with_a_large_watermark() {
+    let text: String = (0..70)
+        .map(|row| {
+            let line = "Take Zorvexa 5 mg twice daily with food. ".repeat(3);
+            let bottom = 40 + 10 * row;
+            format!("BT 0 g /F1 8 Tf 40 {bottom} Td ({line}) Tj ET ")
+        })
+        .collect();
+    let draft = "/F1 150 Tf .707 .707 -.707 .707 140 160 Tm (DRAFT) Tj ET";
+    let doses = |page: &Page| shown_words(page).matches("5 mg twice").count();
+
+    let behind = format!("BT .85 g {draft} {text}");
+    let clear = small_pdf(&format!("{text} q /Faint gs BT 0 g {draft} Q"));
+    let clear = String::from_utf8(clear)
+        .unwrap()
+        .replace("/ca .05", "/ca .2");
+    for pdf in [small_pdf(&behind), clear.into_bytes()] {
+        let page = &read(&pdf)[0];
+        check_unread("a watermark that hides nothing", page, &[]);
+        assert_eq!(doses(page), 210);
+        assert!(!shown_words(page).contains(UNKNOWN_CHARACTER));
+    }
+
+    // Only the words below its letters are gone.
+    let page = &read(&small_pdf(&format!("{text} BT .85 g {draft}")))[0];
+    assert!((150..210).contains(&doses(page)), "{}", doses(page));
+    let is_small = |area: &Bounds| area.right - area.left < 200.0 && area.top - area.bottom < 20.0;
+    assert!(!page.unread.is_empty() && page.unread.iter().all(is_small));
+
+    // A new dose on an old one still counts as unread.
+    let old = "BT 0 g /F1 8 Tf 40 750 Td (Stop Warfarin 2 mg now) Tj ET";
+    let new = "1 g 90.5 748 22 8 re f BT 0 g /F1 8 Tf 91 750 Td (7 mg) Tj ET";
+    let page = &read(&small_pdf(&format!("{behind} {old} {new}")))[0];
+    let words = shown_words(page);
+    assert!(!words.contains(['2', '7']), "{words}");
+    let is_at_dose = |area: &Bounds| area.left < 95.0 && area.right > 90.0 && area.top > 750.0;
+    assert!(page.unread.iter().any(is_at_dose));
+    assert_eq!(doses(page), 210);
+}
+
 #[test]
 fn checks_every_page_of_a_long_document_with_dense_tables() {
     for slope in [0.0, 0.05] {
