@@ -68,7 +68,7 @@ In `raised-fractions`, the stacked `1/2` is now `�`, because its position does
 - A raised digit is not recognized if it is as large as the number before it, or if it stands less than a fifth of the text size higher. Then 10³ becomes `103`, without a warning.
 - A digit that stands higher than its number can be read as part of a fraction, so the date `11/2/2026` can become `1 1/2/2026`. This needs one raised digit inside the month or the day.
 - In steeply slanted text, a slightly smaller digit can become a raised one, so `10` can become `1⁰`.
-- If the PDF draws two columns row by row, PDFium joins them into one line, and the reader cannot tell.
+- If the PDF draws two columns row by row, PDFium joins them into one line, and the reader cannot tell. Only two tables with the same column headings, as in `Test Result Test Result`, get lines of their own.
 - Digits stacked above each other become `�` when other text stands at a height between them, as it does beside a fraction with a bar. Without such text, or if a character touches the digits, as in `12.5`, they stay two separate numbers, because compact lines can be just as close. Much larger text in another column, such as a heading, can also turn two compact numbers into `�`.
 - A form field gives its stored value, and a list gives the label of the chosen entry. A damaged or misleading PDF can draw something else.
 - Typed notes, stamps, and signature fields become `�`.

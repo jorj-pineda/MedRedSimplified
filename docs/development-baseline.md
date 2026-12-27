@@ -59,7 +59,7 @@ Of the 45 values that are mixed, lost, split, or missing, the app marks 18 for t
 ### Silent: wrong or missing, and the app shows no mark
 
 1. **Test names and units that wrap are cut in half** (`lab-fixed-width`). `CREATININE, RANDOM URINE` becomes `CREATININE, RANDOM 92 mg/dL 20-320 105`, with `URINE` on the next line. This affects 4 tests with 17 values, and 3 units. The unit in two pieces also stands between hemoglobin A1C and 3 of its values. The same kind of row in `lab-table` is right, because that PDF stores each cell as a whole.
-2. **Two tables side by side are mixed row by row** (`lab-panels`). The app shows `HDL cholesterol 44 mg/dL >39 Free T4 0.9 ng/dL 0.8-1.8` as one line. Each result still follows its own test, so all values count as found.
+2. **Two tables side by side alternate row by row** (`lab-panels`). The app shows `HDL cholesterol 44 mg/dL >39`, then `Free T4 0.9 ng/dL 0.8-1.8` from the other table on the next line. Before, both stood on one line. The reader separates them only because both tables have the same column headings. The titles `Lipids` and `Thyroid and vitamins` still share a line, and other tables side by side still share all lines. Each result follows its own test, so all values count as found.
 
 ### With a mark, or less harmful
 

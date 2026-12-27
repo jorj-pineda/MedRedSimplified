@@ -307,7 +307,7 @@ fn read_page(
             found = with_fields;
             changed_rows.extend(rows.iter().map(|row| drawn.area(stored.area(*row))));
         }
-        for ReadLine { mut line, letters } in found {
+        for ReadLine { mut line, letters } in layout::split_twin_tables(found) {
             line.quarter_turns = line_turns;
             for token in &mut line.tokens {
                 token.bounds = drawn.area(stored.area(token.bounds));

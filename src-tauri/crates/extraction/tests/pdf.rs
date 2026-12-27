@@ -1567,6 +1567,115 @@ fn does_not_take_text_from_another_column_for_a_label() {
 }
 
 #[test]
+fn splits_two_tables_with_the_same_headings() {
+    let read_rows = |rows: &[&[(u32, &str)]]| {
+        let mut text = String::new();
+        for (index, row) in rows.iter().enumerate() {
+            for (left, cell) in *row {
+                let bottom = 700 - 14 * index;
+                text += &format!("BT /F1 10 Tf {left} {bottom} Td ({cell}) Tj ET ");
+            }
+        }
+        text_of(&read(&pdf_with_annotations(&text, &[])))
+    };
+    let heading = [
+        (54, "Test"),
+        (150, "Result"),
+        (320, "Test"),
+        (420, "Result"),
+    ];
+    let row = [
+        (54, "HDL"),
+        (150, "44 mg/dL"),
+        (320, "Free T4"),
+        (420, "0.9 ng/dL"),
+    ];
+    let split_row = ["HDL 44 mg/dL", "Free T4 0.9 ng/dL"];
+    let whole_row = ["HDL 44 mg/dL Free T4 0.9 ng/dL"];
+    let headings = ["Test Result", "Test Result"];
+    assert_eq!(
+        read_rows(&[&row, &heading, &row]),
+        [&whole_row[..], &headings, &split_row].concat()
+    );
+
+    // One table is longer, or a cell stands alone.
+    let left_only = &row[..2];
+    let alone = [row[0], row[1], (320, "Drink water.")];
+    let rows = read_rows(&[&heading, left_only, &alone, &row]);
+    let expected = ["HDL 44 mg/dL", "HDL 44 mg/dL Drink water."];
+    assert_eq!(rows, [&headings[..], &expected, &split_row].concat());
+
+    let alone = [(54, "Rest."), row[2], row[3]];
+    assert_eq!(
+        read_rows(&[&heading, &alone])[2..],
+        ["Rest. Free T4 0.9 ng/dL"]
+    );
+
+    // A bullet or a number is not a cell, so the text after it could look like a sentence.
+    for mark in [
+        "-Aspirin",
+        "2.",
+        "10",
+        "viii.",
+        "(iii)",
+        "25Vitamin",
+        "\\225Aspirin",
+    ] {
+        let list = [row[0], row[1], (320, mark), (420, "Drink water.")];
+        assert_eq!(read_rows(&[&heading, &list]).len(), 3, "{mark}");
+        let list = [(54, mark), (150, "Drink water."), row[2], row[3]];
+        assert_eq!(read_rows(&[&heading, &list]).len(), 3, "{mark}");
+    }
+    for name in ["TSH", "01/02/2026"] {
+        let named = [(54, name), (150, "44"), row[2], row[3]];
+        assert_eq!(read_rows(&[&heading, &named]).len(), 4, "{name}");
+    }
+    let long = [(54, "2."), (110, "HDL"), (150, "44 mg/dL"), row[2], row[3]];
+    assert_eq!(read_rows(&[&heading, &long]).len(), 4);
+
+    // The second table starts a little further left, or later headings have other places.
+    let further_left = [row[0], row[1], (316, "Free T4"), row[3]];
+    assert_eq!(read_rows(&[&heading, &further_left])[2..], split_row);
+    let others = [(54, "Date"), (150, "Dose"), (250, "Date"), (350, "Dose")];
+    let doses = [
+        (54, "Monday"),
+        (150, "5 mg"),
+        (250, "Friday"),
+        (350, "10 mg"),
+    ];
+    let rows = read_rows(&[&heading, &row, &others, &doses]);
+    assert_eq!(rows[6..], ["Monday 5 mg", "Friday 10 mg"]);
+
+    // Text across both tables, before the first one, or between them ends the tables.
+    let across = [(
+        54,
+        "Your doctor will explain all of these results at your next visit here.",
+    )];
+    let before = [(20, "Day 1"), (150, "44"), (320, "Free T4"), (420, "0.9")];
+    let between = [(54, "HDL"), (150, "44"), (295, "T4 of blood"), (420, "0.9")];
+    for end in [&across[..], &before, &between] {
+        let rows = read_rows(&[&heading, end, &row]);
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert_eq!(rows[3], whole_row[0]);
+    }
+
+    // Other headings, one heading twice, or numbers.
+    for first in [
+        [(54, "Test"), (150, "Result"), (320, "Test"), (420, "Range")],
+        [
+            (54, "Take 5 mg"),
+            (150, "Take 6 mg"),
+            (320, "Take 5 mg"),
+            (420, "Take 6 mg"),
+        ],
+    ] {
+        assert_eq!(read_rows(&[&first, &row])[1..], whole_row);
+    }
+    let one = [(54, "Test"), (320, "Test")];
+    assert_eq!(read_rows(&[&one, &row])[1..], whole_row);
+}
+
+#[test]
 fn marks_a_row_with_text_after_a_filled_field() {
     let row = "BT /F1 10 Tf 54 700 Td (Medicine:) Tj 200 0 Td (How much:) Tj ET";
     let apart = row.replace("200 0 Td", "ET BT /F1 10 Tf 254 700 Td");

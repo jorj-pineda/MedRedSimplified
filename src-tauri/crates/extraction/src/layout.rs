@@ -724,6 +724,91 @@ pub struct ReadLine {
     pub letters: Vec<Vec<usize>>,
 }
 
+/// Gives each of two tables side by side its own lines, if the PDF draws them row by row.
+///
+/// Position alone does not show that a row has two tables. So this needs a row where the same column
+/// headings stand twice, as in `Test Result Test Result`. It never changes the order of the words.
+pub fn split_twin_tables(lines: Vec<ReadLine>) -> Vec<ReadLine> {
+    let mut split = Vec::with_capacity(lines.len());
+    // The left edges of the two tables that the lines are in now.
+    let mut tables: Option<(f32, f32)> = None;
+    for mut read in lines {
+        tables = twin_headings(&read.line).or(tables);
+        let Some((left, right)) = tables else {
+            split.push(read);
+            continue;
+        };
+        let height = height_of(&read.line);
+        let cells = cells(&read.line.tokens);
+        let start = |cell: &&[Token]| cell[0].bounds.left;
+        let end = |cell: &&[Token]| cell[cell.len() - 1].bounds.right;
+        let is_second = |cell: &&[Token]| start(cell) >= right - height;
+        let (first, second) = cells.split_at(cells.partition_point(|cell| !is_second(cell)));
+        let is_in_tables = cells.iter().all(|cell| start(cell) >= left - height)
+            && first.iter().all(|cell| end(cell) < right)
+            && second.iter().all(is_second);
+        if !is_in_tables {
+            tables = None;
+        }
+        if !is_in_tables || !is_row(first) || !is_row(second) {
+            split.push(read);
+            continue;
+        }
+        let second: usize = first.iter().map(|cell| cell.len()).sum();
+        let rest = ReadLine {
+            letters: read.letters.split_off(second),
+            line: Line {
+                tokens: read.line.tokens.split_off(second),
+                quarter_turns: read.line.quarter_turns,
+            },
+        };
+        split.extend([read, rest]);
+    }
+    split
+}
+
+/// Where the two halves of the row start, if they have the same headings.
+fn twin_headings(line: &Line) -> Option<(f32, f32)> {
+    let cells = cells(&line.tokens);
+    let (first, second) = cells.split_at(cells.len() / 2);
+    let texts = |cells: &[&[Token]]| -> Vec<Vec<String>> {
+        let text = |cell: &&[Token]| cell.iter().map(|token| token.text.to_lowercase()).collect();
+        cells.iter().map(text).collect()
+    };
+    let is_heading = |cell: &&[Token]| {
+        let mut letters = cell.iter().flat_map(|token| token.text.chars());
+        letters.clone().any(char::is_alphabetic) && !letters.any(|letter| letter.is_ascii_digit())
+    };
+    let is_twin = first.len() >= 2 && first.iter().all(is_heading) && texts(first) == texts(second);
+    is_twin.then(|| (first[0][0].bounds.left, second[0][0].bounds.left))
+}
+
+/// Whether these cells still look like a part of a table when they get a line of their own. A cell
+/// alone, or after a bullet or a number, looks like a sentence, and the app could translate it
+/// without the rest of its row.
+fn is_row(cells: &[&[Token]]) -> bool {
+    let is_name = |word: &str| {
+        let starts_with_digit = word.starts_with(|c: char| c.is_ascii_digit());
+        word.starts_with(char::is_alphanumeric)
+            && word.chars().filter(|c| c.is_alphanumeric()).count() > 2
+            && !word.ends_with(['.', ')'])
+            && !(starts_with_digit && word.contains(char::is_alphabetic))
+    };
+    cells.len() > 2 || cells.len() == 2 && is_name(&cells[0][0].text)
+}
+
+/// The parts of a line with a wide gap between them.
+fn cells(tokens: &[Token]) -> Vec<&[Token]> {
+    let is_together =
+        |a: &Token, b: &Token| b.bounds.left - a.bounds.right <= b.bounds.top - b.bounds.bottom;
+    tokens.chunk_by(is_together).collect()
+}
+
+fn height_of(line: &Line) -> f32 {
+    let bounds = line_bounds(line);
+    bounds.top - bounds.bottom
+}
+
 /// The tallest field that is part of a row, compared with the height of the text. A box for notes can
 /// stand beside many lines that have nothing to do with it.
 const TALLEST_FIELD: f32 = 2.5;
