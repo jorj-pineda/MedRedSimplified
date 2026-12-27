@@ -17,7 +17,7 @@ const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday \
     mon tue tues wed thu thur thurs fri sat sun";
 
 /// What a dose can say.
-const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units puff puffs drop drops \
+const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units u iu puff puffs drop drops \
     spray sprays patch patches teaspoon teaspoons tsp mg mcg g ml";
 
 /// A longer number, such as a phone number, is not a dose.
@@ -370,6 +370,10 @@ Date              Time        Who
             "Medicine     Morning     Night\nIron                     X",
             "Medicine     Morning     Night     Notes\nIron         (1 Tab)               Eat first",
             "Medicine     Morning - 8 AM     Night - 9 PM\nIron                            1",
+            // Short for units.
+            "Medicine     Morning     Night\nInsulin                  8 U",
+            "Medicine     Morning     Night\nInsulin                  8U",
+            "Medicine     Morning     Night\nVitamin D                1000 IU",
             // A dose for one day.
             "Medicine        Morning     Night\nAlendronate     1 tab on Sunday",
             // Notes with one and with two lines.
