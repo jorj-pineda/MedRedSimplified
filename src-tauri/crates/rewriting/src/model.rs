@@ -78,6 +78,7 @@ impl Model {
         check_file(path, MODEL_BYTES, MODEL_SHA256, is_wanted)?;
         let backend = BACKEND.as_ref().ok_or(ModelError::CannotLoad)?;
         Self::start(path, backend, LlamaModelParams::default())
+            .filter(|model| !cfg!(target_os = "macos") || model.warm_up().is_some())
             .or_else(|| {
                 // The GPU failed, so use only the processor. An empty list means no GPU.
                 let processor = LlamaModelParams::default().with_devices(&[]).ok()?;
@@ -96,6 +97,21 @@ impl Model {
         let model = Self { model, backend };
         model.new_context()?;
         Some(model)
+    }
+
+    /// Does the work for a short text, without an answer. macOS compiles each program for the GPU when
+    /// the model first needs it, and keeps it. After the load, the sandbox can stop macOS from
+    /// compiling more, and then llama.cpp ends the process. A shorter prompt would leave some out.
+    fn warm_up(&self) -> Option<()> {
+        let prompt = self.prompt("Drink water every day.");
+        let mut context = self.new_context()?;
+        // An answer goes on with one token at a time, which needs other programs than the prompt.
+        for tokens in [&prompt[..], &prompt[..1]] {
+            context
+                .decode(&mut LlamaBatch::get_one(tokens).ok()?)
+                .ok()?;
+        }
+        Some(())
     }
 
     fn new_context(&self) -> Option<LlamaContext<'_>> {

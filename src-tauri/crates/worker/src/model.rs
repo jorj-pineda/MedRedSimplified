@@ -291,7 +291,7 @@ pub fn serve<M>(
         Ok(model) => model,
         Err(reason) => return Response::CannotLoad(reason).write(&mut io::stdout()),
     };
-    // The model is ready, so the driver of the GPU needs no more services.
+    // The model is ready and has done some work, so the driver of the GPU needs no more services.
     #[cfg(target_os = "macos")]
     let is_cut_off = crate::process::disconnect_running_program_from_services().is_ok();
     #[cfg(windows)]

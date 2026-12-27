@@ -98,7 +98,7 @@ The language model runs in a process of its own, which the app starts with `--ru
 
 **On macOS, the model loads before the sandbox starts.** The driver of the GPU needs system services and files while the model loads, and nothing afterward. The app sends no text before the sandbox works. So the process does these steps:
 
-1. Check the size and checksum of the model file, and load it.
+1. Check the size and checksum of the model file, load it, and run it once on a fixed text. This makes macOS compile every program for the GPU while it still can.
 2. Give up the port that leads to system services, so that it cannot connect to more of them. [Open connections stay open](#what-needs-care-with-the-model).
 3. Start the sandbox, and say that it is ready. The app then checks the sandbox.
 4. Translate one text at a time. A new page sends `Stop`, so the model stays loaded. The app kills the process if the model does not stop in 30 seconds, or if the reader leaves while it loads.
@@ -108,12 +108,14 @@ The language model runs in a process of its own, which the app starts with `--ru
 - The Spanish of 12 lines was the same with and without the sandbox, and took the same time (37 seconds).
 - The process used 215 MB with the GPU, and 368 MB at most. Without a GPU, it used 3.0 GB at most. These figures leave out the model file, which macOS can drop from memory and read again.
 - The real app program translated a page of the invented discharge summary. After something killed the process in the middle of a page, the reader got an error, and the next request loaded the model again.
-- Two tests repeat this. CI skips them, because they need the model file: one in [`model_process.rs`](../../tests/model_process.rs) and one in [`translation.rs`](../../src/translation.rs).
+- macOS keeps the compiled GPU programs of each app. Before the model ran once on a fixed text, a reader who closed the first document while the model loaded could leave macOS with only some of them. Then the process ended at the first sentence, each time. Running the model once adds about 2 seconds to each load, and also repairs an app in that state.
+- Three tests repeat this. CI skips them, because they need the model file: two in [`model_process.rs`](../../tests/model_process.rs) and one in [`translation.rs`](../../src/translation.rs).
 
 In CI, a small program without a model takes its place. It covers starting, stopping, time limits, crashes, and answers that are too long. It also covers a missing sandbox, and access to a file and to system services.
 
 ### What needs care with the model
 
+- **A program for the GPU that the first run did not need could still end the process.** Then the text stays in English. In a test with seven texts of different lengths, the first run covered every program.
 - **Connections that exist when the sandbox starts stay open.** They lead to the GPU, to Apple's shader compiler, and to Darwin notifications. The last one can pass 64 bits at a time to any program on the same Mac, but not to the network. The PDF worker does not have this gap.
 - **The process reads the model file before the sandbox starts.** The app accepts only one file, and the process checks its checksum first.
 - **The route tests above ran only with the PDF worker.** The model process has the same sandbox, but only a file and a system service were tried from inside it.
