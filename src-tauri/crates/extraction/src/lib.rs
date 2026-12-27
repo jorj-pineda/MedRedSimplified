@@ -3,6 +3,7 @@
 //! These types do not implement `Debug`, so that document text cannot reach a log by accident.
 
 mod covered;
+mod damage;
 mod layout;
 mod order;
 mod removal;
@@ -177,11 +178,13 @@ impl PdfReader {
         })
     }
 
-    /// Reads every page. If one page fails, the whole read fails.
-    /// PDFium does not report damage inside a page, so this cannot detect missing text there.
+    /// Reads every page. If one page fails, or if a part of the PDF is damaged, the whole read fails.
     pub fn read(&self, pdf: &[u8]) -> Result<Vec<Page>, PdfError> {
         let document = self.open(pdf)?;
         let pages = document.pages();
+        if damage::is_damaged(pdf) {
+            return Err(PdfError::Unreadable);
+        }
         if usize::try_from(pages.len()).is_ok_and(|count| count > MAX_PAGES) {
             return Err(PdfError::TooManyPages);
         }

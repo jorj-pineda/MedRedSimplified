@@ -401,6 +401,66 @@ fn explains_files_it_cannot_open() {
     assert_eq!(READER.read(b"").err(), Some(PdfError::NotAPdf));
 }
 
+/// Every PDF that the app can open among the test documents.
+fn documents() -> Vec<(String, Vec<u8>)> {
+    let mut documents = Vec::new();
+    for folder in ["tests/fixtures", "tests/development"] {
+        for file in std::fs::read_dir(repository().join(folder)).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap().to_string();
+            // This one needs a password.
+            if name.ends_with(".pdf") && name != "locked.pdf" {
+                documents.push((name, std::fs::read(path).unwrap()));
+            }
+        }
+    }
+    assert!(documents.len() > 10);
+    documents
+}
+
+#[test]
+fn never_leaves_out_text_when_zeros_replace_a_part_of_a_test_document() {
+    // A bad download or a bad disk can leave zeros in a part of the file.
+    let check = |(name, pdf): &(String, Vec<u8>)| {
+        let whole: Vec<String> = read(pdf).iter().map(shown_words).collect();
+        let mut refused = 0;
+        for (size, step) in [(16, 7), (512, 10)] {
+            for percent in (1..100).step_by(step) {
+                let start = pdf.len() * percent / 100;
+                let end = pdf.len().min(start + size);
+                let mut damaged = pdf.clone();
+                damaged[start..end].fill(0);
+                match READER.read(&damaged) {
+                    Ok(pages) => {
+                        let words: Vec<String> = pages.iter().map(shown_words).collect();
+                        assert!(words == whole, "{name}: {size} zeros at {percent}%");
+                    }
+                    Err(_) => refused += 1,
+                }
+            }
+        }
+        assert!(refused > 0, "{name}");
+    };
+    documents().iter().for_each(check);
+}
+
+#[test]
+fn refuses_a_file_with_one_wrong_byte_in_its_text() {
+    let mut pdf = fixture("discharge-summary.pdf");
+    let word = b"stream";
+    let start = pdf.windows(word.len()).position(|w| w == word).unwrap();
+    pdf[start + 200] ^= 1;
+    assert_eq!(READER.read(&pdf).err(), Some(PdfError::Unreadable));
+}
+
+#[test]
+fn refuses_a_file_without_pages() {
+    let one_page = String::from_utf8(small_pdf("")).unwrap();
+    let pdf = one_page.replace("/Kids[3 0 R]/Count 1", "/Count 0");
+    let result = READER.read(pdf.as_bytes());
+    assert_eq!(result.err(), Some(PdfError::Unreadable));
+}
+
 /// Draws each piece of text at its own position, in the given order.
 fn placed(pieces: &[(f32, f32, &str)]) -> Vec<String> {
     let commands: Vec<String> = pieces

@@ -1155,6 +1155,7 @@ dependencies = [
 name = "extraction"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pdfium-render",
  "serde_json",
 ]
