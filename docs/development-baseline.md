@@ -1,6 +1,6 @@
 # Baseline on the development documents
 
-Recorded on December 26, 2026, on an M1 Mac. The first record used the reader at commit `a1f4443`. The numbers below include the [fixes](#fixed) since then.
+Recorded on December 27, 2026, on an M1 Mac. The first record used the reader at commit `a1f4443`. The numbers below include the [fixes](#fixed) since then.
 
 **These are development cases, not evidence for a release.** The nine documents are [invented](../tests/development/README.md), few, and open to everyone who works on the reader. A good number here says nothing about real documents. Only the [evaluation protocol](evaluation.md) can qualify a release.
 
@@ -44,7 +44,7 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 40 for t
 
 **Dates.** The note about the order of day and month was right for all 35 numeric dates.
 
-**Highlights.** Of 380 values that the app could highlight, it highlights 334. It calls 8 not clear and leaves 35 plain. The other 3 are the missing ones.
+**Highlights.** Of 380 values that the app could highlight, it highlights 339. It calls 3 not clear and leaves 35 plain. The other 3 are the missing ones.
 
 ## Fixed
 
@@ -54,6 +54,7 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 40 for t
 - **A check box came on the line after its instruction** (`going-home-form`, page 1). So `☑` stood right above the next instruction, and a person could match it with the wrong one. The box now comes on the line before its instruction, as on the page. This affected 4 values. A box on the right of its text, or between two texts, still comes after them. The app also has a general note about check boxes.
 - **Test names and units that wrap were cut in half without a word** (`lab-fixed-width`). `CREATININE, RANDOM URINE` becomes `CREATININE, RANDOM 92 mg/dL 20-320 105`, with `URINE` on the next line. This affects 4 tests with 17 values, and 3 units. One of the units also stands between hemoglobin A1C and 2 of its values. The text is still like that, because `URINE` could also be the heading of the next rows. But the app now puts a dashed outline around each such row and the lines below it on the page image, and says to check it there. It does so only below a heading such as `TEST RESULT`, only if the next word has no room in the column, and not if most results have a line below them. The report lists these 6 areas as marked for no reason, because the reader can read each word. A heading right below a long name, without more space and in the same letters, gets an outline too. The same kind of row in `lab-table` is right, because that PDF stores each cell as a whole.
 - **Two clear limits were called not clear** (`summary-columns` and `summary-prose`, page 2). `Blood sugar below 54 mg/dL that does not rise` stands under "Call 911", and the word `that` after the unit kept it without an explanation. `less than 2,000 mg` of salt was not clear because of the limit in the next sentence.
+- **Common values were called not clear**: `10:20 AM` below the heading `Time`, the unit `Thousand/uL` in a column of its own, and the kidney result `>90` with `mL/min/` beside it and `1.73 m2` on the next line.
 - **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
 - **An instruction in a picture was left out without a word** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The app cannot read it, but now a note says that it could not read some parts of the page, and the picture has a dashed outline on the page image.
 
@@ -65,7 +66,7 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 40 for t
 
 ### With a mark, or less harmful
 
-2. **Clear values are called not clear**, among them `2 liters` in `Limit fluids to 2 liters a day`, `10:20 AM` in a table of visits, and the result `>90`.
+2. **Two clear values are called not clear.** The app has no explanation for `2 times in a row`. It also marks `2 liters` in `Limit fluids to 2 liters a day`. A rule for such limits was dropped: it turned `DO NOT` above `LIMIT FLUIDS TO 2 LITERS` into "no más de 2", and it hid the explanation of `daily` in `Limit total daily dose to 3000 mg`. The third value that it calls not clear is right: `Warfarin` in front of the new dose that it cannot read.
 3. **Results in words have no highlight**, such as `Detected`, `TRACE`, and `pending`. Neither has the medicine `Potassium chloride`. Of the 35 plain values, 17 are units that stand apart from their number.
 4. **A logo counts as an unread area** (`lab-panels`). The app says that it could not read some parts of the page, and puts a dashed outline around the logo. If many pages have such a note for no reason, people may stop reading it.
 

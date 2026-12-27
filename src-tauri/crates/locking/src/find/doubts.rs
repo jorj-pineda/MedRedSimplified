@@ -9,9 +9,9 @@ use std::ops::Range;
 use regex::{Captures, Regex};
 
 use super::patterns::{
-    ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, NOT_HOW_OFTEN, ONCE_AS_WHEN,
-    Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED,
-    UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
+    ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, KIDNEY_RESULT, NOT_HOW_OFTEN,
+    ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT, TIME_BEFORE_VALUE,
+    TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::patterns::{
@@ -69,7 +69,15 @@ fn unknown_digits(reading: &Reading) -> Vec<Range<usize>> {
 
 /// "A dozen", and "5 mg-2": an amount with more beside it.
 fn unknown_amounts(reading: &Reading) -> Vec<Range<usize>> {
-    reading.find_masked(&UNKNOWN_AMOUNT)
+    let masked = &reading.masked.text;
+    let found = UNKNOWN_AMOUNT.find_iter(masked).filter(|amount| {
+        !THOUSAND_IN_UNIT.is_match(&masked[amount.start()..])
+            // "Two thousand/uL".
+            || masked[..amount.start()].trim_end().ends_with('}')
+    });
+    found
+        .map(|amount| reading.masked.original(amount.range()))
+        .collect()
 }
 
 /// "Take12" and ".5 mg", which are two values for one number. The range touches both of them.
@@ -98,7 +106,10 @@ fn unknown_frequencies(reading: &Reading) -> Vec<Range<usize>> {
             let is_when = ONCE_AS_WHEN
                 .find_iter(masked)
                 .any(|when| when.range().contains(&found.start()) && !found.as_str().contains('{'));
-            if is_when || is_label_after_date(reading, &found.range()) {
+            if is_when
+                || is_label_after_date(reading, &found.range())
+                || is_heading_of_time(reading, &masked[found.start()..])
+            {
                 continue;
             }
             let mut range = found.range();
@@ -131,6 +142,13 @@ fn is_label_after_date(reading: &Reading, found: &Range<usize>) -> bool {
         None => true,
     };
     is_clock_time && reading.values.iter().any(is_clear_date)
+}
+
+/// The heading "Time" above "10:20 AM". In "time 3 per day", it can be a "time" as in "3 times".
+fn is_heading_of_time(reading: &Reading, masked: &str) -> bool {
+    let heading = TIME_BEFORE_VALUE.captures(masked);
+    let value = heading.and_then(|heading| reading.value_in(&heading));
+    value.is_some_and(|value| CLOCK_TIME.is_match(&reading.text[value.range.clone()]))
 }
 
 /// "BIDx7days", "QHSprn", and "qDaily": a frequency that goes on without a space.
@@ -179,7 +197,10 @@ fn rates_of_values(reading: &Reading) -> Vec<Range<usize>> {
     let amounts = reading.values.iter().filter(|value| is_amount(value));
     let ranges = amounts.map(|value| value.range.clone());
     ranges
-        .filter(|range| rates(&reading.text[range.clone()]).next().is_some())
+        .filter(|range| {
+            !KIDNEY_RESULT.is_match(reading.text)
+                && rates(&reading.text[range.clone()]).next().is_some()
+        })
         .collect()
 }
 
@@ -254,11 +275,6 @@ fn sentence_around(text: &str, place: &Range<usize>) -> Range<usize> {
 }
 
 impl Reading<'_> {
-    fn find_masked(&self, pattern: &Regex) -> Vec<Range<usize>> {
-        let found = pattern.find_iter(&self.masked.text);
-        found.map(|m| self.masked.original(m.range())).collect()
-    }
-
     /// The value of the placeholder in the first group of a pattern.
     fn value_in(&self, found: &Captures) -> Option<&FoundValue> {
         let number: usize = found.get(1)?.as_str().parse().ok()?;

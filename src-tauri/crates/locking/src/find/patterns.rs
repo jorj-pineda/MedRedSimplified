@@ -39,6 +39,9 @@ pub static TIME_LABEL: Pattern = LazyLock::new(|| pattern(r"^\} time(?: ?:)?(?: 
 pub static CLOCK_TIME: Pattern =
     LazyLock::new(|| pattern(r"^\d{1,2}(?::\d{2}\b| ?(?:[AP]M\b|[ap]\.m\.))"));
 
+/// "Time {2}", which can be the heading of a column with a time below it.
+pub static TIME_BEFORE_VALUE: Pattern = LazyLock::new(|| pattern(r"^time \{(\d+)\}"));
+
 /// Short forms that the glossary does not explain, such as "EOD" and "t.i.w."
 pub static UNKNOWN_SHORT_FORM: Pattern = LazyLock::new(|| {
     pattern(&either(
@@ -115,6 +118,15 @@ pub static SL: Pattern = LazyLock::new(|| pattern(r"\bS\.?L\b"));
 pub static ABOUT_A_LINE: Pattern = LazyLock::new(|| {
     pattern(r"\b(?:saline|lock\w*|flush\w*|lines?|lumens?|catheters?|PICC|hep-?lock)\b")
 });
+
+/// The "Thousand" in the lab unit "Thousand/uL".
+pub static THOUSAND_IN_UNIT: Pattern =
+    LazyLock::new(|| pattern(r"^thousand ?/ ?(?:[mcuµμ]{0,2}L|cu ?mm)\b"));
+
+/// A result with the first line of "mL/min/1.73 m2", the unit of a kidney test. Not "infuse at 5
+/// mL/min/", which can go on with "kg".
+pub static KIDNEY_RESULT: Pattern =
+    LazyLock::new(|| pattern(r"^(?:[<>≤≥] ?)?\d+(?:\.\d+)? ?mL ?/ ?min ?/$"));
 
 /// "11.6" and "L" are a result and its flag. After "11.6 L", another unit shows that.
 pub static UNIT_AFTER_FLAG: Pattern = LazyLock::new(|| pattern(r"^ (?:%|[^ /]*/[^ /])"));
