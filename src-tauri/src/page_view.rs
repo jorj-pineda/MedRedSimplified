@@ -677,7 +677,7 @@ mod tests {
                 .map(|(source, spanish)| (source.to_string(), spanish.to_string()))
         };
         let clear = || page(vec![line("Call 911 right away")]);
-        let expected = ("Call 911 right away", "llame al 911 de inmediato");
+        let expected = ("Call 911 right away", "llame al 911 de inmediato…");
         let expected = (expected.0.to_string(), expected.1.to_string());
         assert_eq!(first(clear()), Some(expected));
 

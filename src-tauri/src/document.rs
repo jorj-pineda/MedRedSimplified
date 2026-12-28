@@ -732,7 +732,7 @@ trailer <</Root 1 0 R>>
             });
             // "Every 6 hours" on the next line may be the rest of this sentence.
             let call = if count == 1 {
-                ("Call us", Some("llámenos"), 1)
+                ("Call us", Some("llámenos…"), 1)
             } else {
                 ("Call us", None, 0)
             };

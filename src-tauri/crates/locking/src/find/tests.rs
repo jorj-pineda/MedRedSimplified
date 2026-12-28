@@ -1092,7 +1092,7 @@ fn check_instructions(texts: &[&str]) {
 fn explains_instructions_to_get_help() {
     check_instructions(&[
         "Call 911 right away (llame al 911 de inmediato si…) if you have any of these:",
-        "CALL 911 RIGHT AWAY (llame al 911 de inmediato)",
+        "CALL 911 RIGHT AWAY (llame al 911 de inmediato…)",
         "• Call 911 (llame al 911). Do not drive yourself.",
         "Call 911 (llame al 911 si…) / if you have chest pain",
         "Call 911 (llame al 911 solo si…) only if you cannot wake the patient.",
@@ -1112,7 +1112,7 @@ fn explains_instructions_to_get_help() {
         "Seek immediate medical attention (busque atención médica de inmediato si…) if you cannot breathe.",
         "• Pain that / does not go away / Call us (llámenos…) at 555-0142.",
         "STOP taking these medications / Ibuprofen / Do not skip meals. / Call 911 (llame al 911 si…) If",
-        "[ ] No alcohol / GO TO THE EMERGENCY ROOM (vaya a la sala de emergencias)",
+        "[ ] No alcohol / GO TO THE EMERGENCY ROOM (vaya a la sala de emergencias…)",
         "When to call your doctor (cuándo llamar a su médico…) or go to the ER (cuándo ir a la sala de emergencias)",
         "When to call your doctor (cuándo llamar a su médico…), go to the ER (cuándo ir a la sala de emergencias…), or call 911 (cuándo llamar al 911)",
         "CALL 911 (llame al 911 si…) / IF YOU HAVE CHEST PAIN.",
@@ -1123,11 +1123,13 @@ fn explains_instructions_to_get_help() {
         "Do not: / • Drive / Call 911 (llame al 911 si…) if you have:",
         "Call 911 (llame al 911 si…) / If you have any of the following:",
         "Call 911 (llame al 911…) / If you have a fever, call us.",
-        "What to do for chest pain: / • Call 911 (llame al 911)",
+        "What to do for chest pain: / • Call 911 (llame al 911…)",
         "Call 911 (llame al 911 si…) if you cannot breathe: / • Call us (llámenos…) first",
         "Call your primary care provider (llame a su proveedor de atención primaria).",
         "Call 911 (llame al 911 si…) if you faint, and call the clinic if you have a rash.",
         "If you have a fever, rest. Call us (llámenos).",
+        "Call 911 (llame al 911…) / FOR ANY OF THE FOLLOWING:",
+        "Call 911 (llame al 911…) / • Chest pain",
     ]);
 }
 
@@ -1203,6 +1205,10 @@ fn does_not_explain_what_may_not_be_an_instruction() {
         "Your caregiver should: / • Call 911 if you faint",
         "If you pass out, have someone check your breathing, call 911 and start CPR.",
         "Ask your doctor / for a refill.",
+        "☐ / Call the clinic today.",
+        "Call the clinic today. / [ ]",
+        "\u{F0A8} / Call the clinic today.",
+        "Do not: / Call 911 for / routine medication refills.",
         "Do not do / any of these: / • Call 911 for a ride",
         "Do not: / [ ] Leave home for: / Go to the ER for refills",
         "Call 911 if you faint?",
@@ -1223,14 +1229,18 @@ fn reads_instructions_one_column_at_a_time() {
     let found = with_instructions(&[
         row("Chest pain Call 911", &["Call"]),
         row("Do not worry call 911", &["call"]),
+        row("☐ Call us today.", &["Call"]),
+        row("☐ Yes Call us now.", &["Call"]),
         row("Never drive For pain,", &["For"]),
         row("call 911", &[]),
     ]);
     assert_eq!(
         found,
         [
-            "Chest pain Call 911 (… llame al 911)",
+            "Chest pain Call 911 (… llame al 911…)",
             "Do not worry call 911",
+            "☐ Call us today.",
+            "☐ Yes Call us now.",
             "Never drive For pain,",
             "call 911"
         ]

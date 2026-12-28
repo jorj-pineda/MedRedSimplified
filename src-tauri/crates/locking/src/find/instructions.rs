@@ -42,7 +42,10 @@ static PHRASE: Pattern = LazyLock::new(|| {
 
 /// A check box is not here, because an instruction beside an empty one may not be for this reader.
 static ITEM_MARK: Pattern = LazyLock::new(|| pattern(r"^(?:[•*>–—-]|\d{1,2}[.)])(?: |$)"));
-static BOX: Pattern = LazyLock::new(|| pattern(r"^(?:\[ ?x?\s*\]|[☐☑☒□■❏❑])"));
+static BOX: Pattern = LazyLock::new(|| pattern(&format!("^{BOX_MARK}")));
+static ONLY_BOX: Pattern = LazyLock::new(|| pattern(&format!("^(?:{BOX_MARK} ?)+$")));
+/// The same marks as in `src/views/PageView.tsx`.
+const BOX_MARK: &str = r"(?:[☐☑☒○◉□■✓✔❏❑▢⬜✅✗✘❌❐❒◯◻◼◽◾⬛☓✕✖⊠⊡\x{E000}-\x{F8FF}]|\[\s*x?\s*\]|\(\s*x?\s*\)|_+\s*x?\s*_+)";
 
 /// Words that can follow a whole phrase. After others, such as "nurse" in "call the clinic nurse",
 /// the phrase means something else.
@@ -93,6 +96,7 @@ pub fn add_instructions(cells: &mut [Cell], lines: &[TextLine]) {
         // Braces would look like placeholders. See `find_values`.
         let source = &lines[cells[index].line].text;
         if in_changed_list[index]
+            || is_beside_box(cells, index)
             || source.contains(is_unsafe_character)
             || source.contains(['{', '}'])
         {
@@ -171,7 +175,7 @@ fn instruction(
     if phrase.to_lowercase().starts_with("ask ") && ASKS_FOR.is_match(next.trim_start()) {
         return None;
     }
-    let after = after(rest, below)?;
+    let after = after(rest, below, is_heading)?;
 
     let number = EACH.iter().position(|each| each.is_match(phrase))?;
     let entry = &INSTRUCTIONS[number];
@@ -206,6 +210,20 @@ fn instruction(
     Some((value, is_heading))
 }
 
+/// An empty box can mean that an instruction is not for this reader. The box can be in another column,
+/// or on a line of its own.
+fn is_beside_box(cells: &[Cell], index: usize) -> bool {
+    let line = cells[index].line;
+    let near = |cells: &mut dyn Iterator<Item = &Cell>| {
+        cells
+            .take_while(|cell| cell.line.abs_diff(line) <= 1)
+            .any(|cell| {
+                ONLY_BOX.is_match(cell.text) || cell.line == line && BOX.is_match(cell.text)
+            })
+    };
+    near(&mut cells[..index].iter().rev()) || near(&mut cells[index..].iter())
+}
+
 /// "DO NOT GO TO THE EMERGENCY ROOM OR" above "CALL 911".
 fn is_after_open_end(cells: &[Cell], index: usize) -> bool {
     let line = cells[index].line;
@@ -223,13 +241,14 @@ fn spanish_for(entries: &[(&'static str, &'static str)], text: &str) -> Option<&
 }
 
 /// What to add for the text after a phrase. Returns nothing if the phrase has no clear end.
-fn after(rest: &str, below: Option<&str>) -> Option<String> {
+fn after(rest: &str, below: Option<&str>, is_heading: bool) -> Option<String> {
     if rest.is_empty() {
         return match below {
             // "If you have a fever, call us" can be a sentence of its own.
             Some(next) if !is_lower(next) && next.contains(',') => Some("…".to_string()),
             Some(next) => after_word(next),
-            None => Some(String::new()),
+            // The rest can also be in a list or in another column.
+            None => Some(if is_heading { "" } else { "…" }.to_string()),
         };
     }
     if rest.starts_with(['.', '!', ')']) {
@@ -314,7 +333,10 @@ fn in_changed_list(cells: &[Cell]) -> Vec<bool> {
             // "Call 911 for:" can be an item below "Do not:".
         } else if FORBIDDING_HEADING.is_match(&heading) || forbids_items {
             is_changed = true;
-        } else if OPENS_LIST.is_match(&heading) {
+        } else if OPENS_LIST.is_match(&heading)
+            && (heading.ends_with(':')
+                || goes_on_below(cells, index).is_none_or(|next| !is_lower(next)))
+        {
             is_changed = !is_phrase
                 && (CHANGES_ITEMS.is_match(&heading)
                     || OPEN_END.is_match(heading.trim_end_matches(':')));
