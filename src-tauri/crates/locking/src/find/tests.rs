@@ -1049,3 +1049,46 @@ fn never_starts_a_value_in_the_middle_of_a_number() {
         assert_eq!(has_unclear, !is_clear, "{first} {second}: {found:?}");
     }
 }
+
+#[test]
+fn an_unknown_medicine_changes_no_value_beside_it() {
+    // Many of these start or end like a short form, or have a number that is not a dose.
+    let names = "Zemqarivox|Zemqarivox XR|Zemqarivox-HCTZ|Zemqarivox/Lorvane|Posertide|Bidvantra|Qdexa\
+        |Slorvane|Prnaxil|Dailyvite|Oncemra|Marchella|Mayzent|Decadrol|Metforminix|ZX-4412|Zemqa 24\
+        |5-Zemquin|6-Mercaptopurine|Tylenol #3|Vitamin B12|Vitamin D3|Omega-3|Coenzyme Q10\
+        |Calcium 600+D|Insulin 70/30|Humalog Mix 75/25";
+    let lines = [
+        "NAME 25 mg by mouth twice daily",
+        "Take NAME 5 mg PO BID until 03/16/2026",
+        "STOP taking NAME 10 mg daily",
+        "NAME 0.5 mg tablet: take 1 tablet every 6 hours as needed",
+        "Inject 10 units of NAME at bedtime",
+    ];
+    // The values before and after the name, with both explanations.
+    let around = |line: &str, name: &str| {
+        let start = line.find("NAME").unwrap();
+        let end = start + name.len();
+        let line = line.replace("NAME", name);
+        let values = find_values(&text_lines(std::slice::from_ref(&line))).remove(0);
+        let outside = values
+            .into_iter()
+            .filter(|value| value.range.end <= start || value.range.start >= end);
+        outside
+            .map(|value| {
+                let explanation = match value.explanation {
+                    Explanation::Known { english, spanish } => Some((english, spanish)),
+                    Explanation::Unclear => None,
+                };
+                (line[value.range].to_string(), explanation)
+            })
+            .collect::<Vec<_>>()
+    };
+    for line in lines {
+        let expected = around(line, "warfarin");
+        assert!(expected.len() >= 2, "{line}");
+        assert!(expected.iter().all(|value| value.1.is_some()), "{line}");
+        for name in names.split('|') {
+            assert_eq!(around(line, name), expected, "{name} in {line}");
+        }
+    }
+}
