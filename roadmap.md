@@ -10,6 +10,8 @@ Jorge chose this on 2026-12-28. In the six development documents, the app could 
 
 On the same day, he also moved Spanish out of v0.1, because no qualified medical Spanish reviewer is available for a while. Without Spanish explanations, a Spanish interface would show `BID` without a word about it, which the [safety rules](AGENTS.md#safety-rules-for-health-content) forbid. So public builds leave out both. The Cargo feature `spanish` turns them on for development. An AI review of the Spanish does not replace that person.
 
+He also moved highlighted instructions, such as "Do not drive", out of v0.1. The app would miss some, and a person could think that an instruction without a highlight does not matter. The original page still shows every instruction.
+
 **The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
 
 | Work | When it can ship |
@@ -60,7 +62,7 @@ Work in [extraction](src-tauri/crates/extraction), the [document backend](src-ta
 
 Build the reader on Phase 2. Start the worker from the Phase 1 prototype in parallel. Both must pass before public use.
 
-- [ ] Connect [locking](src-tauri/crates/locking) to the reader. The reader marks dates and values, and shows their place on the page. Left: highlight instructions, and test unknown drug names in the reader.
+- [ ] Connect [locking](src-tauri/crates/locking) to the reader. The reader marks dates and values, and shows their place on the page. Left: test unknown drug names in the reader.
 - [ ] Build and review the bilingual glossary. Explain frequencies beside the exact original even in fallback text. Rates such as `5 mL/hr` have no Spanish explanation yet. The reader marks them as not clear. It already says that sentences stay in English. Left: explain rates, and finish the reviews.
 - [ ] Keep the disclaimer on every results screen. The warning before close or replacement works, with the exceptions above. With an invented page, Tab reaches every control, and paging with the keyboard skips no text, at 100%, 200% and 300% in the Mac's web engine and in Chromium, which Windows uses. A development build looked right on a Mac in Spanish, also at 200%. Left: test screen readers and cancellation, use the keyboard in both desktop apps, and inspect the Windows app visually.
 - [ ] Move PDF parsing, OCR and inference behind a Rust worker interface. PDF parsing and inference have their own processes. Left: OCR. Pass data through pipes. Apply the [worker rules](docs/network-blocking.md#rules-for-the-worker) before sending document bytes. Fail closed if isolation fails.
@@ -116,6 +118,7 @@ Freeze the candidate after the required paths and any included options are integ
 
 ## After v0.1
 
+- Highlight instructions, such as "Do not drive". First measure how many the app misses in development documents, and decide how to say that a highlight can be missing.
 - Explain lab reports in plain words, in English and Spanish. Say what each test measures, and repeat the range and the flag that the report prints. Take each explanation from a list that a person with medical experience has reviewed, and never let the model write it. Do not say whether a result is good or bad, or what may have caused it. That needs a change to the [safety rules](AGENTS.md#safety-rules-for-health-content) and a new look at medical device rules.
 - Open several PDFs at the same time and switch between them. v0.1 opens one at a time. Keep the pages, values and translations of each document apart, and ask before closing any of them. Measure memory with several open.
 - Revisit print and copy first for readers who need results away from the computer. Include the disclaimer and warn about unencrypted output. Add PDF export after reviewing privacy risks.

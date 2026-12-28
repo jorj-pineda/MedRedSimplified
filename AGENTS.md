@@ -16,7 +16,7 @@ MedRed Simplified is a local desktop reader for English discharge papers and lab
 | Platforms | macOS on Apple Silicon and Windows. Linux and mobile come later. |
 | Source documents | English PDFs with a reliable text layer. Flag unread pages, including in mixed PDFs. |
 | Interface and glossary | English. Public builds leave out Spanish until someone with medical experience has reviewed it. |
-| Basic mode | Target 4 GB without a model. Highlight values, dates and instructions. Keep sentences in English. |
+| Basic mode | Target 4 GB without a model. Highlight values and dates. Highlighted instructions come later. Keep sentences in English. |
 | Full mode | Not in v0.1. Public builds leave out the language model. Later, target 8 GB without a dedicated GPU, and qualify plain English and Spanish separately. |
 | Optional features | Keep scans and rules-based checklists disabled until each passes evaluation. Test combinations separately. |
 | Session | On-screen only. Defer photos, saving, print, copy, export and model-generated checklist suggestions. |
