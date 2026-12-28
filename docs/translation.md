@@ -133,7 +133,7 @@ Most text of a real layout never reaches the model. This test counts the lines t
 
 The main reasons:
 
-- One line that the app is not sure about counts as the introduction of everything below it, often up to the end of the document. A paragraph that ends with "164 lb." is one example, because "lb." can also be in the middle of a sentence.
+- One line that the app is not sure about counts as the introduction of everything below it, often up to the end of the document. A paragraph that ends with "164 lb." is one example, because "lb." can also be in the middle of a sentence. Ending the sentence there when a clear space follows did not add a line in these documents.
 - Tables, columns and forms have wide spaces, where the order of the words is not clear.
 - Medicine lines stay unless they start with their own status.
 
