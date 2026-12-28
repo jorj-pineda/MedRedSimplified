@@ -1209,6 +1209,8 @@ fn does_not_explain_what_may_not_be_an_instruction() {
         "Call the clinic today. / [ ]",
         "\u{F0A8} / Call the clinic today.",
         "Do not: / Call 911 for / routine medication refills.",
+        "Do not: / Call 911 if / you only need refills.",
+        "DO NOT: / CALL THE OFFICE FOR / PRESCRIPTION REFILLS.",
         "Do not do / any of these: / • Call 911 for a ride",
         "Do not: / [ ] Leave home for: / Go to the ER for refills",
         "Call 911 if you faint?",
@@ -1245,6 +1247,14 @@ fn reads_instructions_one_column_at_a_time() {
     );
     let beside_box = [row("☐ Yes Call us now.", &["Call"])];
     assert_eq!(with_instructions(&beside_box), ["☐ Yes Call us now."]);
+    let two_conditions = [
+        row("Call your doctor Call 911", &["Call 911"]),
+        row("Only if it lasts If you faint", &["If"]),
+    ];
+    assert_eq!(
+        with_instructions(&two_conditions)[0],
+        "Call your doctor (llame a su médico…) Call 911 (… llame al 911…)"
+    );
 }
 
 #[test]

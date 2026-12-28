@@ -79,7 +79,7 @@ static FORBIDDING_HEADING: Pattern = LazyLock::new(|| {
     )
 });
 /// "Call 911 if you have:" and "Call 911 If"
-static OPENS_LIST: Pattern = LazyLock::new(|| pattern(r"(?::|\b(?:if|for|when))$"));
+static OPENS_LIST: Pattern = LazyLock::new(|| pattern(r"(?::|\b(?:if|when))$"));
 static POINTS_BELOW: Pattern = LazyLock::new(|| pattern(r"\b(?:following|these|below)\b"));
 
 /// The last phrase before this one in the same cell.
@@ -287,9 +287,18 @@ fn is_lower(text: &str) -> bool {
 /// The next line, if the sentence can go on there. "If" can have a capital letter, as in "Call 911"
 /// above "If you have any of the following:".
 fn goes_on_below<'a>(cells: &[Cell<'a>], index: usize) -> Option<&'a str> {
+    let line = cells[index].line;
+    let in_line = |number: usize| {
+        let near = cells.iter().skip(index.saturating_sub(1)).take(4);
+        near.filter(|cell| cell.line == number).count()
+    };
     let next = cells.get(index + 1)?;
+    // With columns, the next line can belong to another one.
+    if in_line(line) > 1 || in_line(next.line) > 1 {
+        return None;
+    }
     let goes_on = is_lower(next.text) || condition(next.text).is_some();
-    (next.line != cells[index].line && goes_on).then_some(next.text)
+    goes_on.then_some(next.text)
 }
 
 /// How many lines above can hold the start of a heading.
