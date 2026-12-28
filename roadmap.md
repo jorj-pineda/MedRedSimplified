@@ -10,7 +10,7 @@ Jorge chose this on 2026-12-28. In the six development documents, the app could 
 
 On the same day, he also moved Spanish out of v0.1, because no qualified medical Spanish reviewer is available for a while. Without Spanish explanations, a Spanish interface would show `BID` without a word about it, which the [safety rules](AGENTS.md#safety-rules-for-health-content) forbid. So public builds leave out both. The Cargo feature `spanish` turns them on for development. An AI review of the Spanish does not replace that person.
 
-**The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, switch languages, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
+**The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
 
 | Work | When it can ship |
 |---|---|
