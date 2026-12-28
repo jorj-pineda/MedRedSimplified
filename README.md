@@ -1,34 +1,54 @@
 # MedRed Simplified
 
-MedRed Simplified is an open-source desktop reader for English discharge papers and lab reports. The goal is to help readers understand instructions in plain English or Spanish while keeping the original page in view.
+MedRed Simplified is an open-source desktop app that helps you read English discharge papers and lab reports. It shows the original page next to its text, marks doses, dates and other values, and explains common short forms such as `BID` in plain English. Your documents stay on your computer.
 
-## What works today
+![An invented discharge summary in the app. The original page is on the left. On the right is its text, with "by mouth, three times a day" next to "PO TID". The dose 500 mg is selected and has a box on the original page.](docs/images/discharge-summary.png)
 
-The development build opens PDFs and shows the text it finds beside each page. It marks doses, dates and other values, and explains common short forms such as `BID` in plain English. When it cannot explain one, it says so. It asks before you close or replace an open document, because it saves nothing. It does not ask when you log out, shut down, or choose "Quit" in the macOS Dock menu. To make everything larger or smaller, up to 300%, press Command and `+` or `-` on a Mac, or Ctrl and `+` or `-` on Windows. `0` brings back the normal size. The app cannot yet rewrite sentences in plain English, read scans or photos, or show a checklist.
+**This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions.**
 
-A development build can also show the interface and the explanations in Spanish, with `npm run tauri dev -- --features spanish`. v0.1 leaves this out, because nobody with medical experience has reviewed the Spanish yet.
+**There is no download yet.** v0.1 is in development. Until then, you can [build the app yourself](#development). Please test it only with invented documents.
 
-With `--features translation`, a development build can also show plain Spanish below parts of the page. It needs a model file that you download yourself: [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB). Save it anywhere on your computer, and choose it when the app asks. The app remembers where the file is. It leaves a part in English when it is not sure where a sentence ends or when a check fails. Most lines about a medicine and many lists also stay in English. **The translations can have errors and are not ready for a release.** See the [test results](docs/translation.md).
+## How to use it
 
-Text extraction can miss form fields, split fractions or mix up table rows. Check the original page. Use invented documents for testing.
+1. Drop a PDF on the window, or choose one from your computer.
+2. Read the text on the right. The app adds short explanations in parentheses.
+3. Select a marked value to see where it is on the original page.
+4. Compare what matters with the original page. If the app says "not clear", ask your care team.
 
-## Planned for v0.1
+To make everything larger, up to 300%, use the buttons, or press Command and `+` on a Mac, or Ctrl and `+` on Windows.
 
-The first release targets Apple Silicon Macs with macOS 13 or later, and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
+![An invented lab report in the app. The result 11.8 is selected in the text and has a box in the table on the original page. Next to the dates, the app says that it is not clear which number is the month.](docs/images/lab-report.png)
 
-It will highlight values and dates, and explain terms and frequencies in plain English. It does not rewrite sentences. The target is a computer with 4 GB of memory. In one run on a Mac with 16 GB, the app used up to 640 MB for 200 full pages. Nobody has tested a computer with 4 GB yet.
+## What it needs
 
-Spanish comes later, after a review by someone with medical experience. So does rewriting sentences in plain English or Spanish. That needs a 5.2 GB language model, and each language must pass its own evaluation first. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
+- A Mac with Apple Silicon (M1 or later) and macOS 13 or later, or a PC with Windows 11.
+- An English PDF with text that you can select, up to 100 MB and 200 pages.
+- The goal is a computer with 4 GB of memory, but nobody has tested one yet. In one run on a Mac with 16 GB, the app used up to 640 MB for 200 full pages.
+
+Nobody has tried the app by hand on Windows yet. Automatic tests run on Windows Server.
+
+## What it cannot do
+
+- **It can miss text or mix up table rows.** It marks many of these places, but not all. When they differ, trust the original page.
+- **It cannot read scans or photos.** It says which pages it could not read.
+- **It explains values and short forms, not sentences.** It does not say whether a result is good or bad.
+- **It does not mark every value, and it does not mark instructions** such as "Do not drive".
+- **It does not save, print or export.** It asks before you close an open document, but not when you log out, shut down, or choose "Quit" in the macOS Dock menu.
+
+Spanish and plain-English sentences are planned for later. See the [roadmap](roadmap.md).
 
 ## Privacy
 
-The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. [Two checks on a Mac](docs/privacy-checks.md) found no leftover document text and no network use by the app's processes. The same checks of the release, and on Windows, are still pending.
-
-The plan is to process documents offline. v0.1 downloads nothing.
+The app reads documents in memory on your computer, and saves no part of them. It downloads nothing. [Two checks on a Mac](docs/privacy-checks.md) found no leftover document text and no network use by the app's processes. The same checks of the release, and on Windows, are still pending. [SECURITY.md](SECURITY.md) says what the app protects against and what it does not.
 
 ## Development
 
 See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the prerequisites and commands.
+
+Two parts are in the code but not in v0.1:
+
+- **Spanish interface and explanations:** `npm run tauri dev -- --features spanish`. Nobody with medical experience has reviewed the Spanish yet.
+- **Spanish translation:** `npm run tauri dev -- --features translation`. It needs a model file that you download yourself: [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB). Choose it when the app asks. The app leaves a part in English when it is not sure where a sentence ends or when a check fails. **The translations can have errors and are not ready for a release.** See the [test results](docs/translation.md).
 
 ## Planned stack
 
