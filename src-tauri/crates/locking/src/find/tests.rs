@@ -97,6 +97,10 @@ fn agrees_with_lock_on_every_test_sentence() {
             Ok(locked) => {
                 for value in found {
                     let source = &line[value.range];
+                    if value.kind == ValueKind::Instruction {
+                        // The model translates "call 911" itself.
+                        continue;
+                    }
                     if value.kind == ValueKind::Term && source.starts_with('x') {
                         // `lock` has no explanation for "x 7 days".
                         continue;
@@ -1048,4 +1052,133 @@ fn never_starts_a_value_in_the_middle_of_a_number() {
         let has_unclear = found.iter().any(|value| value.1 == UNCLEAR);
         assert_eq!(has_unclear, !is_clear, "{first} {second}: {found:?}");
     }
+}
+
+/// The lines with "(…)" after each phrase that tells the reader to get help.
+fn with_instructions(lines: &[TextLine]) -> Vec<String> {
+    let of_line = |(line, values): (&TextLine, Vec<FoundValue>)| {
+        let mut text = line.text.clone();
+        for value in values.into_iter().rev() {
+            if let (ValueKind::Instruction, Explanation::Known { spanish, .. }) =
+                (value.kind, value.explanation)
+            {
+                text.insert_str(value.range.end, &format!(" ({spanish})"));
+            }
+        }
+        text
+    };
+    lines.iter().zip(find_values(lines)).map(of_line).collect()
+}
+
+/// In each text, "(…)" is what the app must add. "/" starts a new line.
+fn check_instructions(texts: &[&str]) {
+    let spanish = Regex::new(r" \([^)]*\)").unwrap();
+    let mut wrong = Vec::new();
+    for text in texts {
+        let lines: Vec<String> = text.split(" / ").map(str::to_string).collect();
+        let source: Vec<String> = lines
+            .iter()
+            .map(|line| spanish.replace_all(line, "").into_owned())
+            .collect();
+        let found = with_instructions(&text_lines(&source));
+        if found != lines {
+            wrong.push((text, found));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn explains_instructions_to_get_help() {
+    check_instructions(&[
+        "Call 911 right away (llame al 911 de inmediato si…) if you have any of these:",
+        "CALL 911 RIGHT AWAY (llame al 911 de inmediato)",
+        "• Call 911 (llame al 911). Do not drive yourself.",
+        "Call 911 (llame al 911 si…) / if you have chest pain",
+        "Call 911 (llame al 911 solo si…) only if you cannot wake the patient.",
+        "Dial 9-1-1 (llame al 911…) for slurred speech.",
+        "Chest pain. Call 911 (llame al 911).",
+        "If you have chest pain, call 911 (en ese caso, llame al 911).",
+        "If you cannot breathe, call 911 (en ese caso, llame al 911).",
+        "If the pain does not stop, or you have a fever, call your doctor (en ese caso, llame a su médico).",
+        "If you have chest pain or trouble / breathing, call 911 (en ese caso, llame al 911).",
+        "If you have a fever: / • Call the clinic today (en ese caso, llame a la clínica hoy).",
+        "Leg swelling - call the clinic (… llame a la clínica)",
+        "Go to the emergency room (vaya a la sala de emergencias…) or call 911 (llame al 911 si…) if you have:",
+        "When to call 911 (cuándo llamar al 911)",
+        "When to get help right away (cuándo buscar ayuda de inmediato)",
+        "When should I call 911 (cuándo llamar al 911)?",
+        "Call the heart clinic the same day (llame a la clínica el mismo día si…) if:",
+        "Please call the office (llame al consultorio…) at 555-0142.",
+        "Call your doctor's office (llame al consultorio).",
+        "Return to the ED (regrese a la sala de emergencias si…) if the vomiting does not stop.",
+        "Contact your surgeon immediately (comuníquese con su cirujano de inmediato si…) if it bleeds.",
+        "Tell your nurse right away (avise al personal de enfermería de inmediato…) about numbness.",
+        "Ask your pharmacist (pregunte a su farmacéutico…) before you take it.",
+        "Seek immediate medical attention (busque atención médica de inmediato si…) if you cannot breathe.",
+        "• Pain that / does not go away / Call us (llámenos…) at 555-0142.",
+        "Stop the cream and call us (… llámenos).",
+        "STOP taking these medications / Ibuprofen / Do not skip meals. / Call 911 (llame al 911 si…) If",
+        "[ ] No alcohol / GO TO THE EMERGENCY ROOM (vaya a la sala de emergencias)",
+        "Red light: phone 911 (… llame al 911 si…) if the",
+        "Do not: / • Drive / Call 911 (llame al 911 si…) if you have:",
+    ]);
+}
+
+/// "Llame al 911" beside these would say the opposite, or something that the text does not say.
+#[test]
+fn does_not_explain_what_may_not_be_an_instruction() {
+    check_instructions(&[
+        "Do not call 911 for refills.",
+        "You do not need to call 911.",
+        "You do not need to / call 911.",
+        "Do not go to the emergency room or call 911 for refills.",
+        "If you feel well, do not go to the ER, call 911, or worry.",
+        "If you feel well, you do not need to go to the ER or call 911.",
+        "Unless you have a fever, call your doctor.",
+        "Never wait for a ride, call 911.",
+        "Do not: / • Go to the ER for refills / • Call the office at night",
+        "Do not: / Go to the ER for refills. / Call the office at night.",
+        "Do NOT / Go to the ER for refills",
+        "Things you should not do / Go to the ER for refills",
+        "Don'ts / • Call the office at night",
+        "If you feel well, do not do these: / • Go to the ER",
+        "For a mild rash you should not: / • Call 911",
+        "Your wife called 911 when you fainted.",
+        "Should I call 911?",
+        "Call 911?",
+        "If your children call 911, stay calm.",
+        "☐ Call your doctor",
+        "[ ] Call your doctor",
+        "Call the clinic nurse.",
+        "Call your doctor\u{FFFD} today.",
+        "Call {911} now.",
+        "Do not make an appt. call 911 for refills.",
+        "You must n\u{FFFD}t wait, / call 911.",
+        "If you feel well, you do not need to see Dr. Smith, go to the ER, or call 911.",
+        "Stop the cream, do not wait and call 911.",
+    ]);
+}
+
+#[test]
+fn reads_instructions_one_column_at_a_time() {
+    let row = |text: &str, columns: &[&str]| TextLine {
+        text: text.to_string(),
+        columns: columns.iter().map(|c| text.find(c).unwrap()).collect(),
+    };
+    let found = with_instructions(&[
+        row("Chest pain Call 911", &["Call"]),
+        row("Do not worry call 911", &["call"]),
+        row("Never try to Drink or eat,", &["Drink"]),
+        row("call 911", &[]),
+    ]);
+    assert_eq!(
+        found,
+        [
+            "Chest pain Call 911 (… llame al 911)",
+            "Do not worry call 911",
+            "Never try to Drink or eat,",
+            "call 911"
+        ]
+    );
 }

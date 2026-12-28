@@ -118,6 +118,31 @@ Ten other segments took 10.8 s each with the processor only, and 8 were accepted
 | Loading the model | 4.9 s | 6.7 s |
 | Loading the model, with the processor only | 6.1 s | 13.2 s |
 
+### How much of a document is in Spanish
+
+Most text of a real layout never reaches the model. This test counts the lines that the app shows in Spanish, in the test summary and in five [development documents](../tests/development/README.md). It ran on December 27, 2026 with the app's own code, on an M1 Pro.
+
+| Document            | Lines in Spanish | All lines |
+| ------------------- | ---------------- | --------- |
+| `discharge-summary` | 22               | 32        |
+| `going-home-form`   | 0                | 39        |
+| `mixed-pages`       | 4                | 17        |
+| `summary-columns`   | 2                | 50        |
+| `summary-prose`     | 6                | 56        |
+| `summary-table`     | 4                | 59        |
+
+The main reasons:
+
+- One line that the app is not sure about counts as the introduction of everything below it, often up to the end of the document. A paragraph that ends with "164 lb." is one example, because "lb." can also be in the middle of a sentence.
+- Tables, columns and forms have wide spaces, where the order of the words is not clear.
+- Medicine lines stay unless they start with their own status.
+
+These documents were known while the rules were written, so new documents can do worse.
+
+**Lists stay in English.** An [experiment](https://github.com/jorj-pineda/MedRedSimplified/pull/76) sent a list such as "Call 911 if you have:" to the model in one piece. Three reviews each found a way for the Spanish to lose a condition above the list, such as "For infants under 3 months". The layout cannot show that no line above changes a list. The experiment added 6 lines in these six documents, so it did not land.
+
+Instead, the app shows fixed Spanish beside short phrases that say to get help, such as "Call 911 right away (llame al 911 de inmediato si…)". The Spanish comes from the [glossary](../src-tauri/crates/locking/src/glossary.rs) and not from the model. The dots say that the rest is only in English.
+
 ## Third test
 
 This blind test compared Gemma with the old and the current setup. One LLM agent wrote 100 sentences and 20 bullet lists without seeing the prompt, and did not change them after it saw an answer. A second agent graded every accepted translation without knowing which setup wrote it. Both agents were Claude Opus 5.6.

@@ -290,3 +290,127 @@ pub const UNCLEAR_TIMES: &str = r"\b(?:AC|PC|HS|OD|OS|OU)\b";
 
 /// Frequencies that `TERMS` does not explain.
 pub const UNKNOWN_FREQUENCIES: &str = r"\b(?:biweekly|bi-weekly|bimonthly|fortnightly|times (?:a|per|daily|weekly)|once (?:a|per|every|or|to|\{\d+\})|twice|thrice|q ?\w*[dhw]|q|BIW|TIW|M/?W/?F|T/?Th|(?:every|each) (?:other|few|couple|second|third|year|minute|afternoon|time))\b|\bonce \{|\} (?:times?|x) \{|\bper (?:hour|day|week|month)\b|\b(?:every|each) \{|\bx ?daily\b";
+
+/// A phrase that tells the reader to get help, such as "call 911". The reader shows the Spanish
+/// beside it. `lock` never uses these.
+pub struct Instruction {
+    /// Matches the whole phrase without the word after it.
+    pub pattern: &'static str,
+    /// Has `WHO` where one of `CONTACTS` goes.
+    pub spanish: &'static str,
+    /// After "cuándo", for a heading such as "When to call 911".
+    pub spanish_when_to: &'static str,
+}
+
+const fn instruction(
+    pattern: &'static str,
+    spanish: &'static str,
+    spanish_when_to: &'static str,
+) -> Instruction {
+    Instruction {
+        pattern,
+        spanish,
+        spanish_when_to,
+    }
+}
+
+/// When two entries match, the first one wins. In a pattern, `WHO` stands for one of `CONTACTS`.
+pub const INSTRUCTIONS: &[Instruction] = &[
+    instruction(
+        "(?:call|dial|phone) (?:911|9-1-1)",
+        "llame al 911",
+        "llamar al 911",
+    ),
+    instruction(
+        "call or text 988",
+        "llame o envíe un mensaje de texto al 988",
+        "llamar o enviar un mensaje de texto al 988",
+    ),
+    instruction("call 988", "llame al 988", "llamar al 988"),
+    instruction(
+        "call (?:the )?poison control(?: center)?",
+        "llame al centro de control de envenenamientos",
+        "llamar al centro de control de envenenamientos",
+    ),
+    instruction(
+        "go to (?:the|your) (?:nearest|closest) (?:emergency (?:room|department)|ER|ED)",
+        "vaya a la sala de emergencias más cercana",
+        "ir a la sala de emergencias más cercana",
+    ),
+    instruction(
+        "go to (?:the|an) (?:emergency (?:room|department)|ER|ED)",
+        "vaya a la sala de emergencias",
+        "ir a la sala de emergencias",
+    ),
+    instruction(
+        "(?:return|come back|go back) to the (?:emergency (?:room|department)|ER|ED)",
+        "regrese a la sala de emergencias",
+        "regresar a la sala de emergencias",
+    ),
+    instruction(
+        "(?:get|seek) immediate medical (?:help|care|attention)",
+        "busque atención médica de inmediato",
+        "buscar atención médica de inmediato",
+    ),
+    instruction(
+        "(?:get|seek) emergency (?:medical )?(?:help|care|attention)",
+        "busque atención médica de emergencia",
+        "buscar atención médica de emergencia",
+    ),
+    instruction(
+        "(?:get|seek) medical (?:help|care|attention)",
+        "busque atención médica",
+        "buscar atención médica",
+    ),
+    instruction("get help", "busque ayuda", "buscar ayuda"),
+    instruction("call us", "llámenos", "llamarnos"),
+    instruction("(?:call|phone) WHO", "llame a WHO", "llamar a WHO"),
+    instruction("contact WHO", "comuníquese con WHO", "comunicarse con WHO"),
+    instruction("tell WHO", "avise a WHO", "avisar a WHO"),
+    instruction("ask WHO", "pregunte a WHO", "preguntar a WHO"),
+];
+
+/// Who to call. "A el" becomes "al".
+pub const CONTACTS: &[(&str, &str)] = &[
+    (
+        "(?:(?:your|the) doctor['’]s|the|our) office",
+        "el consultorio",
+    ),
+    ("(?:your|the) (?:doctor|physician)", "su médico"),
+    (
+        "(?:your|the) primary care (?:doctor|physician|provider)",
+        "su médico de cabecera",
+    ),
+    (
+        "(?:your|the) (?:(?:health ?care|medical) )?provider",
+        "su proveedor de atención médica",
+    ),
+    ("(?:your|the) surgeon", "su cirujano"),
+    ("(?:your|the) pharmacist", "su farmacéutico"),
+    (
+        "(?:your|the) (?:(?:health ?)?care|medical) team",
+        "su equipo de atención médica",
+    ),
+    ("(?:your|the) nurse", "el personal de enfermería"),
+    ("(?:your|the|our) (?:[a-z]+ )?clinic", "la clínica"),
+];
+
+/// How soon, after one of `INSTRUCTIONS`.
+pub const HOW_SOON: &[(&str, &str)] = &[
+    ("right away|immediately|at once", "de inmediato"),
+    ("right now|now", "ahora mismo"),
+    ("as soon as possible", "lo antes posible"),
+    ("(?:on )?the same day", "el mismo día"),
+    ("today", "hoy"),
+];
+
+/// "Call 911 if" becomes "llame al 911 si…". The dots say that the rest is only in English.
+pub const CONDITIONS: &[(&str, &str)] = &[
+    ("only if", "solo si"),
+    ("if", "si"),
+    ("when", "cuando"),
+    ("unless", "a menos que"),
+];
+/// "If you have chest pain, call 911" has its condition before the phrase.
+pub const IN_THAT_CASE: &str = "en ese caso,";
+pub const WHEN_TO: &str = "cuándo";

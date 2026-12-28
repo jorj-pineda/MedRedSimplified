@@ -19,7 +19,7 @@ export type OpenError =
 export type Box = { left: number; top: number; width: number; height: number };
 
 export type Value = {
-  kind: "amount" | "date" | "term" | "medicine";
+  kind: "amount" | "date" | "term" | "medicine" | "instruction";
   // Empty text means that the value needs no explanation in that language.
   // Null means that the app cannot explain the value, and the reader must know.
   explanation: Record<Language, string> | null;

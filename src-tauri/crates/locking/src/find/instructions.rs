@@ -1,0 +1,350 @@
+//! Finds phrases that tell the reader to get help, such as "Call 911 right away".
+//!
+//! "Llame al 911" beside "Do not call 911" would be dangerous. So a phrase only counts when the text
+//! before it shows that it is an instruction. In all other cases it stays without Spanish.
+
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+
+use super::{Cell, Explanation, FoundValue, ValueKind, overlap};
+use crate::glossary::{
+    CONDITIONS, CONTACTS, HOW_SOON, IN_THAT_CASE, INSTRUCTIONS, Instruction, WHEN_TO,
+};
+use crate::is_unsafe_character;
+use crate::patterns::{Pattern, either, pattern};
+
+fn contacts() -> String {
+    format!("(?:{})", either(CONTACTS.iter().map(|contact| contact.0)))
+}
+
+fn with_contacts(instruction: &Instruction) -> String {
+    instruction
+        .pattern
+        .replace("WHO", &format!("(?P<who>{})", contacts()))
+}
+
+static EACH: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    let whole = |entry| pattern(&format!("^{}$", with_contacts(entry)));
+    INSTRUCTIONS.iter().map(whole).collect()
+});
+
+static PHRASE: Pattern = LazyLock::new(|| {
+    let phrases: Vec<_> = INSTRUCTIONS
+        .iter()
+        .map(|entry| entry.pattern.replace("WHO", &contacts()))
+        .collect();
+    let phrases = either(phrases.iter().map(String::as_str));
+    let soon = either(HOW_SOON.iter().map(|soon| soon.0));
+    pattern(&format!(
+        r"\b(?P<lead>(?:please|you should|you must|you need to|then|always|when to|when should (?:i|you)) )?(?P<phrase>{phrases})(?: (?P<soon>{soon}))?\b"
+    ))
+});
+
+/// What can come before the first word of an item. A check box is not here, because an instruction
+/// beside an empty one may not be for this reader.
+static ITEM_MARK: Pattern = LazyLock::new(|| pattern(r"^(?:[•*>–—-]|\d{1,2}[.)])$"));
+static ITEM: Pattern = LazyLock::new(|| pattern(r"^(?:[•*>–—-]|\d{1,2}[.)]) "));
+
+/// Words that can follow a whole phrase. After others, such as "nurse" in "call the clinic nurse",
+/// the phrase means something else.
+static GOES_ON: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:if|only if|when|unless|for|or|and|at|to|with|about|before|after|until|on|in|by|within|as|so|because|even|the|any|right|first|that|what|how|which|whether|who|where|[-–—(]|\d)(?:\W|\d|$)",
+    )
+});
+
+static NEGATION: Pattern = LazyLock::new(|| {
+    pattern(
+        r"\b(?:not?|never|none|nor|neither|cannot|without|unless|avoid|instead|rather|stop|until|before)\b|n['’]t\b",
+    )
+});
+/// A negation that is an instruction of its own, as in "If you feel well, do not call 911".
+static FORBIDS: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:(?:and|or|then|please) )*(?:do not|don['’]t|never|avoid|stop|no|not)\b|\byou (?:do not|don['’]t) (?:need|have) to\b|\b(?:should|must|may|need)(?: not|n['’]t)\b",
+    )
+});
+static NOT: Pattern = LazyLock::new(|| pattern(r"\b(?:not?|never|avoid)\b|n['’]t\b"));
+/// "Do not" and "Things you should not do", without a colon. "Do not drive" is a whole instruction.
+static FORBIDDING_HEADING: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:.*\b(?:not|never|avoid)|.*\b(?:do|should|must|can)n['’]ts?|(?:what|when|things|activities)\b.*(?:\b(?:not|avoid)\b|n['’]t\b)[^.]*)$",
+    )
+});
+/// "Call 911 if you have:" and "Call 911 If"
+static OPENS_LIST: Pattern = LazyLock::new(|| pattern(r"(?::|\b(?:if|for|when))$"));
+static BOX: Pattern = LazyLock::new(|| pattern(r"^(?:\[ ?x?\s*\]|[☐☑☒□■❏❑])"));
+static CONDITION: Pattern = LazyLock::new(|| pattern(r"^(?:if|when|whenever)\b"));
+
+/// What the text before a phrase says about it.
+#[derive(Clone, Copy, PartialEq)]
+enum Before {
+    Nothing,
+    /// "If you have chest pain, call 911."
+    Condition,
+    /// "Chest pain - call 911"
+    Other,
+}
+
+/// The list that a line is in.
+#[derive(Clone, Copy, PartialEq)]
+enum List {
+    Other,
+    /// Below "Do not:". It can have items without a mark, so only the next line with a colon ends it.
+    Forbidden,
+    /// Below "If you have a fever:".
+    Condition,
+}
+
+/// Adds the phrases to the values. A phrase takes the place of the values in it, such as "911".
+pub fn add_instructions(cells: &mut [Cell]) {
+    let lists = lists(cells);
+    for index in 0..cells.len() {
+        let mut end = 0;
+        let mut found: Vec<FoundValue> = Vec::new();
+        while let Some(phrase) = PHRASE.captures_at(cells[index].text, end) {
+            end = phrase.get_match().end();
+            // "Go to the emergency room or call 911"
+            let last = found.last().map(|value| value.range.end);
+            if let Some(value) = instruction(cells, index, &phrase, lists[index], last) {
+                found.push(value);
+            }
+        }
+        let values = &mut cells[index].values;
+        for value in found {
+            let is_part = |other: &FoundValue| {
+                value.range.start <= other.range.start
+                    && other.range.end <= value.range.end
+                    && other.explanation != Explanation::Unclear
+            };
+            let mut touching = values.iter().filter(|v| overlap(&v.range, &value.range));
+            if touching.all(is_part) {
+                values.retain(|other| !overlap(&other.range, &value.range));
+                values.push(value);
+            }
+        }
+        values.sort_by_key(|value| value.range.start);
+    }
+}
+
+fn instruction(
+    cells: &[Cell],
+    index: usize,
+    found: &Captures,
+    list: List,
+    last_phrase: Option<usize>,
+) -> Option<FoundValue> {
+    let cell = &cells[index];
+    let place = found.get_match().range();
+    let above = text_above(cells, index)?;
+    let is_heading = found
+        .name("lead")
+        .is_some_and(|lead| lead.as_str().to_lowercase().starts_with("when "));
+    let own = &cell.text[..place.start];
+    let is_joined = last_phrase.is_some_and(|end| {
+        let between = cell.text[end..place.start].trim_matches([' ', ',']);
+        between.eq_ignore_ascii_case("or") || between.eq_ignore_ascii_case("and")
+    });
+    let is_capital = cell.text[place.start..].starts_with(char::is_uppercase);
+    let before = if is_joined {
+        Before::Nothing
+    } else {
+        before(format!("{above}{own}").trim_end(), is_capital)?
+    };
+    if list == List::Forbidden || is_heading && before != Before::Nothing {
+        return None;
+    }
+    let rest = &cell.text[place.end..];
+    // "When should I call 911?"
+    let rest = if is_heading {
+        rest.trim_end_matches('?')
+    } else {
+        rest
+    };
+    let after = after(cells, index, rest)?;
+
+    let phrase = &found["phrase"];
+    let number = EACH.iter().position(|each| each.is_match(phrase))?;
+    let entry = &INSTRUCTIONS[number];
+    let mut spanish = if is_heading {
+        format!("{WHEN_TO} {}", entry.spanish_when_to)
+    } else {
+        entry.spanish.to_string()
+    };
+    if let Some(who) = EACH[number].captures(phrase)?.name("who") {
+        spanish = spanish
+            .replace("WHO", spanish_for(CONTACTS, who.as_str())?)
+            .replace(" a el ", " al ");
+    }
+    if let Some(soon) = found.name("soon") {
+        spanish = format!("{spanish} {}", spanish_for(HOW_SOON, soon.as_str())?);
+    }
+    let is_item = ITEM.is_match(cell.text);
+    let is_in_other_column = cell.start > 0;
+    let start = match before {
+        Before::Condition => format!("{IN_THAT_CASE} "),
+        Before::Nothing if is_item && list == List::Condition => format!("{IN_THAT_CASE} "),
+        Before::Other => "… ".to_string(),
+        Before::Nothing if is_in_other_column && !is_joined => "… ".to_string(),
+        Before::Nothing => String::new(),
+    };
+    Some(FoundValue {
+        range: found.name("phrase")?.start()..place.end,
+        kind: ValueKind::Instruction,
+        explanation: Explanation::Known {
+            english: String::new(),
+            spanish: format!("{start}{spanish}{after}"),
+        },
+        is_limit: false,
+    })
+}
+
+fn spanish_for(entries: &[(&'static str, &'static str)], text: &str) -> Option<&'static str> {
+    let is_match = |entry: &&(&str, &str)| pattern(&format!("^(?:{})$", entry.0)).is_match(text);
+    entries.iter().find(is_match).map(|entry| entry.1)
+}
+
+/// Reads what comes before a phrase. Returns nothing if it may change what the phrase means.
+fn before(text: &str, is_capital: bool) -> Option<Before> {
+    if text.is_empty() || ITEM_MARK.is_match(text) || text.ends_with(['.', '!', '?']) {
+        return is_capital.then_some(Before::Nothing);
+    }
+    let sentence = ITEM.replace(last_sentence(text), "").into_owned();
+    let is_condition = CONDITION.is_match(&sentence);
+    let what = if is_condition {
+        Before::Condition
+    } else {
+        Before::Other
+    };
+    if text.ends_with([',', ':', ';', '-', '–', '—']) {
+        let mut parts = sentence.split([',', ':', ';', '–', '—']).map(str::trim);
+        let is_safe =
+            |part: &str| !NEGATION.is_match(part) || is_condition && !FORBIDS.is_match(part);
+        return parts.all(is_safe).then_some(what);
+    }
+    // "Stop the cream and call your doctor", but not "Do not wait and call 911".
+    let first_part = text.strip_prefix("Stop ").unwrap_or(text);
+    let is_safe = text.ends_with(" and") && !NEGATION.is_match(first_part);
+    is_safe.then_some(what)
+}
+
+/// The end of "Dr." is not the end of a sentence, so a short word does not count.
+fn last_sentence(text: &str) -> &str {
+    static END: Pattern = LazyLock::new(|| pattern(r"(?:[^\W\d_]{4,}|(?-i:[a-z]{3}))\. "));
+    let end = END.find_iter(text).last().map_or(0, |end| end.end());
+    &text[end..]
+}
+
+/// What to add for the text after a phrase. Returns nothing if the phrase has no clear end.
+fn after(cells: &[Cell], index: usize, text: &str) -> Option<String> {
+    let next = text.trim_start();
+    if next.is_empty() {
+        let below = goes_on_below(cells, index);
+        return below.map_or(Some(String::new()), after_word);
+    }
+    if text.starts_with(['.', '!', ')']) {
+        return Some(String::new());
+    }
+    if text.starts_with([',', ':', ';']) {
+        return Some("…".to_string());
+    }
+    if !text.starts_with(' ') {
+        return None;
+    }
+    after_word(next)
+}
+
+fn after_word(next: &str) -> Option<String> {
+    static EACH: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+        let words = CONDITIONS.iter();
+        words
+            .map(|word| pattern(&format!(r"^{}\b", word.0)))
+            .collect()
+    });
+    if !GOES_ON.is_match(next) || next.ends_with('?') {
+        return None;
+    }
+    let condition = EACH.iter().position(|word| word.is_match(next));
+    Some(condition.map_or("…".to_string(), |number| {
+        format!(" {}…", CONDITIONS[number].1)
+    }))
+}
+
+fn has_one_column(cells: &[Cell], index: usize) -> bool {
+    let line = cells[index].line;
+    cells
+        .iter()
+        .skip(index.saturating_sub(1))
+        .take(3)
+        .filter(|cell| cell.line == line)
+        .count()
+        == 1
+}
+
+fn is_lower(text: &str) -> bool {
+    text.starts_with(char::is_lowercase)
+}
+
+/// The next line, if the sentence can go on there.
+fn goes_on_below<'a>(cells: &[Cell<'a>], index: usize) -> Option<&'a str> {
+    let next = cells.get(index + 1)?;
+    let is_line = next.line != cells[index].line;
+    (is_line && is_lower(next.text)).then_some(next.text)
+}
+
+/// How many lines above can hold the start of a sentence.
+const MOST_LINES_ABOVE: usize = 4;
+
+/// The start of the sentence, if it is on the lines above. Returns nothing if it is not certain.
+fn text_above(cells: &[Cell], index: usize) -> Option<String> {
+    let mut text = String::new();
+    let mut first = index;
+    while is_lower(cells[first].text) {
+        if first == 0 || index - first == MOST_LINES_ABOVE {
+            return None;
+        }
+        if !has_one_column(cells, first) || !has_one_column(cells, first - 1) {
+            return None;
+        }
+        first -= 1;
+        let line = cells[first].text;
+        if line.contains(is_unsafe_character) {
+            return None;
+        }
+        text = format!("{line} {text}");
+    }
+    Some(text)
+}
+
+/// The list that each cell is in.
+fn lists(cells: &[Cell]) -> Vec<List> {
+    let mut lists = Vec::new();
+    let mut list = List::Other;
+    for (index, cell) in cells.iter().enumerate() {
+        let above = text_above(cells, index).unwrap_or_default();
+        let whole = format!("{above}{}", cell.text);
+        let sentence = last_sentence(&whole);
+        let is_condition = CONDITION.is_match(sentence);
+        if ITEM.is_match(&whole) || BOX.is_match(&whole) {
+            // It belongs to the list above it.
+        } else if FORBIDDING_HEADING.is_match(&whole) {
+            list = List::Forbidden;
+        } else if OPENS_LIST.is_match(&whole) {
+            let forbids = sentence
+                .split(',')
+                .any(|part| FORBIDS.is_match(part.trim()));
+            list = if forbids || NOT.is_match(sentence) && !is_condition {
+                List::Forbidden
+            } else if is_condition {
+                List::Condition
+            } else {
+                List::Other
+            };
+        } else if list == List::Condition && !is_lower(cell.text) {
+            list = List::Other;
+        }
+        lists.push(list);
+    }
+    lists
+}

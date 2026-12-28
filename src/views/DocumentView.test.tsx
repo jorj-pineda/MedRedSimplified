@@ -176,6 +176,31 @@ test.each([
   expect(screen.getByText(text.selectValue)).toBeDefined();
 });
 
+test.each([
+  ["es", "Call 911 (llame al 911 si…)"],
+  ["en", "Call 911"],
+] as const)("explains how to get help in %s", async (language, expected) => {
+  const call = value("Call 911", {
+    kind: "instruction",
+    explanation: { en: "", es: "llame al 911 si…" },
+  });
+  answers.choose_document = {
+    id: 1,
+    name: "help.pdf",
+    pages: [
+      {
+        ...medicines.pages[0],
+        segments: segments(1),
+        lines: [[call, plain(" if you faint.")]],
+      },
+    ],
+  };
+  render(<DocumentView text={strings[language]} />);
+  click(strings[language].openFile);
+  const button = await screen.findByRole("button", { name: "Call 911" });
+  expect(button.closest("p")?.textContent).toBe(`${expected} if you faint.`);
+});
+
 test("marks the place of the selected value until the reader clears it", async () => {
   const { container } = await openMedicines("en");
   const marks = () => [...container.querySelectorAll<HTMLElement>(".mark")];
