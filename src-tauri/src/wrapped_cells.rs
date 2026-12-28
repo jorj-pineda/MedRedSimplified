@@ -18,8 +18,8 @@ const WIDEST_LINE_GAP: f32 = 1.8;
 
 /// What the headings of a lab table say: one cell for the names, and one for the results. Without
 /// them, a log of blood sugar or a list of medicines can look the same.
-const NAMES: &str = "test tests component components analyte analytes assay";
-const RESULTS: &str = "result results value values range";
+pub const NAMES: &str = "test tests component components analyte analytes assay";
+pub const RESULTS: &str = "result results value values range";
 
 /// A longer cell is a sentence, such as "Ask about your test results".
 const MOST_HEADING_WORDS: usize = 3;
@@ -71,11 +71,14 @@ pub fn find(page: &Page) -> Vec<Bounds> {
 
 /// The names and the results have a heading of their own.
 fn is_heading(row: &[Cell]) -> bool {
-    let has = |list: &str, cell: &Cell| {
-        cell.text.split(' ').count() <= MOST_HEADING_WORDS && has_word(&cell.text, list)
-    };
-    let names = row.iter().position(|cell| has(NAMES, cell));
-    names.is_some_and(|names| row[names + 1..].iter().any(|cell| has(RESULTS, cell)))
+    let names = row.iter().position(|cell| is_heading_of(NAMES, cell));
+    let is_results = |cell: &Cell| is_heading_of(RESULTS, cell);
+    names.is_some_and(|names| row[names + 1..].iter().any(is_results))
+}
+
+/// `list` is `NAMES` or `RESULTS`.
+pub fn is_heading_of(list: &str, cell: &Cell) -> bool {
+    cell.text.split(' ').count() <= MOST_HEADING_WORDS && has_word(&cell.text, list)
 }
 
 /// Where the row is, with the lines below that can belong to it. Nothing if there are none, or if
