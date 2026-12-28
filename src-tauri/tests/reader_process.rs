@@ -1,5 +1,5 @@
 //! Starts the real app program as the process that reads PDFs. The tests of the `worker` crate use
-//! a smaller program with the same code.
+//! a smaller program with the same code. This also checks which languages the program offers.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -54,4 +54,16 @@ fn the_app_program_loads_only_its_own_library() {
     let result = start(&app().0, &copy);
     let missing = extraction::PdfError::LibraryUnavailable;
     assert!(matches!(result, Err(WorkerError::Pdf(error)) if error == missing));
+}
+
+#[test]
+fn the_app_program_offers_spanish_only_when_it_is_on() {
+    let output = Command::new(app().0).arg("--languages").output().unwrap();
+    let languages = String::from_utf8(output.stdout).unwrap();
+    let expected = if cfg!(feature = "spanish") {
+        "en es"
+    } else {
+        "en"
+    };
+    assert_eq!(languages.trim(), expected);
 }

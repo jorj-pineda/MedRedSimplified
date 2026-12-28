@@ -30,8 +30,23 @@ use tauri::{Manager, WebviewWindow, Window, WindowEvent, Wry};
 #[cfg(feature = "translation")]
 use translation::Translator;
 
+/// The languages that the reader can choose for the interface and the explanations.
+const LANGUAGES: &[&str] = if cfg!(feature = "spanish") {
+    &["en", "es"]
+} else {
+    &["en"]
+};
+
 fn main() {
     reader::serve_if_asked();
+    // The release workflow checks this in the app that people download.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == "--languages")
+    {
+        println!("{}", LANGUAGES.join(" "));
+        return;
+    }
     #[cfg(feature = "translation")]
     model::serve_if_asked();
 
@@ -75,6 +90,9 @@ fn main() {
                 program.clone(),
                 app.path().app_config_dir().ok(),
             ));
+            #[cfg(target_os = "macos")]
+            let library = reader::own_library()?;
+            #[cfg(windows)]
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
             app.manage(Documents::new(Reader::new(program, library)));
@@ -108,6 +126,7 @@ fn main() {
             closing::close_question_shown,
             closing::close_window,
             set_zoom,
+            languages,
             licenses,
         ])
         .build(tauri::generate_context!())
@@ -124,6 +143,11 @@ fn main() {
 #[tauri::command]
 fn set_zoom(window: WebviewWindow, zoom: f64) -> tauri::Result<()> {
     window.set_zoom(zoom)
+}
+
+#[tauri::command]
+fn languages() -> &'static [&'static str] {
+    LANGUAGES
 }
 
 /// The licenses of everything in the app. The program contains the text, so it cannot be missing.

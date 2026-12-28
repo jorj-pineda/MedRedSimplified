@@ -28,29 +28,34 @@ pub fn serve_if_asked() {
     if arguments.next().is_some_and(|first| first == READ_PDFS) {
         let library = arguments.next().unwrap_or_default();
         #[cfg(target_os = "macos")]
-        if !is_own_library(Path::new(&library)) {
-            serve::refuse(Response::Failed(PdfError::LibraryUnavailable));
-        }
+        let library = own_library_at(Path::new(&library))
+            .unwrap_or_else(|| serve::refuse(Response::Failed(PdfError::LibraryUnavailable)));
         let served = serve::run(&serve::prepare(Path::new(&library)));
         std::process::exit(i32::from(served.is_err()));
     }
 }
 
 /// `entitlements.plist` lets this app load any library. So it must not load one for another program
-/// that starts it.
+/// that starts it. Returns the path that the app found itself, because a link in the other one can
+/// change later.
 #[cfg(target_os = "macos")]
-fn is_own_library(library: &Path) -> bool {
-    let program = std::env::current_exe().and_then(|program| program.canonicalize());
-    let (Ok(program), Ok(library)) = (program, library.canonicalize()) else {
-        return false;
-    };
+fn own_library_at(library: &Path) -> Option<PathBuf> {
+    let library = library.canonicalize().ok()?;
+    own_library().ok().filter(|own| *own == library)
+}
+
+/// Where the library of this app is. Tauri does not say when a folder in the path of the app is a
+/// symbolic link, and the app would end at the start.
+#[cfg(target_os = "macos")]
+pub fn own_library() -> std::io::Result<PathBuf> {
+    let program = std::env::current_exe()?.canonicalize()?;
     let folder = program.parent().unwrap_or(&program);
     let resources = if folder.ends_with("Contents/MacOS") {
         folder.with_file_name("Resources")
     } else {
         folder.to_path_buf()
     };
-    library == resources.join(library_name())
+    Ok(resources.join(library_name()))
 }
 
 impl From<WorkerError> for OpenError {

@@ -4,15 +4,18 @@
 
 Open an English discharge summary or lab report with a reliable PDF text layer. Let the reader compare each explanation with the original page, see what the app could not verify, and close the document without saving it.
 
-The first public release is an **on-screen reader** for Apple Silicon Macs and Windows PCs. The interface and glossary support English and Spanish. It shows the original page, marks the values, and explains them. It has no language model. Translation and plain English stay in the project, turned off in public builds.
+The first public release is an **on-screen reader** for Apple Silicon Macs and Windows PCs. It is only in English. It shows the original page, marks the values, and explains them. It has no language model. Translation and plain English stay in the project, turned off in public builds.
 
 Jorge chose this on 2026-12-28. In the six development documents, the app could translate only 38 of 253 lines safely, and two attempts to raise that failed. See [the translation results](docs/translation.md).
 
-**The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, switch languages, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
+On the same day, he also moved Spanish out of v0.1, because no qualified medical Spanish reviewer is available for a while. Without Spanish explanations, a Spanish interface would show `BID` without a word about it, which the [safety rules](AGENTS.md#safety-rules-for-health-content) forbid. So public builds leave out both. The Cargo feature `spanish` turns them on for development. An AI review of the Spanish does not replace that person.
+
+**The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
 
 | Work | When it can ship |
 |---|---|
 | Text PDFs, basic mode, accessible comparison, privacy | Required in every build released to the public |
+| Spanish interface and explanations | After v0.1. A person with medical experience must review them first. |
 | Full mode | After v0.1. Each language must pass its own evaluation before a public build includes it. |
 | Scanned PDF pages and rules-based checklists | Optional. Disable each path that lacks evidence, including combinations. Their absence need not delay the reader. |
 | Photos, saving, print, copy and export | After v0.1. Closing the reader discards the session. |
@@ -27,7 +30,7 @@ Check a box only when the work lands on the default branch. Link the evidence fo
 - [x] Read text and positions with PDFium. Warn about hidden characters, missing text and unreadable files. Compare both synthetic PDFs with expected text and values in [extraction tests](src-tauri/crates/extraction/tests/pdf.rs).
 - [x] Refuse a PDF when packed text inside it fails its checksum, or when zeros fill a part of it, because PDFium would leave out the text and not say so. The app cannot find all damage. For example, it does not check a protected PDF, other damage in the parts that are not packed, or data with an unusual description. Damaged pictures are not reported.
 - [x] Read and draw each PDF in its own process, without access to the user's files or the network. Refuse the PDF if the sandbox does not work. Nobody has tested this on Windows 11 yet. See the [worker results](src-tauri/crates/worker/README.md).
-- [x] Mark values, dates, frequencies and known medicines in the text. Explain them in English or Spanish, or say that they are not clear. Select one to see its place on the page.
+- [x] Mark values, dates, frequencies and known medicines in the text. Explain them in English, or say that they are not clear. A build with the Cargo feature `spanish` also explains them in Spanish. Select one to see its place on the page.
 - [x] Ask before an open document closes or is replaced, and before the window closes. Keep the old document when a new file does not open. The app does not ask when the reader logs out, shuts down, or chooses "Quit" in the macOS Dock menu.
 - [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader does not use the checklist or the OCR.
 - [x] Show Spanish below the English lines of each part of a page, with a model file that the reader chooses. The original stays when a sentence has no clear end, when a check fails, when the line that introduces it stays in English, or when a line about a medicine does not start with its own status, such as NEW, CONTINUE or STOP. Without a model, the reader works as before. Only a build with the Cargo feature `translation` has this: no language has passed the [evaluation](docs/evaluation.md) for full mode.

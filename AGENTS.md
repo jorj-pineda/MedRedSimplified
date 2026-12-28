@@ -15,7 +15,7 @@ MedRed Simplified is a local desktop reader for English discharge papers and lab
 |---|---|
 | Platforms | macOS on Apple Silicon and Windows. Linux and mobile come later. |
 | Source documents | English PDFs with a reliable text layer. Flag unread pages, including in mixed PDFs. |
-| Interface and glossary | English and Spanish |
+| Interface and glossary | English. Public builds leave out Spanish until someone with medical experience has reviewed it. |
 | Basic mode | Target 4 GB without a model. Highlight values, dates and instructions. Keep sentences in English. |
 | Full mode | Not in v0.1. Public builds leave out the language model. Later, target 8 GB without a dedicated GPU, and qualify plain English and Spanish separately. |
 | Optional features | Keep scans and rules-based checklists disabled until each passes evaluation. Test combinations separately. |
@@ -153,7 +153,8 @@ npm ci                             # Install frontend dependencies
 node scripts/fetch-pdfium.js       # Download the pinned PDFium library. The app does not build without it.
 uv run scripts/fetch-ocr.py        # Download the pinned OCR models and ONNX Runtime. The `ocr` crate does not build without them.
 npm run tauri dev                  # Run the app with hot reload
-npm run tauri dev -- --features translation # The same, with the language model that v0.1 leaves out
+npm run tauri dev -- --features spanish     # The same, with the Spanish that v0.1 leaves out
+npm run tauri dev -- --features translation # The same, with Spanish and the language model
 npm run tauri build -- --no-bundle # Build the release binary without an installer
 
 npm test                           # Run frontend tests
@@ -198,7 +199,7 @@ To test a change to the prompt, the model, or the checks, download [gemma-4-E4B_
 cargo run --release -p rewriting --example translate -- <model.gguf> ../tests/fixtures/discharge-summary.txt
 ```
 
-The app leaves translation out unless you add `--features translation`. CI runs Clippy and the tests of the app both ways, so do the same after a change to the app.
+The app leaves out Spanish unless you add `--features spanish`, and the language model unless you add `--features translation`, which includes Spanish. CI runs Clippy and the tests of the app both ways, so do the same after a change to the app.
 
 To build the download for a Mac as a release does, run these. The app inside has no paid certificate, so another Mac warns about it:
 
@@ -207,7 +208,7 @@ npm run tauri build -- --bundles app
 scripts/package-macos.sh 0.1.0 dist-release
 ```
 
-[The release workflow](.github/workflows/release.yml) does this on both platforms, and reads a PDF with the app from each download. A tag such as `v0.1.0` also creates a draft release with [these notes](docs/release-notes.md). The tag must match the version in `src-tauri/Cargo.toml`. Only push a tag, or publish a draft, when Jorge asks.
+[The release workflow](.github/workflows/release.yml) does this on both platforms, and with the app from each download, it reads a PDF and checks that Spanish is off. A tag such as `v0.1.0` also creates a draft release with [these notes](docs/release-notes.md). The tag must match the version in `src-tauri/Cargo.toml`. Only push a tag, or publish a draft, when Jorge asks.
 
 Pull requests also run a dependency check. To run it locally, install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and use these commands:
 

@@ -8,9 +8,12 @@ rust-version = "1.95"
 publish = false
 
 [features]
+# Offers the interface and the explanations in Spanish. The public builds leave it out, until someone
+# with medical experience has reviewed the Spanish.
+spanish = []
 # Translates with a language model. The public builds leave it out, because no language has passed
 # the evaluation in docs/evaluation.md yet.
-translation = ["dep:rewriting"]
+translation = ["spanish", "dep:rewriting"]
 
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }

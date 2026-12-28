@@ -45,7 +45,7 @@ test.each([
   ["est", "en", english],
 ])("a computer set to %s starts in %s", (locale, language, disclaimer) => {
   vi.spyOn(navigator, "language", "get").mockReturnValue(locale);
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(screen.getByText(disclaimer)).toBeDefined();
   expect(document.documentElement.lang).toBe(language);
 });
@@ -54,17 +54,17 @@ test("the app remembers a chosen language over the computer's language", () => {
   const locale = vi
     .spyOn(navigator, "language", "get")
     .mockReturnValue("en-US");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   fireEvent.click(screen.getByLabelText("Español"));
   cleanup();
 
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(screen.getByText(spanish)).toBeDefined();
   fireEvent.click(screen.getByLabelText("English"));
   cleanup();
 
   locale.mockReturnValue("es-MX");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(screen.getByText(english)).toBeDefined();
 });
 
@@ -72,19 +72,29 @@ test("the app follows the computer's language until the reader chooses one", () 
   const locale = vi
     .spyOn(navigator, "language", "get")
     .mockReturnValue("es-MX");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   cleanup();
 
   locale.mockReturnValue("en-US");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(screen.getByText(english)).toBeDefined();
 });
 
 test("the app ignores a saved language it does not support", () => {
   vi.spyOn(navigator, "language", "get").mockReturnValue("es-MX");
   localStorage.setItem("language", "fr");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(screen.getByText(spanish)).toBeDefined();
+});
+
+test("a build without Spanish stays in English and offers no choice", () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("es-MX");
+  localStorage.setItem("language", "es");
+  render(<App languages={["en"]} />);
+  expect(screen.getByText(english)).toBeDefined();
+  expect(document.documentElement.lang).toBe("en");
+  expect(screen.queryByLabelText("Español")).toBeNull();
+  expect(screen.queryByLabelText("English")).toBeNull();
 });
 
 // The sizes that the app asked the backend for, since the last call.
@@ -99,7 +109,7 @@ function watchZoom() {
 
 test("the reader can make everything larger and smaller, up to 300%", () => {
   const zooms = watchZoom();
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(zooms()).toEqual([1]);
 
   const press = (key: string) =>
@@ -118,22 +128,22 @@ test("the reader can make everything larger and smaller, up to 300%", () => {
 
 test("the app remembers the size, and ignores a size it does not support", () => {
   const zooms = watchZoom();
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   fireEvent.keyDown(window, { key: "+", ctrlKey: true });
   cleanup();
   zooms();
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(zooms()).toEqual([1.25]);
   cleanup();
 
   localStorage.setItem("zoom", "50");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   expect(zooms()).toEqual([1]);
 });
 
 test("the size changes only with the shortcut, and typing still works", () => {
   const zooms = watchZoom();
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   zooms();
   // `fireEvent` returns false if the app took the key for itself.
   expect(fireEvent.keyDown(window, { key: "+" })).toBe(true);
@@ -148,7 +158,7 @@ test("the size changes only with the shortcut, and typing still works", () => {
 test("the shortcut uses the Command key on a Mac", () => {
   vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   const zooms = watchZoom();
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   zooms();
   fireEvent.keyDown(window, { key: "+", ctrlKey: true });
   expect(zooms()).toEqual([]);
@@ -158,7 +168,7 @@ test("the shortcut uses the Command key on a Mac", () => {
 
 test("the reader can switch language in both directions", () => {
   vi.spyOn(navigator, "language", "get").mockReturnValue("en-US");
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
 
   fireEvent.click(screen.getByLabelText("Español"));
   expect(screen.getByText(spanish)).toBeDefined();
@@ -172,7 +182,7 @@ test("the reader can switch language in both directions", () => {
 });
 
 test("the browser knows how much of the window the disclaimer covers", () => {
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   const footer = screen.getByText(english);
   expect(measured).toBe(footer);
   const height = vi.spyOn(footer, "getBoundingClientRect");
@@ -188,7 +198,7 @@ test("the browser knows how much of the window the disclaimer covers", () => {
 test("the buttons change the text size and keep the focus at both ends", () => {
   vi.spyOn(navigator, "language", "get").mockReturnValue("es");
   const zooms = watchZoom();
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   zooms();
   const larger = screen.getByRole("button", { name: "Texto más grande" });
   const smaller = screen.getByRole("button", { name: "Texto más pequeño" });
@@ -212,7 +222,7 @@ test("the buttons change the text size and keep the focus at both ends", () => {
 
 test("a pressed size button stays in view, once for each press", () => {
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => run());
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   const larger = screen.getByRole("button", { name: "Larger text" });
   larger.scrollIntoView = vi.fn();
   fireEvent.click(larger);
@@ -227,7 +237,7 @@ test("the reader can open the licenses from the first screen", async () => {
   vi.spyOn(navigator, "language", "get").mockReturnValue("es");
   let count = 0;
   mockIPC((command) => (command === "licenses" ? `Texts ${++count}` : null));
-  render(<App />);
+  render(<App languages={["en", "es"]} />);
   const details = screen.getByText("Licencias").closest("details")!;
   expect(count).toBe(0);
   fireEvent(details, new Event("toggle"));
