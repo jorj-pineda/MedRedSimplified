@@ -1,11 +1,12 @@
-MedRed Simplified opens English discharge papers and lab reports on your computer. It shows the original page, marks doses, dates and other values, and explains common short forms in English or Spanish. Your documents stay on your computer.
+MedRed Simplified opens English discharge papers and lab reports on your computer. It shows the original page, marks doses, dates and other values, and explains common short forms in plain English. Your documents stay on your computer.
 
 **This is not medical advice. Always follow your doctor's instructions and contact your healthcare provider with questions.**
 
 ## Before you use it
 
 - It needs an English PDF with text that you can select. It cannot read scans or photos.
-- Sentences stay in English. Only values, short forms and some common phrases get a Spanish explanation.
+- It is only in English. Spanish comes later, after a review by someone with medical experience.
+- It explains values and short forms, not whole sentences.
 - It can miss text or put table cells in the wrong order. Always compare with the original page, which stays in view.
 - It saves nothing. Closing the document discards what you see.
 

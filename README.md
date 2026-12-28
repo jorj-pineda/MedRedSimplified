@@ -4,9 +4,11 @@ MedRed Simplified is an open-source desktop reader for English discharge papers 
 
 ## What works today
 
-The development build opens PDFs and shows the text it finds beside each page. It marks doses, dates and other values, and explains common short forms such as `BID` in English or Spanish. When it cannot explain one, it says so. It asks before you close or replace an open document, because it saves nothing. It does not ask when you log out, shut down, or choose "Quit" in the macOS Dock menu. To make everything larger or smaller, up to 300%, press Command and `+` or `-` on a Mac, or Ctrl and `+` or `-` on Windows. `0` brings back the normal size. The app cannot yet rewrite sentences in plain English, read scans or photos, or show a checklist.
+The development build opens PDFs and shows the text it finds beside each page. It marks doses, dates and other values, and explains common short forms such as `BID` in plain English. When it cannot explain one, it says so. It asks before you close or replace an open document, because it saves nothing. It does not ask when you log out, shut down, or choose "Quit" in the macOS Dock menu. To make everything larger or smaller, up to 300%, press Command and `+` or `-` on a Mac, or Ctrl and `+` or `-` on Windows. `0` brings back the normal size. The app cannot yet rewrite sentences in plain English, read scans or photos, or show a checklist.
 
-A development build can also show plain Spanish below parts of the page. The normal build cannot, and v0.1 will not. To try it, run `npm run tauri dev -- --features translation`. It needs a model file that you download yourself: [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB). Save it anywhere on your computer, and choose it when the app asks. The app remembers where the file is. It leaves a part in English when it is not sure where a sentence ends or when a check fails. Most lines about a medicine and many lists also stay in English. **The translations can have errors and are not ready for a release.** See the [test results](docs/translation.md).
+A development build can also show the interface and the explanations in Spanish, with `npm run tauri dev -- --features spanish`. v0.1 leaves this out, because nobody with medical experience has reviewed the Spanish yet.
+
+With `--features translation`, a development build can also show plain Spanish below parts of the page. It needs a model file that you download yourself: [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB). Save it anywhere on your computer, and choose it when the app asks. The app remembers where the file is. It leaves a part in English when it is not sure where a sentence ends or when a check fails. Most lines about a medicine and many lists also stay in English. **The translations can have errors and are not ready for a release.** See the [test results](docs/translation.md).
 
 Text extraction can miss form fields, split fractions or mix up table rows. Check the original page. Use invented documents for testing.
 
@@ -14,9 +16,9 @@ Text extraction can miss form fields, split fractions or mix up table rows. Chec
 
 The first release targets Apple Silicon Macs with macOS 13 or later, and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
 
-It will highlight values and dates, and explain terms and frequencies in English or Spanish. Sentences stay in English. The target is a computer with 4 GB of memory, which nobody has tested yet.
+It will highlight values and dates, and explain terms and frequencies in plain English. It does not rewrite sentences. The target is a computer with 4 GB of memory, which nobody has tested yet.
 
-Rewriting sentences in plain English or Spanish comes later. It needs a 5.2 GB language model, and each language must pass its own evaluation first. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
+Spanish comes later, after a review by someone with medical experience. So does rewriting sentences in plain English or Spanish. That needs a 5.2 GB language model, and each language must pass its own evaluation first. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
 
 ## Privacy
 

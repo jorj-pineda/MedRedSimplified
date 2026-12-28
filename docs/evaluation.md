@@ -27,7 +27,7 @@ After inspection, move exposed cases into regression coverage. If the candidate 
 | Fallback | Count segments left in the original by reason, including those never sent for inference. Inspect basic mode and fallback text. | Keep the original, explain frequencies through the reviewed glossary, flag uncertain date order and show the disclaimer. No unexplained English frequencies in Spanish. |
 | Readability | Assess rewritten prose separately from verbatim values. Record the formula and human review. | English at or below grade 8. Use a Spanish readability formula and reviewer approval for Spanish. |
 
-v0.1 has no rewrites, so the checks of meaning, coverage and readability apply only to its explanations. For full mode, review at least 150 distinct accepted rewrites per language. This project minimum prevents a handful of successful examples from qualifying a language. Expand the sealed set with fresh cases if needed. A small sample or a high fallback rate cannot establish readiness. Report the number of documents with any error alongside segment counts.
+v0.1 has no Spanish and no rewrites, so the Spanish checks wait, and the checks of meaning, coverage and readability apply only to its explanations. For full mode, review at least 150 distinct accepted rewrites per language. This project minimum prevents a handful of successful examples from qualifying a language. Expand the sealed set with fresh cases if needed. A small sample or a high fallback rate cannot establish readiness. Report the number of documents with any error alongside segment counts.
 
 ## Optional features
 

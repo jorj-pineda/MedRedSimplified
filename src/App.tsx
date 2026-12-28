@@ -12,10 +12,14 @@ const languageNames: [Language, string][] = [
   ["es", "Español"],
 ];
 
-function startingLanguage(): Language {
+function startingLanguage(offered: Language[]): Language {
   const saved = localStorage.getItem(storageKey);
-  if (saved === "en" || saved === "es") return saved;
-  return languageFromLocale(navigator.language);
+  const wanted = [saved, languageFromLocale(navigator.language)];
+  for (const choice of wanted) {
+    const language = offered.find((language) => language === choice);
+    if (language) return language;
+  }
+  return "en";
 }
 
 // The new size moves everything, and the button must stay in view for the next press. The disclaimer
@@ -31,8 +35,8 @@ function press(button: HTMLButtonElement, change?: () => void) {
   change();
 }
 
-export function App() {
-  const [language, setLanguage] = useState(startingLanguage);
+export function App({ languages }: { languages: Language[] }) {
+  const [language, setLanguage] = useState(() => startingLanguage(languages));
   const text = strings[language];
   const { larger, smaller } = useZoom();
 
@@ -50,20 +54,22 @@ export function App() {
     <>
       <header>
         <h1>MedRed Simplified</h1>
-        <fieldset>
-          <legend>{text.languageLabel}</legend>
-          {languageNames.map(([code, name]) => (
-            <label key={code} lang={code}>
-              <input
-                type="radio"
-                name="language"
-                checked={language === code}
-                onChange={() => chooseLanguage(code)}
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
+        {languages.length > 1 && (
+          <fieldset>
+            <legend>{text.languageLabel}</legend>
+            {languageNames.map(([code, name]) => (
+              <label key={code} lang={code}>
+                <input
+                  type="radio"
+                  name="language"
+                  checked={language === code}
+                  onChange={() => chooseLanguage(code)}
+                />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+        )}
         {/* Like the other buttons, never `disabled`, because that would lose the focus. */}
         <div className="text-size">
           <button

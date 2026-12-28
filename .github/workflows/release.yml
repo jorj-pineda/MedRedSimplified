@@ -107,7 +107,7 @@ jobs:
           if (-not (Test-Path "$folder/licenses.txt")) { throw "licenses.txt is missing" }
           "MEDRED_PROGRAM=$folder/MedRed Simplified.exe" >> $env:GITHUB_ENV
           "MEDRED_PDFIUM=$folder/pdfium.dll" >> $env:GITHUB_ENV
-      - name: Read a PDF with the downloaded app
+      - name: Check the languages, and read a PDF, with the downloaded app
         run: cargo test --release --locked --test reader_process
         working-directory: src-tauri
 

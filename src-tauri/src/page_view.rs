@@ -55,6 +55,8 @@ pub struct Value {
 #[derive(Serialize)]
 pub struct Explanation {
     pub en: String,
+    /// Never leaves this process in a build without Spanish.
+    #[cfg_attr(not(feature = "spanish"), serde(skip))]
     pub es: String,
 }
 
@@ -382,6 +384,16 @@ mod tests {
             ))
         });
         values.collect()
+    }
+
+    #[test]
+    fn sends_spanish_only_in_a_build_that_offers_it() {
+        let view = view(&["Take 5 mg BID"]);
+        let sent = serde_json::to_string(&view).unwrap();
+        assert!(sent.contains("twice a day"));
+        let has_spanish = cfg!(feature = "spanish");
+        assert_eq!(sent.contains("dos veces al día"), has_spanish);
+        assert_eq!(sent.contains("\"es\""), has_spanish);
     }
 
     fn text(line: &[Part]) -> String {
