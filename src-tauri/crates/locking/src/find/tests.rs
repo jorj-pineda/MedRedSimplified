@@ -1249,6 +1249,7 @@ fn keeps_the_values_that_an_instruction_must_not_hide() {
         kinds("Call 911 if you faint {see below}."),
         [ValueKind::Amount]
     );
+    assert_eq!(kinds("Call 911 if you c\u{FFFD}n."), [ValueKind::Amount]);
 }
 
 /// Every way to join these parts, with a line break at each space.
