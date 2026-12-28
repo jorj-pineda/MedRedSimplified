@@ -128,7 +128,7 @@ Items marked "planned" do not exist yet.
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
-├── docs/                 Design notes and experiment results
+├── docs/                 Design notes, experiment results, and the images of the README
 ├── AGENTS.md             This file
 ├── CONTRIBUTING.md       How to report problems and send changes
 ├── SECURITY.md           Threats, protections, and how to report a security problem

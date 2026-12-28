@@ -108,7 +108,7 @@ export const strings: Record<Language, Strings> = {
     pageImageFailed: "The app could not show this page.",
     extractedText: "Text the app read",
     staysInEnglish:
-      "The sentences stay in English, and some text may be missing: compare them with the original page.",
+      "The app does not reword the sentences, and some text may be missing: compare them with the original page.",
     selectValue:
       "Select a marked value to see where it is on the original page. The app may not mark every value.",
     unclear: "not clear",
