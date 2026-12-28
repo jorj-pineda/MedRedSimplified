@@ -1230,7 +1230,6 @@ fn reads_instructions_one_column_at_a_time() {
         row("Chest pain Call 911", &["Call"]),
         row("Do not worry call 911", &["call"]),
         row("☐ Call us today.", &["Call"]),
-        row("☐ Yes Call us now.", &["Call"]),
         row("Never drive For pain,", &["For"]),
         row("call 911", &[]),
     ]);
@@ -1240,11 +1239,12 @@ fn reads_instructions_one_column_at_a_time() {
             "Chest pain Call 911 (… llame al 911…)",
             "Do not worry call 911",
             "☐ Call us today.",
-            "☐ Yes Call us now.",
             "Never drive For pain,",
             "call 911"
         ]
     );
+    let beside_box = [row("☐ Yes Call us now.", &["Call"])];
+    assert_eq!(with_instructions(&beside_box), ["☐ Yes Call us now."]);
 }
 
 #[test]
