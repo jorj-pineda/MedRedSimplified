@@ -90,6 +90,13 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
         let mut mixed_lines = Vec::new();
         for (number, (line, (text, values))) in page.lines.iter().zip(&mut found).enumerate() {
             let place = |range: &Range<usize>| boxes(page, line, range);
+            // The first word can have the mark too, if the lines are inside it.
+            let is_mixed = line.tokens.iter().any(|token| token.may_be_apart);
+            let mut values = values;
+            // A "not" can be missing here.
+            if touched[number] || is_mixed {
+                values.retain(|value| value.kind != ValueKind::Instruction);
+            }
             let mut parts = parts(&text.text, values, place);
             if touched[number] {
                 remove_explanations(&mut parts);
@@ -97,8 +104,7 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
                     unread_lines.push(number);
                 }
             }
-            // The first word can have the mark too, if the lines are inside it.
-            if line.tokens.iter().any(|token| token.may_be_apart) {
+            if is_mixed {
                 mixed_lines.push(number);
             }
             lines.push(parts);
@@ -213,6 +219,7 @@ fn parts(
                     ValueKind::Date => "date",
                     ValueKind::Term => "term",
                     ValueKind::Medicine => "medicine",
+                    ValueKind::Instruction => "instruction",
                 },
                 boxes: place(&value.range),
                 explanation: match value.explanation {
@@ -659,6 +666,27 @@ mod tests {
             assert_eq!(view.unread.len(), 1, "{place}");
             assert!(!view.is_unread, "{place}");
         }
+    }
+
+    #[test]
+    fn does_not_explain_an_instruction_where_a_word_can_be_missing() {
+        let first = |page: Page| {
+            let view = page_views(vec![page]).remove(0);
+            values(&view.lines[0])
+                .first()
+                .map(|(source, spanish)| (source.to_string(), spanish.to_string()))
+        };
+        let clear = || page(vec![line("Call 911 right away")]);
+        let expected = ("Call 911 right away", "llame al 911 de inmediato…");
+        let expected = (expected.0.to_string(), expected.1.to_string());
+        assert_eq!(first(clear()), Some(expected));
+
+        let mut covered = clear();
+        covered.unread = vec![covered.lines[0].tokens[1].bounds];
+        assert_eq!(first(covered), None);
+        let mut mixed = clear();
+        mixed.lines[0].tokens[1].may_be_apart = true;
+        assert_eq!(first(mixed), None);
     }
 
     #[test]

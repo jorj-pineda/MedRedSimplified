@@ -283,6 +283,12 @@ progress {
   color: var(--medicine);
 }
 
+/* It has the color of the text, because it is a part of the sentence. */
+.value.instruction {
+  color: inherit;
+  font-weight: 600;
+}
+
 .value.unclear {
   border-bottom-style: dashed;
   color: var(--unclear);

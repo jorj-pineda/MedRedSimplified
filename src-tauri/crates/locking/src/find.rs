@@ -5,6 +5,7 @@
 
 mod doubts;
 mod extra;
+mod instructions;
 mod patterns;
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ use crate::patterns::{HOW_OFTEN_NEXT, STARTS_WITH_DIGIT, VALUE};
 use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
+use instructions::add_instructions;
 use patterns::{
     A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, KIDNEY_RESULT, LIMIT_NEEDS_MORE, NEEDS_MORE,
     NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
@@ -37,6 +39,8 @@ pub enum ValueKind {
     /// How often, or another term from the glossary.
     Term,
     Medicine,
+    /// A phrase that tells the reader to get help, such as "call 911".
+    Instruction,
 }
 
 #[derive(Clone, PartialEq)]
@@ -95,6 +99,7 @@ pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
             mark_unclear(&mut cells[cell].values, range, kind);
         }
     }
+    add_instructions(&mut cells, lines);
 
     let mut found: Vec<Vec<FoundValue>> = lines.iter().map(|_| Vec::new()).collect();
     for cell in cells {

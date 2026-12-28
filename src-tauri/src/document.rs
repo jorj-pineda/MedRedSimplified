@@ -746,9 +746,15 @@ trailer <</Root 1 0 R>>
                     value.map_or(0, |value| value.boxes.len()),
                 )
             });
+            // "Every 6 hours" on the next line may be the rest of this sentence.
+            let call = if count == 1 {
+                ("Call us", Some("llámenos…"), 1)
+            } else {
+                ("Call us", None, 0)
+            };
             let mut expected = vec![
                 ("daily", Some("todos los días"), 1),
-                ("Call us", None, 0),
+                call,
                 ("every 6 hours", Some("cada 6 horas"), count),
             ];
             // A field with a known place goes where it is: here, above the text.
