@@ -16,7 +16,7 @@ Text extraction can miss form fields, split fractions or mix up table rows. Chec
 
 The first release targets Apple Silicon Macs with macOS 13 or later, and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
 
-It will highlight values and dates, and explain terms and frequencies in plain English. It does not rewrite sentences. The target is a computer with 4 GB of memory, which nobody has tested yet.
+It will highlight values and dates, and explain terms and frequencies in plain English. It does not rewrite sentences. The target is a computer with 4 GB of memory. On a Mac with 16 GB, the app needed at most 640 MB for 200 full pages. Nobody has tested a computer with 4 GB yet.
 
 Spanish comes later, after a review by someone with medical experience. So does rewriting sentences in plain English or Spanish. That needs a 5.2 GB language model, and each language must pass its own evaluation first. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
 

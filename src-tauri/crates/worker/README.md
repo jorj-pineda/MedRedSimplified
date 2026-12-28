@@ -32,6 +32,20 @@ Measured on December 26, 2026, with macOS 26.7.3. The 265 ms start is probably t
 
 The table shows `medred-worker`. The app program needs 21 ms to start (21 to 844 in 10 runs), and the rest is the same. Large images need more memory. The highest peak in four invented scans was 208 MB, for a file of 104 MB.
 
+### Memory of the whole app
+
+| Packaged app without a model, one run each | Start screen | Discharge summary, 2 pages | 200 pages with 250 cells each, all shown |
+|---|---|---|---|
+| App | 26 MB | 95 MB | 80 MB |
+| Reader process | | 60 MB | 75 MB |
+| The three processes of the web view | 49 MB | 119 MB | 377 MB |
+| All together | 75 MB | 274 MB | 532 MB |
+| Sum of the peaks | 117 MB | 317 MB | 640 MB |
+
+Measured on December 28, 2026, with `footprint`, on an M1 Pro with 16 GB and macOS 26.7.3. A temporary build opened the file and turned the pages, four each second. The first two columns are from before the change below. Nobody has measured a computer with 4 GB, or Windows.
+
+Before December 28, the app itself grew to about 800 MB in the long document. The buffer for each page image grew as the bytes arrived, and macOS did not use the old pieces again. Now the app reserves the whole length first. The length has a limit for each kind of answer, so a harmful PDF cannot reserve more.
+
 ## Limits for one document
 
 | | Limit | 200 dense pages |

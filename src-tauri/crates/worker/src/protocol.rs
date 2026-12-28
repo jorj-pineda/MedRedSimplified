@@ -163,8 +163,9 @@ pub(crate) fn read_frame(
     if length > limit(kind[0]) {
         return Err(invalid(Malformed));
     }
-    // This grows as bytes arrive, so a false length cannot reserve memory.
-    let mut payload = Vec::new();
+    // The limit is small enough to reserve all of it, also for a false length. If this grew as bytes
+    // arrive, macOS would keep up to 16 MB for each page that the app draws.
+    let mut payload = Vec::with_capacity(length as usize);
     input.take(length.into()).read_to_end(&mut payload)?;
     if payload.len() != length as usize {
         return Err(io::ErrorKind::UnexpectedEof.into());
@@ -652,6 +653,17 @@ mod tests {
             }
             self.0.read(buffer)
         }
+    }
+
+    /// Pipes give a few bytes at a time. macOS does not use the memory of a growing buffer again.
+    #[test]
+    fn reads_an_answer_into_one_piece_of_memory() {
+        let mut frame = Vec::new();
+        write_frame(&mut frame, 4, &[7; 100_000]).unwrap();
+        let mut pipe = Interrupted(&frame, false);
+        let (_, payload) = read_frame(&mut pipe, max_response).unwrap().unwrap();
+        assert_eq!(payload, [7; 100_000]);
+        assert_eq!(payload.capacity(), payload.len());
     }
 
     #[test]
