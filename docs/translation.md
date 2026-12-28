@@ -141,7 +141,7 @@ These documents were known while the rules were written, so new documents can do
 
 **Lists stay in English.** An [experiment](https://github.com/jorj-pineda/MedRedSimplified/pull/76) sent a list such as "Call 911 if you have:" to the model in one piece. Three reviews each found a way for the Spanish to lose a condition above the list, such as "For infants under 3 months". The layout cannot show that no line above changes a list. The experiment added 6 lines in these six documents, so it did not land.
 
-Instead, the app shows fixed Spanish beside short phrases that say to get help, such as "Call 911 right away (llame al 911 de inmediato si…)". The Spanish comes from the [glossary](../src-tauri/crates/locking/src/glossary.rs) and not from the model. The dots say that the rest is only in English.
+Instead, the app shows fixed Spanish beside short phrases that say to get help, such as "Call 911 right away (llame al 911 de inmediato si…)". The Spanish comes from the [glossary](../src-tauri/crates/locking/src/glossary.rs) and not from the model. The dots say that the rest is only in English. A phrase gets Spanish only at the start of a sentence. "If you faint, call 911" stays in English, because three reviews found sentences where a phrase after other words was not for the reader, or was a "do not".
 
 ## Third test
 

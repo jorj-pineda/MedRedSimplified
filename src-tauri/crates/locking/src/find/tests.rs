@@ -1098,12 +1098,6 @@ fn explains_instructions_to_get_help() {
         "Call 911 (llame al 911 solo si…) only if you cannot wake the patient.",
         "Dial 9-1-1 (llame al 911…) for slurred speech.",
         "Chest pain. Call 911 (llame al 911).",
-        "If you have chest pain, call 911 (en ese caso, llame al 911).",
-        "If you cannot breathe, call 911 (en ese caso, llame al 911).",
-        "If the pain does not stop, or you have a fever, call your doctor (en ese caso, llame a su médico).",
-        "If you have chest pain or trouble / breathing, call 911 (en ese caso, llame al 911).",
-        "If you have a fever: / • Call the clinic today (en ese caso, llame a la clínica hoy).",
-        "Leg swelling - call the clinic (… llame a la clínica)",
         "Go to the emergency room (vaya a la sala de emergencias…) or call 911 (llame al 911 si…) if you have:",
         "When to call 911 (cuándo llamar al 911)",
         "When to get help right away (cuándo buscar ayuda de inmediato)",
@@ -1113,29 +1107,27 @@ fn explains_instructions_to_get_help() {
         "Call your doctor's office (llame al consultorio).",
         "Return to the ED (regrese a la sala de emergencias si…) if the vomiting does not stop.",
         "Contact your surgeon immediately (comuníquese con su cirujano de inmediato si…) if it bleeds.",
-        "Tell your nurse right away (avise al personal de enfermería de inmediato…) about numbness.",
+        "Tell your nurse right away (avise a su enfermera o enfermero de inmediato…) about numbness.",
         "Ask your pharmacist (pregunte a su farmacéutico…) before you take it.",
         "Seek immediate medical attention (busque atención médica de inmediato si…) if you cannot breathe.",
         "• Pain that / does not go away / Call us (llámenos…) at 555-0142.",
-        "Stop the cream and call us (… llámenos).",
         "STOP taking these medications / Ibuprofen / Do not skip meals. / Call 911 (llame al 911 si…) If",
         "[ ] No alcohol / GO TO THE EMERGENCY ROOM (vaya a la sala de emergencias)",
-        "Red light: phone 911 (… llame al 911 si…) if the",
         "When to call your doctor (cuándo llamar a su médico…) or go to the ER (cuándo ir a la sala de emergencias)",
         "When to call your doctor (cuándo llamar a su médico…), go to the ER (cuándo ir a la sala de emergencias…), or call 911 (cuándo llamar al 911)",
         "CALL 911 (llame al 911 si…) / IF YOU HAVE CHEST PAIN.",
-        "Call 911 (llame al 911) / If you have a fever, call us (en ese caso, llámenos).",
         "Call the doctor on call (llame al médico de guardia…) after hours.",
         "Call the doctor (llame al médico…) at 555-0142.",
-        "If you have a fever, a rash, or cannot eat, call us (en ese caso, llámenos).",
-        "If you faint, call 911 (en ese caso, llame al 911…), he can go to the ER, call us if needed.",
         "Do not go to the ER for refills. Call the office (llame al consultorio).",
         "Call your doctor (llame a su médico solo si…) / ONLY IF you have a fever.",
-        "If you have a fever, stop the cream and call us (en ese caso, llámenos).",
-        "Use your inhaler, then call 911 (… llame al 911).",
-        "For chest pain, call 911 (… llame al 911).",
-        "Call 911 (llame al 911 si…) if you faint, and call the clinic (… llame a la clínica si…) if you have a rash.",
         "Do not: / • Drive / Call 911 (llame al 911 si…) if you have:",
+        "Call 911 (llame al 911 si…) / If you have any of the following:",
+        "Call 911 (llame al 911…) / If you have a fever, call us.",
+        "What to do for chest pain: / • Call 911 (llame al 911)",
+        "Call 911 (llame al 911 si…) if you cannot breathe: / • Call us (llámenos…) first",
+        "Call your primary care provider (llame a su proveedor de atención primaria).",
+        "Call 911 (llame al 911 si…) if you faint, and call the clinic if you have a rash.",
+        "If you have a fever, rest. Call us (llámenos).",
     ]);
 }
 
@@ -1192,6 +1184,29 @@ fn does_not_explain_what_may_not_be_an_instruction() {
         "Going to the ER is not needed: call us at 555-0142.",
         "Ask your doctor for a refill.",
         "If you are sleepy, your wife drives, call 911 if needed, and stays.",
+        "If you have chest pain, call 911.",
+        "If you cannot breathe, call 911.",
+        "If the pain does not stop, or you have a fever, call your doctor.",
+        "If you have chest pain or trouble / breathing, call 911.",
+        "If you have a fever: / • Call the clinic today.",
+        "Leg swelling - call the clinic",
+        "Stop the cream and call us.",
+        "Red light: phone 911 if the",
+        "If you have a fever, a rash, or cannot eat, call us.",
+        "If you faint, call 911, he can go to the ER, call us if needed.",
+        "If you have a fever, stop the cream and call us.",
+        "Use your inhaler, then call 911.",
+        "For chest pain, call 911.",
+        "If symptoms are mild, there is no need to: / • Go to the ER / • Call 911",
+        "If symptoms are mild, it is not necessary to: / • Call 911",
+        "If you pass out, have someone: / • Call 911",
+        "Your caregiver should: / • Call 911 if you faint",
+        "If you pass out, have someone check your breathing, call 911 and start CPR.",
+        "Ask your doctor / for a refill.",
+        "Do not do / any of these: / • Call 911 for a ride",
+        "Do not: / [ ] Leave home for: / Go to the ER for refills",
+        "Call 911 if you faint?",
+        "Call 911 if you c\u{FFFD}n.",
         "Do not make an appt. call 911 for refills.",
         "You must n\u{FFFD}t wait, / call 911.",
         "If you feel well, you do not need to see Dr. Smith, go to the ER, or call 911.",
@@ -1252,6 +1267,9 @@ fn never_explains_an_instruction_after_other_words() {
         "Rest at home and ",
         "Refills: ",
         "Take it as told. ",
+        "If you pass out, have someone check your breathing, ",
+        "Chest pain - ",
+        "Home care; ",
     ];
     let others = [
         "do not",
@@ -1271,6 +1289,9 @@ fn never_explains_an_instruction_after_other_words() {
         "your wife should",
         "your nurse will",
         "we told your son to",
+        "have someone",
+        "ask your family to",
+        "there is no reason to",
         "you were asked to",
     ];
     let phrases = [
@@ -1283,6 +1304,13 @@ fn never_explains_an_instruction_after_other_words() {
     let mut wrong = Vec::new();
     for opener in openers {
         for other in others {
+            let heading = format!("{opener}{other}:");
+            let items = ["• Go to the ER", "• Call 911 for refills"].map(str::to_string);
+            let lines = [vec![heading], items.to_vec()].concat();
+            let found = with_instructions(&text_lines(&lines));
+            if found != lines {
+                wrong.push(found.join(" / "));
+            }
             for phrase in phrases {
                 let mut text = format!("{opener}{other} {phrase} for refills.");
                 if opener.is_empty() {

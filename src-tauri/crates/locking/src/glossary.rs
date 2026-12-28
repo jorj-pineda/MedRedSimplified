@@ -383,8 +383,12 @@ pub const CONTACTS: &[(&str, &str)] = &[
     ("your (?:doctor|physician)", "su médico"),
     ("the (?:doctor|physician)", "el médico"),
     (
-        "your primary care (?:doctor|physician|provider)",
+        "your primary care (?:doctor|physician)",
         "su médico de cabecera",
+    ),
+    (
+        "your primary care provider",
+        "su proveedor de atención primaria",
     ),
     (
         "your (?:(?:health ?care|medical) )?provider",
@@ -396,7 +400,7 @@ pub const CONTACTS: &[(&str, &str)] = &[
         "your (?:(?:health ?)?care|medical) team",
         "su equipo de atención médica",
     ),
-    ("(?:your|the) nurse", "el personal de enfermería"),
+    ("your nurse", "su enfermera o enfermero"),
     ("(?:your|the|our) clinic", "la clínica"),
 ];
 
@@ -416,6 +420,4 @@ pub const CONDITIONS: &[(&str, &str)] = &[
     ("when", "cuando"),
     ("unless", "a menos que"),
 ];
-/// "If you have chest pain, call 911" has its condition before the phrase.
-pub const IN_THAT_CASE: &str = "en ese caso,";
 pub const WHEN_TO: &str = "cuándo";
