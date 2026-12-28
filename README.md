@@ -55,7 +55,7 @@ See [Building and testing](AGENTS.md#building-and-testing) in AGENTS.md for the 
 
 ## Contributing
 
-Contributions are welcome. See [AGENTS.md](AGENTS.md) for safety rules, privacy rules, and code conventions. See [roadmap.md](roadmap.md) for what needs building.
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as [SECURITY.md](SECURITY.md) describes. See [roadmap.md](roadmap.md) for what needs building.
 
 **Important:** never commit real patient documents or any Protected Health Information. Use synthetic test data only.
 

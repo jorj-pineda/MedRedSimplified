@@ -130,6 +130,8 @@ Items marked "planned" do not exist yet.
 ├── package.json          Frontend dependencies and npm scripts
 ├── docs/                 Design notes and experiment results
 ├── AGENTS.md             This file
+├── CONTRIBUTING.md       How to report problems and send changes
+├── SECURITY.md           Threats, protections, and how to report a security problem
 ├── roadmap.md            Release scope and milestones
 └── README.md             Project overview
 ```
