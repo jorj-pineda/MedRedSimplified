@@ -1125,6 +1125,13 @@ fn a_name_is_not_part_of_the_dose_or_the_frequency() {
         ),
         ("Apply topical nitro BID", &[bid]),
         (
+            "Apply nitro BID PRN",
+            &[("BID PRN", "dos veces al día, solo si lo necesita")],
+        ),
+        ("Apply nitro B.I.D.", &[("B.I.D.", "dos veces al día")]),
+        ("Mix 10 1/2 tablespoons of powder", &[("10 1/2", "")]),
+        ("Zemqa 24 1/2 tabs", &[("24 1/2", UNCLEAR)]),
+        (
             "NITRO BID 2% apply once daily",
             &[("BID", UNCLEAR), ("2%", ""), daily],
         ),

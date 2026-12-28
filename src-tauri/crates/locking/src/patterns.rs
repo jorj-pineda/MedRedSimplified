@@ -160,19 +160,21 @@ pub fn can_start_in_name(value: &str, before: &str, next: &str) -> bool {
     static WHOLE_AND_FRACTION: Pattern =
         LazyLock::new(|| pattern(r"^(\d+) ?(?:\d ?/ ?\d|[½¼¾⅓⅔])"));
     static NAME_BEFORE: Pattern = LazyLock::new(|| pattern(r"(?:#|\bno\. ?|[a-z]-)$"));
-    static FORM_NEXT: Pattern = LazyLock::new(|| pattern("^ ?(?:tab|pill|cap)"));
+    static FORM_NEXT: Pattern =
+        LazyLock::new(|| pattern(r"^ ?(?:tab(?:let)?|pill|cap(?:sule|let)?)s?\b"));
     WHOLE_AND_FRACTION.captures(value).is_some_and(|found| {
         NAME_BEFORE.is_match(before) || (found[1].len() > 1 && FORM_NEXT.is_match(next))
     })
 }
 
-/// Whether "BID" can also be the end of the name Nitro-Bid, as in "NITRO BID" and "nitro bid".
+/// Whether "BID" can also be the end of the name Nitro-Bid, as in "NITRO BID" and "nitro bid". The
+/// capitals of "nitro BID" show that it is not.
 pub fn may_be_nitro_bid(value: &str, before: &str) -> bool {
     static NITRO_BEFORE: Pattern = LazyLock::new(|| pattern(r"\b(?:nitro|slo) $"));
-    static HAS_CLEAR_CAPITALS: Pattern = LazyLock::new(|| pattern(r"(?-i:[a-z] B\.?I\.?D\b\.?)$"));
-    value.to_lowercase().starts_with('b')
-        && NITRO_BEFORE.is_match(before)
-        && !HAS_CLEAR_CAPITALS.is_match(&format!("{before}{value}"))
+    static BID: Pattern = LazyLock::new(|| pattern(r"^B\.?I\.?D\b"));
+    static BID_IN_CAPITALS: Pattern = LazyLock::new(|| pattern(r"^(?-i:B\.?I\.?D)\b"));
+    let has_clear_capitals = before.ends_with("o ") && BID_IN_CAPITALS.is_match(value);
+    BID.is_match(value) && NITRO_BEFORE.is_match(before) && !has_clear_capitals
 }
 
 pub static ENDS_WITH_DIGIT: Pattern = LazyLock::new(|| pattern(r"\d(?:st|nd|rd|th)?$"));
