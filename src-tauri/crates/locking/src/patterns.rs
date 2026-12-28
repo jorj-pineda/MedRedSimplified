@@ -154,6 +154,18 @@ pub fn is_part_of_number(value: &str, next: &str) -> bool {
             || (WORD_AND_NUMBER.is_match(value) && FRACTION_NEXT.is_match(next)))
 }
 
+/// Whether the first number of "3 1/2" can belong to a name, as in "Tylenol #3 1/2 tablet",
+/// "Omega-3 1/2 tablet", and "Humalog 50 1/2 tablet". Nobody takes 50 1/2 tablets.
+pub fn can_start_in_name(value: &str, before: &str, next: &str) -> bool {
+    static WHOLE_AND_FRACTION: Pattern =
+        LazyLock::new(|| pattern(r"^(\d+) ?(?:\d ?/ ?\d|[½¼¾⅓⅔])"));
+    static NAME_BEFORE: Pattern = LazyLock::new(|| pattern(r"(?:#|\bno\. ?|[a-z]-)$"));
+    static FORM_NEXT: Pattern = LazyLock::new(|| pattern(&format!("^ ?(?:{DOSE_FORM})")));
+    WHOLE_AND_FRACTION.captures(value).is_some_and(|found| {
+        NAME_BEFORE.is_match(before) || (found[1].len() > 1 && FORM_NEXT.is_match(next))
+    })
+}
+
 pub static ENDS_WITH_DIGIT: Pattern = LazyLock::new(|| pattern(r"\d(?:st|nd|rd|th)?$"));
 
 /// A number, a fraction, a range, a time, or a reading such as 128/76, with its unit.
@@ -176,7 +188,8 @@ fn drug() -> String {
     let names = either(include_str!("drugs.txt").split_whitespace());
     let forms = "tartrate|succinate|sodium|potassium|calcium|hydrochloride|HCl|mononitrate\
                  |dinitrate|glargine|lispro|aspart|ER|XR|XL|SR|CR|DR|EC|LA";
-    format!(r"\b(?:{names})(?:[ -](?:{forms}))*\b")
+    // Nitro-Bid and Slo-Bid are medicines, and their "Bid" does not say "twice a day".
+    format!(r"\b(?:(?:nitro|slo)[ -]?bid|{names})(?:[ -](?:{forms}))*\b")
 }
 
 /// Also matches "twenty four" and "two and one half", which have no explanation, so that they are

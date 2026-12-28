@@ -1092,3 +1092,47 @@ fn an_unknown_medicine_changes_no_value_beside_it() {
         }
     }
 }
+
+#[test]
+fn a_name_is_not_part_of_the_dose_or_the_frequency() {
+    let daily = ("once daily", "una vez al día");
+    let bid = ("BID", "dos veces al día");
+    check(&[
+        (
+            "Nitro Bid 2% apply once daily",
+            &[("Nitro Bid", ""), ("2%", ""), daily],
+        ),
+        (
+            "Nitro-Bid 2% apply once daily",
+            &[("Nitro-Bid", ""), ("2%", ""), daily],
+        ),
+        ("Nitro Bid BID", &[("Nitro Bid", ""), bid]),
+        (
+            "Tylenol #3 1/2 tablet BID",
+            &[("Tylenol", ""), ("3 1/2", UNCLEAR), bid],
+        ),
+        (
+            "Tylenol No. 3 ½ tablet BID",
+            &[("Tylenol", ""), ("3 ½", UNCLEAR), bid],
+        ),
+        (
+            "Omega-3 1/2 tablet once daily",
+            &[("3 1/2", UNCLEAR), daily],
+        ),
+        (
+            "Zemqa 24 1/2 tablet once daily",
+            &[("24 1/2", UNCLEAR), daily],
+        ),
+        // These are doses and measures.
+        (
+            "Tylenol #3 1 tablet BID",
+            &[("Tylenol", ""), ("3", ""), ("1", ""), bid],
+        ),
+        ("Take 1 1/2 tablets BID", &[("1 1/2", ""), bid]),
+        (
+            "Warfarin: 2 ½ tablets once daily",
+            &[("Warfarin", ""), ("2 ½", ""), daily],
+        ),
+        ("Walk 10 1/2 minutes", &[("10 1/2", "")]),
+    ]);
+}
