@@ -64,8 +64,14 @@ const report = {
   id: 1,
   name: "report.pdf",
   pages: [first, page("Do not drive."), page()],
+  canTranslate: true,
 };
-const other = { id: 2, name: "other.pdf", pages: [page("Walk.")] };
+const other = {
+  id: 2,
+  name: "other.pdf",
+  pages: [page("Walk.")],
+  canTranslate: true,
+};
 
 const text = (text: string): SpanishPart => ({
   text,
@@ -411,6 +417,17 @@ test.each(Object.keys(words.problems) as ModelProblem[])(
     expect(document.activeElement).toBe(statusLine());
   },
 );
+
+test("never offers a translation when the app has none", async () => {
+  opened = { ...report, canTranslate: false };
+  await openReport();
+  await press(es.nextPage);
+  await press(es.previousPage);
+  expect(shown(".lines p")[2]).toBe("Rest.");
+  expect(requests).toEqual([]);
+  expect(shown(".translation")).toEqual([]);
+  expect(screen.getByText(es.staysInEnglish)).toBeDefined();
+});
 
 test("never translates in English", async () => {
   await openReport("en");

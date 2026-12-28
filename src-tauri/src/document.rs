@@ -16,6 +16,7 @@ use tauri::{AppHandle, DragDropEvent, State, WebviewWindow};
 
 use crate::page_view::{PageView, page_views};
 use crate::reader::{Canceller, OpenPdf, Reader};
+#[cfg(feature = "translation")]
 use crate::translation::{self, EnglishText};
 
 pub fn library_name() -> String {
@@ -61,6 +62,8 @@ pub struct DocumentView {
     pub id: u32,
     name: String,
     pub pages: Vec<PageView>,
+    /// If this is false, the app has no translation, and the interface must not ask for one.
+    can_translate: bool,
 }
 
 /// What the interface learns when someone drags files over the window. It never includes a path,
@@ -84,6 +87,7 @@ struct Drops {
 struct OpenDocument {
     id: u32,
     pdf: Arc<OpenPdf>,
+    #[cfg(feature = "translation")]
     english: Arc<EnglishText>,
 }
 
@@ -150,19 +154,27 @@ impl Documents {
     /// Gets a document ready for `show`. `stops` is the number of stops when the reader asked for this document.
     fn open(&self, path: &Path, stops: u32) -> Result<DocumentView, OpenError> {
         let result = self.read(path, stops);
-        let result = result.map(|(pages, pdf)| (EnglishText::new(&pages), pages, pdf));
+        #[cfg(feature = "translation")]
+        let result = result.map(|(pages, pdf)| {
+            let english = EnglishText::new(&pages);
+            (pages, pdf, english)
+        });
         let mut opening = self.opening.lock().unwrap();
         if opening.stops != stops {
             return Err(OpenError::Canceled);
         }
         opening.canceller = None;
-        let (english, pages, pdf) = result?;
+        #[cfg(feature = "translation")]
+        let (pages, pdf, english) = result?;
+        #[cfg(not(feature = "translation"))]
+        let (pages, pdf) = result?;
 
         let mut last_id = self.last_id.lock().unwrap();
         *last_id += 1;
         opening.ready = Some(OpenDocument {
             id: *last_id,
             pdf: pdf.into(),
+            #[cfg(feature = "translation")]
             english: english.into(),
         });
         Ok(DocumentView {
@@ -173,6 +185,7 @@ impl Documents {
                 .to_string_lossy()
                 .into_owned(),
             pages,
+            can_translate: cfg!(feature = "translation"),
         })
     }
 
@@ -239,6 +252,7 @@ impl Documents {
     }
 
     /// The text to translate. Returns nothing if this document is not open any more.
+    #[cfg(feature = "translation")]
     pub fn english(&self, document: u32) -> Option<Arc<EnglishText>> {
         let open = self.open.lock().unwrap();
         let open = open.as_ref().filter(|open| open.id == document)?;
@@ -323,9 +337,10 @@ pub fn open_dropped(
 
 /// The interface calls this right before it shows a document that it opened.
 #[tauri::command]
-pub fn show_document(app: AppHandle, documents: State<Documents>, document: u32) {
+pub fn show_document(_app: AppHandle, documents: State<Documents>, document: u32) {
     documents.show(document);
-    translation::free_unused_model(&app);
+    #[cfg(feature = "translation")]
+    translation::free_unused_model(&_app);
 }
 
 #[tauri::command]
@@ -344,9 +359,10 @@ pub fn page_image(
 }
 
 #[tauri::command]
-pub fn close_document(app: AppHandle, documents: State<Documents>) {
+pub fn close_document(_app: AppHandle, documents: State<Documents>) {
     documents.close();
-    translation::free_unused_model(&app);
+    #[cfg(feature = "translation")]
+    translation::free_unused_model(&_app);
 }
 
 #[cfg(test)]

@@ -4,14 +4,16 @@
 
 Open an English discharge summary or lab report with a reliable PDF text layer. Let the reader compare each explanation with the original page, see what the app could not verify, and close the document without saving it.
 
-The first public release is an **on-screen reader** for Apple Silicon Macs and Windows PCs. The interface and glossary support English and Spanish. Basic mode works without a model. Full mode targets plain English and Spanish, with separate evidence for each language.
+The first public release is an **on-screen reader** for Apple Silicon Macs and Windows PCs. The interface and glossary support English and Spanish. It shows the original page, marks the values, and explains them. It has no language model. Translation and plain English stay in the project, turned off in public builds.
+
+Jorge chose this on 2026-12-28. In the six development documents, the app could translate only 38 of 253 lines safely, and two attempts to raise that failed. See [the translation results](docs/translation.md).
 
 **The next milestone is a working basic reader.** Open both [synthetic PDFs](tests/fixtures/README.md) in basic mode. Select a value, find it on the original page, switch languages, and confirm that its text and context stay intact. Repeat with a damaged text layer and confirm that the app withholds unreliable results.
 
 | Work | When it can ship |
 |---|---|
 | Text PDFs, basic mode, accessible comparison, privacy | Required in every build released to the public |
-| Full mode | Each language must pass its own evaluation. If either fails, stop and ask Jorge to approve a narrower release or wait. |
+| Full mode | After v0.1. Each language must pass its own evaluation before a public build includes it. |
 | Scanned PDF pages and rules-based checklists | Optional. Disable each path that lacks evidence, including combinations. Their absence need not delay the reader. |
 | Photos, saving, print, copy and export | After v0.1. Closing the reader discards the session. |
 
@@ -28,7 +30,7 @@ Check a box only when the work lands on the default branch. Link the evidence fo
 - [x] Mark values, dates, frequencies and known medicines in the text. Explain them in English or Spanish, or say that they are not clear. Select one to see its place on the page.
 - [x] Ask before an open document closes or is replaced, and before the window closes. Keep the old document when a new file does not open. The app does not ask when the reader logs out, shuts down, or chooses "Quit" in the macOS Dock menu.
 - [x] Standalone libraries lock values, reword risky phrases, validate placeholders, numbers and negations, retry Spanish translation once, find checklist items in original text, and read one page image with PP-OCRv5. The reader does not use the checklist or the OCR.
-- [x] Show Spanish below the English lines of each part of a page, with a model file that the reader chooses. The original stays when a sentence has no clear end, when a check fails, when the line that introduces it stays in English, or when a line about a medicine does not start with its own status, such as NEW, CONTINUE or STOP. Without a model, the reader works as before. This is a development feature: no language has passed the [evaluation](docs/evaluation.md) for full mode.
+- [x] Show Spanish below the English lines of each part of a page, with a model file that the reader chooses. The original stays when a sentence has no clear end, when a check fails, when the line that introduces it stays in English, or when a line about a medicine does not start with its own status, such as NEW, CONTINUE or STOP. Without a model, the reader works as before. Only a build with the Cargo feature `translation` has this: no language has passed the [evaluation](docs/evaluation.md) for full mode.
 - [x] Compare [Spanish models](docs/translation.md), [OCR engines](docs/ocr.md) and [sandbox options](docs/network-blocking.md). These experiments cover individual components. Gemma 4 E4B replaced Qwen3.5 4B after a blind test. In [the latest one](docs/translation.md#third-test), 2 of 89 accepted translations were wrong and none was harmful.
 
 ## Phase 1: Prepare evaluation and test feasibility
@@ -38,7 +40,7 @@ Start these tasks alongside Phase 2. The first change should add synthetic PDFs 
 - [ ] Recruit a second reviewer with medical Spanish experience. Seek advice on medical device rules for patient-facing software. Start Windows signing and model hosting decisions.
 - [ ] Follow the [evaluation protocol](docs/evaluation.md). Prepare development cases, regression cases and a sealed set of whole documents. Run the current reader on development cases to establish a baseline.
 - [ ] Test the worker with PDFium and real local inference on both platforms. Include GPU initialization, CPU fallback, cancellation and worker shutdown. On a Mac, all of these work with the real model. Left: Windows. End the OCR process before the language model loads, because macOS keeps about 440 MB for a process after OCR. Test OCR there before enabling scans.
-- [ ] Measure basic mode at 4 GB and full mode at 8 GB with GPU disabled. The 5.2 GB model may not fit. Use constrained runs early and actual target hardware before publishing requirements. Record peak memory, time to first result, total time and memory after close. If a target fails, optimize or obtain Jorge's approval for a revised target.
+- [ ] Measure basic mode at 4 GB and full mode at 8 GB with GPU disabled. The 5.2 GB model may not fit. Use constrained runs early and actual target hardware before publishing requirements. Only basic mode is needed for v0.1. Record peak memory, time to first result, total time and memory after close. If a target fails, optimize or obtain Jorge's approval for a revised target.
 - [ ] Check dependency and model licenses, distribution terms, host file limits and deployment restrictions before selecting binaries.
 
 ## Phase 2: Make text PDFs trustworthy
@@ -63,6 +65,8 @@ Build the reader on Phase 2. Start the worker from the Phase 1 prototype in para
 - [ ] Complete the next milestone above on both platforms with no model installed and the network disabled.
 
 ## Phase 4: Add local rewriting
+
+**Not in v0.1.** Only a build with the Cargo feature `translation` has it.
 
 Use the trusted segments and isolated worker. Keep basic mode available when memory is insufficient, a model is missing or a model fails verification.
 
@@ -103,8 +107,9 @@ Freeze the candidate after the required paths and any included options are integ
 ## Phase 7: Publish v0.1
 
 - [ ] Close the regulatory review and record Jorge's release decision against the evidence. Confirm unsupported paths are disabled.
-- [ ] Sign and notarize the Apple Silicon DMG. Sign the Windows MSI or EXE. The app ships with the licenses of PDFium and everything else that it contains. The first screen shows them. Left: the licenses of ONNX Runtime and the OCR models when the app uses them. Test clean installation, offline use and removal on both systems.
-- [ ] Update the README with actual requirements, model setup, limitations, synthetic screenshots and usage. Add CONTRIBUTING.md. Verify the release workflow publishes only tested installers, then publish v0.1.0.
+- [ ] Release like [YumuZip](https://github.com/jorj-pineda/YumuZip): a version tag builds a DMG for Apple Silicon and a zip for Windows, with checksums, into a draft that Jorge publishes. v0.1 can ship without paid certificates. Then the notes must say how to open the app the first time. Sign and notarize when the accounts exist.
+- [ ] The app ships with the licenses of PDFium and everything else that it contains. The first screen shows them. Left: the licenses of ONNX Runtime and the OCR models when the app uses them. Test clean installation, offline use and removal on both systems.
+- [ ] Update the README with actual requirements, limitations, synthetic screenshots and usage. Add CONTRIBUTING.md. Verify the release workflow publishes only tested installers, then publish v0.1.0.
 
 ## After v0.1
 

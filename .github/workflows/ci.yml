@@ -53,9 +53,14 @@ jobs:
       # The tests link ONNX Runtime and read the fake scans with the OCR models.
       - run: python3 scripts/fetch-ocr.py
         shell: bash
+      # The public app has no translation. The development build does, so check both.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
         working-directory: src-tauri
-      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked --features translation -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test --workspace --locked --features translation
+        working-directory: src-tauri
+      - run: cargo test --package medred-simplified --locked
         working-directory: src-tauri
       # cargo test also builds the example, which holds ONNX Runtime. The app does not use it yet.
       - name: Check that ONNX Runtime cannot upload usage data

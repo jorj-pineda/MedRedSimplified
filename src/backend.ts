@@ -52,6 +52,8 @@ export type OpenDocument = {
   id: number;
   name: string;
   pages: Page[];
+  // False when the app has no translation. Then no other translation call works.
+  canTranslate: boolean;
 };
 
 export type FileDrag =

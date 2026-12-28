@@ -6,7 +6,7 @@ MedRed Simplified is an open-source desktop reader for English discharge papers 
 
 The development build opens PDFs and shows the text it finds beside each page. It marks doses, dates and other values, and explains common short forms such as `BID` in English or Spanish. When it cannot explain one, it says so. It asks before you close or replace an open document, because it saves nothing. It does not ask when you log out, shut down, or choose "Quit" in the macOS Dock menu. To make everything larger or smaller, up to 300%, press Command and `+` or `-` on a Mac, or Ctrl and `+` or `-` on Windows. `0` brings back the normal size. The app cannot yet rewrite sentences in plain English, read scans or photos, or show a checklist.
 
-In the Spanish interface, the app can also show plain Spanish below parts of the page. This needs a model file that you download yourself: [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB). Save it anywhere on your computer, and choose it when the app asks. The app remembers where the file is. It leaves a part in English when it is not sure where a sentence ends or when a check fails. Most lines about a medicine and many lists also stay in English. **The translations can have errors and are not ready for a release.** See the [test results](docs/translation.md).
+A development build can also show plain Spanish below parts of the page. The normal build cannot, and v0.1 will not. To try it, run `npm run tauri dev -- --features translation`. It needs a model file that you download yourself: [gemma-4-E4B_q4_0-it.gguf](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) (5.2 GB). Save it anywhere on your computer, and choose it when the app asks. The app remembers where the file is. It leaves a part in English when it is not sure where a sentence ends or when a check fails. Most lines about a medicine and many lists also stay in English. **The translations can have errors and are not ready for a release.** See the [test results](docs/translation.md).
 
 Text extraction can miss form fields, split fractions or mix up table rows. Check the original page. Use invented documents for testing.
 
@@ -14,18 +14,15 @@ Text extraction can miss form fields, split fractions or mix up table rows. Chec
 
 The first release targets Apple Silicon Macs and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
 
-| Mode | Reading experience | Memory target |
-|---|---|---|
-| Basic | Highlight values and dates. Explain terms and frequencies in English or Spanish. Sentences stay in English. | 4 GB without a model |
-| Full | Add local plain-English rewrites and Spanish translations. Show the original with a notice when checks fail. | 8 GB without a dedicated GPU |
+It will highlight values and dates, and explain terms and frequencies in English or Spanish. Sentences stay in English. The target is a computer with 4 GB of memory, which nobody has tested yet.
 
-These are targets. Nobody has tested full mode on a computer with 8 GB of RAM yet. Each output language needs its own evaluation. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
+Rewriting sentences in plain English or Spanish comes later. It needs a 5.2 GB language model, and each language must pass its own evaluation first. Scanned pages and checklists will be available only if they pass separate safety checks. See the [roadmap](roadmap.md) and [evaluation plan](docs/evaluation.md).
 
 ## Privacy
 
 The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. A [first check on a Mac](docs/privacy-checks.md) found no leftover document text and no network use by the app's processes. The same checks of the release, and on Windows, are still pending.
 
-The plan is to process documents offline. Full mode will support importing a verified model file or starting a separate 5.2 GB model download.
+The plan is to process documents offline. v0.1 downloads nothing.
 
 ## Development
 
