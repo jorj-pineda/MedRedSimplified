@@ -5,12 +5,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+#[cfg(target_os = "macos")]
+use extraction::PdfError;
 use extraction::{Page, PageImage};
 pub use worker::client::Canceller;
 use worker::client::{LIMITS, Worker, WorkerError};
+#[cfg(target_os = "macos")]
+use worker::protocol::Response;
 use worker::serve;
 
 use crate::document::OpenError;
+#[cfg(target_os = "macos")]
+use crate::document::library_name;
 
 /// The first argument of the second process. The path of the PDFium library follows it.
 const READ_PDFS: &str = "--read-pdfs";
@@ -21,9 +27,30 @@ pub fn serve_if_asked() {
     let mut arguments = std::env::args_os().skip(1);
     if arguments.next().is_some_and(|first| first == READ_PDFS) {
         let library = arguments.next().unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        if !is_own_library(Path::new(&library)) {
+            serve::refuse(Response::Failed(PdfError::LibraryUnavailable));
+        }
         let served = serve::run(&serve::prepare(Path::new(&library)));
         std::process::exit(i32::from(served.is_err()));
     }
+}
+
+/// `entitlements.plist` lets this app load any library. So it must not load one for another program
+/// that starts it.
+#[cfg(target_os = "macos")]
+fn is_own_library(library: &Path) -> bool {
+    let program = std::env::current_exe().and_then(|program| program.canonicalize());
+    let (Ok(program), Ok(library)) = (program, library.canonicalize()) else {
+        return false;
+    };
+    let folder = program.parent().unwrap_or(&program);
+    let resources = if folder.ends_with("Contents/MacOS") {
+        folder.with_file_name("Resources")
+    } else {
+        folder.to_path_buf()
+    };
+    library == resources.join(library_name())
 }
 
 impl From<WorkerError> for OpenError {
