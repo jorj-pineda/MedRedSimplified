@@ -22,7 +22,7 @@ Spanish comes later, after a review by someone with medical experience. So does 
 
 ## Privacy
 
-The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. A [first check on a Mac](docs/privacy-checks.md) found no leftover document text and no network use by the app's processes. The same checks of the release, and on Windows, are still pending.
+The current reader processes PDFs locally in memory and has no document library. The [sandbox experiments](docs/network-blocking.md) tested a separate program. [Two checks on a Mac](docs/privacy-checks.md) found no leftover document text and no network use by the app's processes. The same checks of the release, and on Windows, are still pending.
 
 The plan is to process documents offline. v0.1 downloads nothing.
 
