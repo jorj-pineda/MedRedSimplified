@@ -9,17 +9,17 @@ The search found no text of the documents in the files that changed, in the cras
 | What happened to the app                                                                | Files with text of a document | Crash report with text | Network connections |
 | --------------------------------------------------------------------------------------- | ----------------------------- | ---------------------- | ------------------- |
 | The window closed, after the question                                                   | None                          | No report              | None seen           |
-| It quit without the question, as from the Dock                                          | None                          | No report              | None seen           |
+| AppleScript asked it to quit                                         | None                          | No report              | None seen           |
 | It crashed                                                                              | None                          | No                     | None seen           |
 | The process of its window crashed                                                       | None                          | No                     | None seen           |
 | It replaced a document, stopped opening another, and closed the last, and stayed open   | None                          | No report              | None seen           |
 
-After each of these, the process that reads PDFs had ended.
+After each of these, none of the PDF reader processes from the last look at the app was still running.
 
 - The app was a release build of commit `b7e3f41` in its Mac package, with its own name and data folder. A temporary change opened invented PDFs on its own and pressed the app's own buttons. It is not in the repository.
-- The build recorded what its window held. The text of the document and the picture of its page were there before each ending, and gone after the close.
+- The build recorded what its window held. The text of the document and the picture of its page were there before each ending. In the run that closed the last document and kept the app open, neither was there afterward.
 - The search worked as in the first test. It found a file put there on purpose. It also found a dose that an extra run wrote into the app's web storage by mistake.
-- The script listed the connections of the app, its reader and WebKit about twice a second. It could miss a shorter one, and this test did not count bytes.
+- The script listed the connections of the app, its reader and WebKit about twice a second. It stopped just before each scripted quit or crash, so it could miss a short connection, or one while the app ended. This test did not count bytes.
 - The screen of the Mac was locked, so nobody saw the window.
 
 The [limits of the first test](#not-tested) apply here too, except that this test used the buttons and the question.
