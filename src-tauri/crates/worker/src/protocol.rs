@@ -165,7 +165,8 @@ pub(crate) fn read_frame(
     }
     // The limit is small enough to reserve all of it, also for a false length. If this grew as bytes
     // arrive, macOS would keep up to 16 MB for each page that the app draws.
-    let mut payload = Vec::with_capacity(length as usize);
+    let mut payload = Vec::new();
+    payload.try_reserve_exact(length as usize)?;
     input.take(length.into()).read_to_end(&mut payload)?;
     if payload.len() != length as usize {
         return Err(io::ErrorKind::UnexpectedEof.into());
