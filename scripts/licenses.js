@@ -14,7 +14,6 @@ const targets = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
 const added = {
   "alloc-stdlib@0.3.0": ["alloc-stdlib.txt"],
   "block2@0.6.2": ["objc2.txt"],
-  "llama-cpp-sys-2@0.1.161": ["llama.cpp-parts.txt"],
   "objc2@0.6.5": ["objc2.txt"],
   "objc2-encode@4.1.0": ["objc2.txt"],
   "objc2-foundation@0.3.2": ["objc2.txt"],
@@ -24,8 +23,6 @@ const added = {
   // It also contains a library from Microsoft.
   "webview2-com-sys@0.39.1": ["webview2-com.txt", "webview2-loader.txt"],
 };
-// Folders with code that is not in the app, except for the first file.
-const vendored = { "llama-cpp-sys-2": ["llama.cpp/LICENSE", "llama.cpp/"] };
 
 function read(...path) {
   const text = readFileSync(join(...path), "utf8").replaceAll("\r\n", "\n");
@@ -33,7 +30,7 @@ function read(...path) {
 }
 
 // Also looks in the folders of the package, because it can contain the work of others.
-function licenseFiles(folder, skipped = []) {
+function licenseFiles(folder) {
   const isLicense = /^(licen[sc]e|copying|copyright|notice|unlicense)/i;
   const files = readdirSync(folder, { recursive: true, withFileTypes: true });
   return files
@@ -41,7 +38,6 @@ function licenseFiles(folder, skipped = []) {
     .map((file) => relative(folder, join(file.parentPath, file.name)))
     .map((file) => file.replaceAll("\\", "/"))
     .filter((file) => !/\.(rs|spdx)$/.test(file))
-    .filter((file) => !skipped.some((start) => file.startsWith(start)))
     .sort();
 }
 
@@ -84,6 +80,10 @@ function rustPackages() {
     throw new Error(
       "Add the licenses of ONNX Runtime and the OCR models first",
     );
+  }
+  // `git log -- scripts/licenses/llama.cpp-parts.txt` leads to the text and the code that added it.
+  if (all.some((pkg) => pkg.name === "rewriting")) {
+    throw new Error("Add the licenses of llama.cpp and its parts first");
   }
   return all
     .filter((pkg) => pkg.source !== null)
@@ -128,15 +128,13 @@ for (const pkg of packages) {
   const label = `${name} ${version} (${license}), ${source}`;
   const extra = added[`${name}@${version}`] ?? [];
   unused.delete(`${name}@${version}`);
-  const [other, ...skipped] = vendored[name] ?? [];
-  let files = licenseFiles(folder, skipped);
+  let files = licenseFiles(folder);
   if (offersApache(license)) {
     add(apache, label);
     files = files.filter((file) => !mainLicense.test(file));
   } else if (files.length + extra.length === 0) {
     throw new Error(`${name} ${version} has no license text. Add one.`);
   }
-  if (other) files.push(other);
   for (const file of files) add(read(folder, file), label);
   for (const file of extra) add(read(root, "scripts/licenses", file), label);
 }

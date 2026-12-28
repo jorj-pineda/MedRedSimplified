@@ -7,6 +7,11 @@ edition = "2024"
 rust-version = "1.95"
 publish = false
 
+[features]
+# Translates with a language model. The public builds leave it out, because no language has passed
+# the evaluation in docs/evaluation.md yet.
+translation = ["dep:rewriting"]
+
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }
 
@@ -14,7 +19,7 @@ tauri-build = { version = "2.8.1", features = [] }
 extraction = { path = "crates/extraction" }
 locking = { path = "crates/locking" }
 png = "0.18.1"
-rewriting = { path = "crates/rewriting" }
+rewriting = { path = "crates/rewriting", optional = true }
 rfd = { version = "0.18.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.13.1", features = [] }
@@ -22,6 +27,10 @@ worker = { path = "crates/worker" }
 
 [dev-dependencies]
 serde_json = "1"
+
+[[test]]
+name = "model_process"
+required-features = ["translation"]
 
 [workspace]
 members = ["crates/checklist", "crates/extraction", "crates/locking", "crates/ocr", "crates/rewriting", "crates/worker"]

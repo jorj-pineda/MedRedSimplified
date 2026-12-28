@@ -5,12 +5,15 @@ mod closing;
 #[cfg(test)]
 mod development;
 mod document;
+#[cfg(feature = "translation")]
 mod doses;
+#[cfg(feature = "translation")]
 mod model;
 mod page_view;
 mod reader;
 mod segments;
 mod time_tables;
+#[cfg(feature = "translation")]
 mod translation;
 mod wrapped_cells;
 
@@ -19,13 +22,17 @@ use std::time::Instant;
 use closing::Closing;
 use document::Documents;
 use reader::Reader;
+#[cfg(feature = "translation")]
+use tauri::RunEvent;
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, RunEvent, WebviewWindow, Window, WindowEvent, Wry};
+use tauri::{Manager, WebviewWindow, Window, WindowEvent, Wry};
+#[cfg(feature = "translation")]
 use translation::Translator;
 
 fn main() {
     reader::serve_if_asked();
+    #[cfg(feature = "translation")]
     model::serve_if_asked();
 
     let builder = tauri::Builder::default();
@@ -42,6 +49,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         webview.state::<Documents>().forget_everything();
+        #[cfg(feature = "translation")]
         translation::free_unused_model(webview.app_handle());
         // If this fails, the reader can still close the window.
         let _ = webview.reload();
@@ -56,13 +64,17 @@ fn main() {
                 && let Some(documents) = webview.try_state::<Documents>()
             {
                 documents.forget_everything();
+                #[cfg(feature = "translation")]
                 translation::free_unused_model(webview.app_handle());
             }
         })
         .setup(|app| {
             let program = std::env::current_exe()?;
-            let settings = app.path().app_config_dir().ok();
-            app.manage(Translator::new(program.clone(), settings));
+            #[cfg(feature = "translation")]
+            app.manage(Translator::new(
+                program.clone(),
+                app.path().app_config_dir().ok(),
+            ));
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
             app.manage(Documents::new(Reader::new(program, library)));
@@ -86,8 +98,11 @@ fn main() {
             document::stop_opening,
             document::page_image,
             document::close_document,
+            #[cfg(feature = "translation")]
             translation::choose_model,
+            #[cfg(feature = "translation")]
             translation::translate_page,
+            #[cfg(feature = "translation")]
             translation::stop_translation,
             closing::watch_window_close,
             closing::close_question_shown,
@@ -97,9 +112,10 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("failed to start the Tauri application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                app.state::<Translator>().close();
+        .run(|_app, _event| {
+            #[cfg(feature = "translation")]
+            if let RunEvent::Exit = _event {
+                _app.state::<Translator>().close();
             }
         });
 }

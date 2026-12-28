@@ -25,10 +25,12 @@ pub struct Segment {
     pub end: usize,
     /// If this is false, the segment must stay in the original.
     #[serde(skip)]
+    #[cfg_attr(not(feature = "translation"), allow(dead_code))]
     pub can_translate: bool,
     /// The line above that can change the meaning of this segment. If the reader does not see that
     /// one in Spanish, this one must stay in the original too.
     #[serde(skip)]
+    #[cfg_attr(not(feature = "translation"), allow(dead_code))]
     pub introduction: Option<Place>,
 }
 

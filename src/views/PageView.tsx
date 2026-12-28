@@ -36,9 +36,12 @@ export function PageView({ document, index, text }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const originalTitle = useId();
-  const words = text.translation;
-  const canTranslate = words !== null && page.lines.length > 0;
-  const [translation, tryAgain] = useTranslation(document, index, canTranslate);
+  const words = document.canTranslate ? text.translation : null;
+  const [translation, tryAgain] = useTranslation(
+    document,
+    index,
+    words !== null && page.lines.length > 0,
+  );
 
   function select(value: Value, from: HTMLButtonElement) {
     button.current = from;

@@ -17,7 +17,7 @@ MedRed Simplified is a local desktop reader for English discharge papers and lab
 | Source documents | English PDFs with a reliable text layer. Flag unread pages, including in mixed PDFs. |
 | Interface and glossary | English and Spanish |
 | Basic mode | Target 4 GB without a model. Highlight values, dates and instructions. Keep sentences in English. |
-| Full mode | Target 8 GB without a dedicated GPU. Qualify plain English and Spanish separately. |
+| Full mode | Not in v0.1. Public builds leave out the language model. Later, target 8 GB without a dedicated GPU, and qualify plain English and Spanish separately. |
 | Optional features | Keep scans and rules-based checklists disabled until each passes evaluation. Test combinations separately. |
 | Session | On-screen only. Defer photos, saving, print, copy, export and model-generated checklist suggestions. |
 
@@ -31,7 +31,7 @@ The project follows the Rust and Tauri pattern used in [AutoSubs](https://github
 - **Tauri v2 shell with a React frontend.** The frontend has no direct file, shell, or network access. It calls a small set of Tauri commands.
 - **PDFium** is the default choice for reading and rendering PDFs. Do not use MuPDF, because its Rust crate uses the AGPL-3.0 license.
 - **OCR engine.** Run the PP-OCRv5 mobile models through the `oar-ocr` crate on both platforms, with Tesseract as the backup. Keep the engine replaceable. Do not ship Microsoft's official ONNX Runtime files, because they send telemetry by default. `scripts/check-no-upload.js` finds the code that does it. See [the OCR results](docs/ocr.md).
-- **Language model.** Run Gemma 4 E4B through `llama.cpp`, with Qwen3.5 4B as the backup. The file is a 5.2 GB download. Its translations are not good enough to release yet. Keep the model replaceable. See [the translation results](docs/translation.md).
+- **Language model.** Run Gemma 4 E4B through `llama.cpp`, with Qwen3.5 4B as the backup. The file is a 5.2 GB download. Its translations are not good enough to release yet, so only a build with the Cargo feature `translation` contains it. Keep the model replaceable. See [the translation results](docs/translation.md).
 - **Storage after v0.1.** Use encrypted SQLite, with the key in the OS keychain.
 
 The app reads each PDF in its own sandboxed process, and runs the language model in another one. OCR has no such process yet. For public builds, run PDF parsing, OCR and inference in sandboxed workers. Refuse processing if the sandbox cannot start.
@@ -153,6 +153,7 @@ npm ci                             # Install frontend dependencies
 node scripts/fetch-pdfium.js       # Download the pinned PDFium library. The app does not build without it.
 uv run scripts/fetch-ocr.py        # Download the pinned OCR models and ONNX Runtime. The `ocr` crate does not build without them.
 npm run tauri dev                  # Run the app with hot reload
+npm run tauri dev -- --features translation # The same, with the language model that v0.1 leaves out
 npm run tauri build -- --no-bundle # Build the release binary without an installer
 
 npm test                           # Run frontend tests
@@ -180,9 +181,9 @@ cargo run --release -p ocr --example read -- ../tests/fixtures/scans/lab-report-
 To test the model in its own process, run these from `src-tauri/`. CI cannot, because they need the model file:
 
 ```bash
-cargo build --release
-MEDRED_MODEL=<model.gguf> cargo test --release --test model_process -- --ignored
-MEDRED_MODEL=<model.gguf> cargo test --release --bin medred-simplified real_model -- --ignored # Only on a Mac
+cargo build --release --features translation
+MEDRED_MODEL=<model.gguf> cargo test --release --features translation --test model_process -- --ignored
+MEDRED_MODEL=<model.gguf> cargo test --release --features translation --bin medred-simplified real_model -- --ignored # Only on a Mac
 ```
 
 After any change to ONNX Runtime, check that it cannot upload usage data. CI does this on both platforms:
@@ -196,6 +197,8 @@ To test a change to the prompt, the model, or the checks, download [gemma-4-E4B_
 ```bash
 cargo run --release -p rewriting --example translate -- <model.gguf> ../tests/fixtures/discharge-summary.txt
 ```
+
+The app leaves translation out unless you add `--features translation`. CI runs Clippy and the tests of the app both ways, so do the same after a change to the app.
 
 Pull requests also run a dependency check. To run it locally, install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and use these commands:
 
