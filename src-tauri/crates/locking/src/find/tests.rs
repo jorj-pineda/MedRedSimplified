@@ -1129,6 +1129,9 @@ fn a_name_is_not_part_of_the_dose_or_the_frequency() {
             &[("BID PRN", "dos veces al día, solo si lo necesita")],
         ),
         ("Apply nitro B.I.D.", &[("B.I.D.", "dos veces al día")]),
+        ("APPLY NITRO B.I.D.", &[("B.I.D.", "dos veces al día")]),
+        ("Date-12/25/2026", &[("12/25/2026", "mes/día/año")]),
+        ("BP-128/76", &[("128/76", "")]),
         ("Mix 10 1/2 tablespoons of powder", &[("10 1/2", "")]),
         ("Zemqa 24 1/2 tabs", &[("24 1/2", UNCLEAR)]),
         (

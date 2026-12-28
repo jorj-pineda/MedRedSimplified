@@ -158,7 +158,7 @@ pub fn is_part_of_number(value: &str, next: &str) -> bool {
 /// "Omega-3 1/2 tablet", and "Humalog 50 1/2 tablet". Nobody takes 50 1/2 tablets.
 pub fn can_start_in_name(value: &str, before: &str, next: &str) -> bool {
     static WHOLE_AND_FRACTION: Pattern =
-        LazyLock::new(|| pattern(r"^(\d+) ?(?:\d ?/ ?\d|[½¼¾⅓⅔])"));
+        LazyLock::new(|| pattern(r"^(\d+)(?: (?:and )?\d ?/ ?\d| ?[½¼¾⅓⅔])"));
     static NAME_BEFORE: Pattern = LazyLock::new(|| pattern(r"(?:#|\bno\. ?|[a-z]-)$"));
     static FORM_NEXT: Pattern =
         LazyLock::new(|| pattern(r"^ ?(?:tab(?:let)?|pill|cap(?:sule|let)?)s?\b"));
@@ -171,8 +171,8 @@ pub fn can_start_in_name(value: &str, before: &str, next: &str) -> bool {
 /// capitals of "nitro BID" show that it is not.
 pub fn may_be_nitro_bid(value: &str, before: &str) -> bool {
     static NITRO_BEFORE: Pattern = LazyLock::new(|| pattern(r"\b(?:nitro|slo) $"));
-    static BID: Pattern = LazyLock::new(|| pattern(r"^B\.?I\.?D\b"));
-    static BID_IN_CAPITALS: Pattern = LazyLock::new(|| pattern(r"^(?-i:B\.?I\.?D)\b"));
+    static BID: Pattern = LazyLock::new(|| pattern(r"^BID\b"));
+    static BID_IN_CAPITALS: Pattern = LazyLock::new(|| pattern(r"^(?-i:BID)\b"));
     let has_clear_capitals = before.ends_with("o ") && BID_IN_CAPITALS.is_match(value);
     BID.is_match(value) && NITRO_BEFORE.is_match(before) && !has_clear_capitals
 }
