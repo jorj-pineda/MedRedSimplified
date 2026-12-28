@@ -1122,6 +1122,14 @@ fn explains_instructions_to_get_help() {
         "[ ] No alcohol / GO TO THE EMERGENCY ROOM (vaya a la sala de emergencias)",
         "Red light: phone 911 (… llame al 911 si…) if the",
         "When to call your doctor (cuándo llamar a su médico…) or go to the ER (cuándo ir a la sala de emergencias)",
+        "When to call your doctor (cuándo llamar a su médico…), go to the ER (cuándo ir a la sala de emergencias…), or call 911 (cuándo llamar al 911)",
+        "CALL 911 (llame al 911 si…) / IF YOU HAVE CHEST PAIN.",
+        "Call 911 (llame al 911) / If you have a fever, call us (en ese caso, llámenos).",
+        "Call the doctor on call (llame al médico de guardia…) after hours.",
+        "Call the doctor (llame al médico…) at 555-0142.",
+        "If you have a fever, a rash, or cannot eat, call us (en ese caso, llámenos).",
+        "If you faint, call 911 (en ese caso, llame al 911…), he can go to the ER, call us if needed.",
+        "Do not go to the ER for refills. Call the office (llame al consultorio).",
         "Call your doctor (llame a su médico solo si…) / ONLY IF you have a fever.",
         "If you have a fever, stop the cream and call us (en ese caso, llámenos).",
         "Use your inhaler, then call 911 (… llame al 911).",
@@ -1170,6 +1178,20 @@ fn does_not_explain_what_may_not_be_an_instruction() {
         "Your wife will drive you, call 911 if needed, and stay.",
         "Stop the cream if your nurse does not come and call us.",
         "Call the Coumadin clinic today.",
+        "If symptoms are mild, it is not necessary to go to the ER, call 911, or seek medical care.",
+        "If you feel well do not go to the ER, call 911, or seek medical care.",
+        "If you feel well do not drive, call 911 for a ride.",
+        "If you feel well, skip the visit but do not worry, call us with questions.",
+        "Do not: / • Call 911 for: / • Medication refills",
+        "Do not do the following / • Call 911 for a ride",
+        "Do not do any of these. / • Call 911 for a ride",
+        "Your caregiver should stay with you, check your breathing and call 911 if needed.",
+        "If you are sleepy, your wife should stay, check your breathing and call 911 if needed.",
+        "For one day your wife should stay with you, call 911 if needed, and help you.",
+        "There is no need to go to the ER or to / call 911.",
+        "Going to the ER is not needed: call us at 555-0142.",
+        "Ask your doctor for a refill.",
+        "If you are sleepy, your wife drives, call 911 if needed, and stays.",
         "Do not make an appt. call 911 for refills.",
         "You must n\u{FFFD}t wait, / call 911.",
         "If you feel well, you do not need to see Dr. Smith, go to the ER, or call 911.",
@@ -1212,4 +1234,76 @@ fn keeps_the_values_that_an_instruction_must_not_hide() {
         kinds("Call 911 if you faint {see below}."),
         [ValueKind::Amount]
     );
+}
+
+/// Every way to join these parts, with a line break at each space.
+#[test]
+fn never_explains_an_instruction_after_other_words() {
+    let openers = [
+        "",
+        "• ",
+        "1. ",
+        "If you feel well, ",
+        "If you feel well ",
+        "If you feel well, rested, or hungry, ",
+        "For a mild rash, ",
+        "After 2 days, ",
+        "Use the cream, ",
+        "Rest at home and ",
+        "Refills: ",
+        "Take it as told. ",
+    ];
+    let others = [
+        "do not",
+        "don't",
+        "never",
+        "you do not need to",
+        "you don't have to",
+        "you should not",
+        "you must not",
+        "you cannot",
+        "there is no need to",
+        "it is not necessary to",
+        "it isn't helpful to",
+        "it is rarely useful to",
+        "try not to",
+        "avoid the urge to",
+        "your wife should",
+        "your nurse will",
+        "we told your son to",
+        "you were asked to",
+    ];
+    let phrases = [
+        "go to the ER or call 911",
+        "go to the ER, call 911",
+        "go to the ER, call 911, or call us",
+        "go to the ER and call your doctor",
+        "stay home and call 911",
+    ];
+    let mut wrong = Vec::new();
+    for opener in openers {
+        for other in others {
+            for phrase in phrases {
+                let mut text = format!("{opener}{other} {phrase} for refills.");
+                if opener.is_empty() {
+                    text = text[..1].to_uppercase() + &text[1..];
+                }
+                for text in [text.to_uppercase(), text] {
+                    let mut layouts = vec![vec![text.clone()]];
+                    layouts.extend(text.match_indices(' ').map(|(space, _)| {
+                        vec![text[..space].to_string(), text[space + 1..].to_string()]
+                    }));
+                    for lines in layouts {
+                        let found = with_instructions(&text_lines(&lines));
+                        if found != lines {
+                            wrong.push(found.join(" / "));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let count = wrong.len();
+    wrong.truncate(40);
+    assert!(wrong.is_empty(), "{count} {wrong:#?}");
 }
