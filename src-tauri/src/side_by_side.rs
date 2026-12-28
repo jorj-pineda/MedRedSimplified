@@ -7,7 +7,7 @@
 use extraction::{Bounds, Page};
 
 use crate::time_tables::{Cell, WIDEST_ROW_GAP, bottom, height, rows, top, union};
-use crate::wrapped_cells::{NAMES, RESULTS, is_heading_of};
+use crate::wrapped_cells::{NAMES, RESULTS, is_heading, is_heading_of};
 
 /// Where the tables are, from their headings to the last line with cells of both.
 pub fn find(page: &Page) -> Vec<Bounds> {
@@ -21,7 +21,7 @@ pub fn find(page: &Page) -> Vec<Bounds> {
             let mut end = heading;
             for (index, row) in rows.iter().enumerate().skip(heading + 1) {
                 let gap = bottom(&rows[index - 1]) - top(row);
-                if gap > WIDEST_ROW_GAP * height(&row[0].area) || second_table(row).is_some() {
+                if gap > WIDEST_ROW_GAP * height(&row[0].area) || is_heading(row) {
                     break;
                 }
                 // One table can be longer than the other.
@@ -47,9 +47,10 @@ fn second_table(row: &[Cell]) -> Option<f32> {
     let first = cells.iter().position(is_name)?;
     let is_same = |cell: &&Cell| cell.text.eq_ignore_ascii_case(&cells[first].text);
     let second = first + 1 + cells[first + 1..].iter().position(is_same)?;
-    let has_results = cells.iter().any(|cell| is_heading_of(RESULTS, cell));
+    let has_results = |cells: &[&Cell]| cells.iter().any(|cell| is_heading_of(RESULTS, cell));
+    let is_two = has_results(&cells[first..second]) && has_results(&cells[second..]);
     // A cell can start a little to the left of its heading.
-    has_results.then(|| (cells[second - 1].area.right + cells[second].area.left) / 2.0)
+    is_two.then(|| (cells[second - 1].area.right + cells[second].area.left) / 2.0)
 }
 
 /// If one line of the page has cells on both sides of the place where the second table starts.
@@ -113,6 +114,19 @@ Glucose     98      Ferritin    11",
     }
 
     #[test]
+    fn ends_at_the_next_table() {
+        let page = page(
+            "\
+Test          Result    Test          Result
+Cholesterol   228       Ferritin      11
+
+Test          Result    Units         Range
+Sodium        138       mmol/L        135-146",
+        );
+        assert_eq!(marked(&page), ["Test", "Cholesterol"]);
+    }
+
+    #[test]
     fn does_not_mark_one_table_or_tables_with_lines_of_their_own() {
         for drawing in [
             "\
@@ -121,6 +135,15 @@ Cholesterol   228 H   mg/dL  <200      210",
             "\
 Test          Result  Test code   Range
 Cholesterol   228 H   1234        <200",
+            // The headings have two lines.
+            "\
+Test          Test          Result
+Code          Name
+1234          Cholesterol   228",
+            "\
+Test          Result        Test
+                            Code
+Cholesterol   228           1234",
             // Two lists of tests, without results.
             "\
 Test          Date      Test          Date

@@ -70,7 +70,7 @@ pub fn find(page: &Page) -> Vec<Bounds> {
 }
 
 /// The names and the results have a heading of their own.
-fn is_heading(row: &[Cell]) -> bool {
+pub fn is_heading(row: &[Cell]) -> bool {
     let names = row.iter().position(|cell| is_heading_of(NAMES, cell));
     let is_results = |cell: &Cell| is_heading_of(RESULTS, cell);
     names.is_some_and(|names| row[names + 1..].iter().any(is_results))
