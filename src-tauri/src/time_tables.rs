@@ -32,7 +32,7 @@ const MOST_HEADING_WORDS: usize = 4;
 const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 
 /// A wider gap between two rows, compared with the height of the text, ends every table.
-const WIDEST_ROW_GAP: f32 = 3.0;
+pub const WIDEST_ROW_GAP: f32 = 3.0;
 
 /// Text without a wide gap inside, on one row.
 pub struct Cell {
@@ -232,13 +232,13 @@ fn left<'a>(areas: impl IntoIterator<Item = &'a Bounds>) -> f32 {
         .fold(f32::MAX, f32::min)
 }
 
-fn top(row: &[Cell]) -> f32 {
+pub fn top(row: &[Cell]) -> f32 {
     row.iter()
         .map(|cell| cell.area.top)
         .fold(f32::MIN, f32::max)
 }
 
-fn bottom(row: &[Cell]) -> f32 {
+pub fn bottom(row: &[Cell]) -> f32 {
     row.iter()
         .map(|cell| cell.area.bottom)
         .fold(f32::MAX, f32::min)

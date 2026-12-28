@@ -12,6 +12,7 @@ mod model;
 mod page_view;
 mod reader;
 mod segments;
+mod side_by_side;
 mod time_tables;
 #[cfg(feature = "translation")]
 mod translation;
