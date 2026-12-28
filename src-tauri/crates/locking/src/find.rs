@@ -13,7 +13,9 @@ use std::ops::Range;
 
 use regex::Captures;
 
-use crate::patterns::{HOW_OFTEN_NEXT, STARTS_WITH_DIGIT, VALUE, can_start_in_name};
+use crate::patterns::{
+    HOW_OFTEN_NEXT, STARTS_WITH_DIGIT, VALUE, can_start_in_name, may_be_nitro_bid,
+};
 use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
@@ -412,7 +414,8 @@ fn found_value(
             // "Dec 10 mg" is a dose.
             let is_dose =
                 has("month_date") && AMOUNT_NEXT.is_match(next) && !YEAR_LAST.is_match(&found[0]);
-            let is_in_name = can_start_in_name(&found[0], before, next);
+            let is_in_name =
+                can_start_in_name(&found[0], before, next) || may_be_nitro_bid(&found[0], before);
             !is_part_of_word && !is_times && !is_dose && !is_in_name
         }
     };

@@ -337,3 +337,12 @@ fn reads_may_and_march_as_a_month_only_with_proof() {
         ("Take 5 mg. You may take 10 mg.", &["", ""]),
     ]);
 }
+
+#[test]
+fn nitro_bid_is_a_name_and_nitro_twice_a_day_is_not() {
+    has_spanish(&[
+        ("Apply topical nitro BID", &["dos veces al día"]),
+        ("Apply Nitro-Bid once daily", &["", "una vez al día"]),
+        ("Apply Nitro Bid once daily", &["", "una vez al día"]),
+    ]);
+}

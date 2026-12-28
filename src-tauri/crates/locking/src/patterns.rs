@@ -160,10 +160,19 @@ pub fn can_start_in_name(value: &str, before: &str, next: &str) -> bool {
     static WHOLE_AND_FRACTION: Pattern =
         LazyLock::new(|| pattern(r"^(\d+) ?(?:\d ?/ ?\d|[½¼¾⅓⅔])"));
     static NAME_BEFORE: Pattern = LazyLock::new(|| pattern(r"(?:#|\bno\. ?|[a-z]-)$"));
-    static FORM_NEXT: Pattern = LazyLock::new(|| pattern(&format!("^ ?(?:{DOSE_FORM})")));
+    static FORM_NEXT: Pattern = LazyLock::new(|| pattern("^ ?(?:tab|pill|cap)"));
     WHOLE_AND_FRACTION.captures(value).is_some_and(|found| {
         NAME_BEFORE.is_match(before) || (found[1].len() > 1 && FORM_NEXT.is_match(next))
     })
+}
+
+/// Whether "BID" can also be the end of the name Nitro-Bid, as in "NITRO BID" and "nitro bid".
+pub fn may_be_nitro_bid(value: &str, before: &str) -> bool {
+    static NITRO_BEFORE: Pattern = LazyLock::new(|| pattern(r"\b(?:nitro|slo) $"));
+    static HAS_CLEAR_CAPITALS: Pattern = LazyLock::new(|| pattern(r"(?-i:[a-z] B\.?I\.?D\b\.?)$"));
+    value.to_lowercase().starts_with('b')
+        && NITRO_BEFORE.is_match(before)
+        && !HAS_CLEAR_CAPITALS.is_match(&format!("{before}{value}"))
 }
 
 pub static ENDS_WITH_DIGIT: Pattern = LazyLock::new(|| pattern(r"\d(?:st|nd|rd|th)?$"));
@@ -188,8 +197,9 @@ fn drug() -> String {
     let names = either(include_str!("drugs.txt").split_whitespace());
     let forms = "tartrate|succinate|sodium|potassium|calcium|hydrochloride|HCl|mononitrate\
                  |dinitrate|glargine|lispro|aspart|ER|XR|XL|SR|CR|DR|EC|LA";
-    // Nitro-Bid and Slo-Bid are medicines, and their "Bid" does not say "twice a day".
-    format!(r"\b(?:(?:nitro|slo)[ -]?bid|{names})(?:[ -](?:{forms}))*\b")
+    // Nitro-Bid and Slo-Bid are medicines, and their "Bid" does not say "twice a day". In "nitro BID"
+    // it does.
+    format!(r"\b(?:(?:nitro|slo)-?bid|(?-i:Nitro|Slo) (?-i:Bid)|{names})(?:[ -](?:{forms}))*\b")
 }
 
 /// Also matches "twenty four" and "two and one half", which have no explanation, so that they are

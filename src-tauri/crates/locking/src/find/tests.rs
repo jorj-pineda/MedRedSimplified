@@ -1123,7 +1123,21 @@ fn a_name_is_not_part_of_the_dose_or_the_frequency() {
             "Zemqa 24 1/2 tablet once daily",
             &[("24 1/2", UNCLEAR), daily],
         ),
+        ("Apply topical nitro BID", &[bid]),
+        (
+            "NITRO BID 2% apply once daily",
+            &[("BID", UNCLEAR), ("2%", ""), daily],
+        ),
+        (
+            "nitro bid 2% apply once daily",
+            &[("bid", UNCLEAR), ("2%", ""), daily],
+        ),
+        ("NITRO-BID 2%", &[("NITRO-BID", ""), ("2%", "")]),
         // These are doses and measures.
+        (
+            "Drink 10 1/2 cups of water daily",
+            &[("10 1/2", ""), ("daily", "todos los días")],
+        ),
         (
             "Tylenol #3 1 tablet BID",
             &[("Tylenol", ""), ("3", ""), ("1", ""), bid],
