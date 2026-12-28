@@ -40,17 +40,24 @@ pub fn serve_if_asked() {
 /// that starts it.
 #[cfg(target_os = "macos")]
 fn is_own_library(library: &Path) -> bool {
-    let program = std::env::current_exe().and_then(|program| program.canonicalize());
-    let (Ok(program), Ok(library)) = (program, library.canonicalize()) else {
-        return false;
-    };
+    match (own_library(), library.canonicalize()) {
+        (Ok(own), Ok(library)) => own == library,
+        _ => false,
+    }
+}
+
+/// Where the library of this app is. Tauri does not say when a folder in the path of the app is a
+/// symbolic link, and the app would end at the start.
+#[cfg(target_os = "macos")]
+pub fn own_library() -> std::io::Result<PathBuf> {
+    let program = std::env::current_exe()?.canonicalize()?;
     let folder = program.parent().unwrap_or(&program);
     let resources = if folder.ends_with("Contents/MacOS") {
         folder.with_file_name("Resources")
     } else {
         folder.to_path_buf()
     };
-    library == resources.join(library_name())
+    Ok(resources.join(library_name()))
 }
 
 impl From<WorkerError> for OpenError {

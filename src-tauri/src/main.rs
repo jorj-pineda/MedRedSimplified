@@ -90,6 +90,9 @@ fn main() {
                 program.clone(),
                 app.path().app_config_dir().ok(),
             ));
+            #[cfg(target_os = "macos")]
+            let library = reader::own_library()?;
+            #[cfg(windows)]
             let library = app.path().resource_dir()?.join(document::library_name());
             // Without PDFium the app still starts, and opening a PDF shows an error.
             app.manage(Documents::new(Reader::new(program, library)));
