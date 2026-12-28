@@ -11,8 +11,8 @@ MedRed Simplified is an open-source desktop app that helps you read English disc
 ## How to use it
 
 1. Drop a PDF on the window, or choose one from your computer.
-2. Read the text on the right. The app adds short explanations in parentheses.
-3. Select a marked value to see where it is on the original page.
+2. Read the text beside the original page, or below it in a narrow window. The app adds short explanations in parentheses.
+3. Select a marked value to see where it is on the original page. If the app cannot show the place, it says so.
 4. Compare what matters with the original page. If the app says "not clear", ask your care team.
 
 To make everything larger, up to 300%, use the buttons, or press Command and `+` on a Mac, or Ctrl and `+` on Windows.
@@ -29,7 +29,7 @@ Nobody has tried the app by hand on Windows yet. Automatic tests run on Windows 
 
 ## What it cannot do
 
-- **It can miss text or mix up table rows.** It marks many of these places, but not all. When they differ, trust the original page.
+- **It can miss text, mix up table rows, or separate a dose from its time or its label.** It marks many of these places, but not all. Always check doses and times on the original page. When they differ, trust the original page.
 - **It cannot read scans or photos.** It says which pages it could not read.
 - **It explains values and short forms, not sentences.** It does not say whether a result is good or bad.
 - **It does not mark every value, and it does not mark instructions** such as "Do not drive".
