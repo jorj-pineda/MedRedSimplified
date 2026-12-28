@@ -1,0 +1,154 @@
+name: Release
+
+# A tag such as v0.1.0 builds the downloads and puts them in a draft release, which only Jorge
+# publishes. Started by hand, or by a pull request that changes the packaging, it only builds and
+# tests the downloads.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - docs/release-notes.md
+      - scripts/fetch-pdfium.js
+      - scripts/package-*
+      - src-tauri/Cargo.toml
+      - src-tauri/entitlements.plist
+      - src-tauri/tauri*.json
+      - src-tauri/tests/reader_process.rs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected version in Cargo.toml: '$version'"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.os }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      # No build cache here, so that a release contains nothing from an earlier build.
+      - run: npm ci
+      - run: node scripts/fetch-pdfium.js
+
+      - name: Build and package the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          npm run tauri build -- --bundles app
+          scripts/package-macos.sh "$VERSION" dist-release
+      - name: Build and package the Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run tauri build -- --no-bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          scripts/package-windows.ps1 $env:VERSION dist-release
+
+      # Tests the files that people download, not the ones in the build folder.
+      - name: Unpack the Mac download
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" dist-release/*.dmg
+          ditto "$RUNNER_TEMP/dmg/MedRed Simplified.app" "$RUNNER_TEMP/MedRed Simplified.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/MedRed Simplified.app/Contents"
+          test -s "$app/Resources/licenses.txt"
+          echo "MEDRED_PROGRAM=$app/MacOS/medred-simplified" >> "$GITHUB_ENV"
+          echo "MEDRED_PDFIUM=$app/Resources/libpdfium.dylib" >> "$GITHUB_ENV"
+      - name: Unpack the Windows download
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item dist-release/*.zip) "$env:RUNNER_TEMP/app"
+          $folder = (Get-Item "$env:RUNNER_TEMP/app/*").FullName
+          if (-not (Test-Path "$folder/licenses.txt")) { throw "licenses.txt is missing" }
+          "MEDRED_PROGRAM=$folder/MedRed Simplified.exe" >> $env:GITHUB_ENV
+          "MEDRED_PDFIUM=$folder/pdfium.dll" >> $env:GITHUB_ENV
+      - name: Read a PDF with the downloaded app
+        run: cargo test --release --locked --test reader_process
+        working-directory: src-tauri
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.os }}
+          path: dist-release/*
+          if-no-files-found: error
+
+  draft:
+    name: Checksums and draft release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - name: Write the checksums and the notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          (cd files && sha256sum MedRed-Simplified-* | tee SHA256SUMS.txt)
+          sed "s/{version}/$VERSION/g" docs/release-notes.md > notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: all-files
+          path: |
+            files/*
+            notes.md
+          if-no-files-found: error
+      - name: Create the draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --draft \
+            --title "MedRed Simplified $VERSION" --notes-file notes.md

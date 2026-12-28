@@ -200,6 +200,15 @@ cargo run --release -p rewriting --example translate -- <model.gguf> ../tests/fi
 
 The app leaves translation out unless you add `--features translation`. CI runs Clippy and the tests of the app both ways, so do the same after a change to the app.
 
+To build the download for a Mac as a release does, run these. The app inside has no paid certificate, so another Mac warns about it:
+
+```bash
+npm run tauri build -- --bundles app
+scripts/package-macos.sh 0.1.0 dist-release
+```
+
+[The release workflow](.github/workflows/release.yml) does this on both platforms, and reads a PDF with the app from each download. A tag such as `v0.1.0` also creates a draft release with [these notes](docs/release-notes.md). The tag must match the version in `src-tauri/Cargo.toml`. Only push a tag, or publish a draft, when Jorge asks.
+
 Pull requests also run a dependency check. To run it locally, install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and use these commands:
 
 ```bash

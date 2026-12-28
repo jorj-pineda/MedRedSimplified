@@ -12,7 +12,7 @@ Text extraction can miss form fields, split fractions or mix up table rows. Chec
 
 ## Planned for v0.1
 
-The first release targets Apple Silicon Macs and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
+The first release targets Apple Silicon Macs with macOS 13 or later, and Windows PCs. It will be an **on-screen reader** for English PDFs with a reliable text layer. Closing the document will discard the results. Saving, printing, copying results, exporting and photo import are planned for later.
 
 It will highlight values and dates, and explain terms and frequencies in English or Spanish. Sentences stay in English. The target is a computer with 4 GB of memory, which nobody has tested yet.
 
