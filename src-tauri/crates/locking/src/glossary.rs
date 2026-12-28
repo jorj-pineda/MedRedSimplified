@@ -392,7 +392,7 @@ pub const CONTACTS: &[(&str, &str)] = &[
         "su equipo de atención médica",
     ),
     ("(?:your|the) nurse", "el personal de enfermería"),
-    ("(?:your|the|our) (?:[a-z]+ )?clinic", "la clínica"),
+    ("(?:your|the|our) clinic", "la clínica"),
 ];
 
 /// How soon, after one of `INSTRUCTIONS`.

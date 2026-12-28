@@ -99,7 +99,7 @@ pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
             mark_unclear(&mut cells[cell].values, range, kind);
         }
     }
-    add_instructions(&mut cells);
+    add_instructions(&mut cells, lines);
 
     let mut found: Vec<Vec<FoundValue>> = lines.iter().map(|_| Vec::new()).collect();
     for cell in cells {
@@ -118,7 +118,6 @@ pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
     }
     for (line, values) in lines.iter().zip(&mut found) {
         if line.text.contains(is_unsafe_character) || line.text.contains(['{', '}']) {
-            values.retain(|value| value.kind != ValueKind::Instruction);
             for value in values.iter_mut() {
                 value.explanation = Explanation::Unclear;
             }

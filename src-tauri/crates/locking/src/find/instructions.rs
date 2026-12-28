@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-use super::{Cell, Explanation, FoundValue, ValueKind, overlap};
+use super::{Cell, Explanation, FoundValue, TextLine, ValueKind, overlap};
 use crate::glossary::{
     CONDITIONS, CONTACTS, HOW_SOON, IN_THAT_CASE, INSTRUCTIONS, Instruction, WHEN_TO,
 };
@@ -65,6 +65,18 @@ static FORBIDS: Pattern = LazyLock::new(|| {
         r"^(?:(?:and|or|then|please) )*(?:do not|don['’]t|never|avoid|stop|no|not)\b|\byou (?:do not|don['’]t) (?:need|have) to\b|\b(?:should|must|may|need)(?: not|n['’]t)\b",
     )
 });
+/// What cannot be an instruction of its own.
+static SYMPTOM: Pattern =
+    LazyLock::new(|| pattern(r"\b(?:cannot|can['’]t|(?:does|is) not|(?:does|is)n['’]t)\b"));
+/// The start of an instruction to the reader.
+static ACTION: Pattern = LazyLock::new(|| {
+    pattern(r"^(?:stop|take|use|sit|lie|stay|press|apply|remove|give|keep|put|hold|check)\b")
+});
+/// The end of a line that goes on, whatever letter the next line starts with.
+static OPEN_END: Pattern = LazyLock::new(|| {
+    pattern(r"(?:,|\b(?:or|and|nor|not|never|to|should|must|can|may|will|the|a|your)|n['’]t)$")
+});
+static STARTS_WITH_LIMIT: Pattern = LazyLock::new(|| pattern(r"^(?:only if|unless)\b"));
 static NOT: Pattern = LazyLock::new(|| pattern(r"\b(?:not?|never|avoid)\b|n['’]t\b"));
 /// "Do not" and "Things you should not do", without a colon. "Do not drive" is a whole instruction.
 static FORBIDDING_HEADING: Pattern = LazyLock::new(|| {
@@ -98,16 +110,27 @@ enum List {
 }
 
 /// Adds the phrases to the values. A phrase takes the place of the values in it, such as "911".
-pub fn add_instructions(cells: &mut [Cell]) {
+pub fn add_instructions(cells: &mut [Cell], lines: &[TextLine]) {
     let lists = lists(cells);
     for index in 0..cells.len() {
+        // Braces would look like placeholders. See `find_values`.
+        let source = &lines[cells[index].line].text;
+        if source.contains(is_unsafe_character) || source.contains(['{', '}']) {
+            continue;
+        }
         let mut end = 0;
+        let mut last = None;
         let mut found: Vec<FoundValue> = Vec::new();
         while let Some(phrase) = PHRASE.captures_at(cells[index].text, end) {
             end = phrase.get_match().end();
             // "Go to the emergency room or call 911"
-            let last = found.last().map(|value| value.range.end);
-            if let Some(value) = instruction(cells, index, &phrase, lists[index], last) {
+            if let Some((value, is_heading)) =
+                instruction(cells, index, &phrase, lists[index], last)
+            {
+                last = Some(Last {
+                    end: value.range.end,
+                    is_heading,
+                });
                 found.push(value);
             }
         }
@@ -128,31 +151,47 @@ pub fn add_instructions(cells: &mut [Cell]) {
     }
 }
 
+/// The last phrase before this one in the same cell.
+#[derive(Clone, Copy)]
+struct Last {
+    end: usize,
+    is_heading: bool,
+}
+
 fn instruction(
     cells: &[Cell],
     index: usize,
     found: &Captures,
     list: List,
-    last_phrase: Option<usize>,
-) -> Option<FoundValue> {
+    last_phrase: Option<Last>,
+) -> Option<(FoundValue, bool)> {
     let cell = &cells[index];
     let place = found.get_match().range();
     let above = text_above(cells, index)?;
-    let is_heading = found
-        .name("lead")
-        .is_some_and(|lead| lead.as_str().to_lowercase().starts_with("when "));
     let own = &cell.text[..place.start];
-    let is_joined = last_phrase.is_some_and(|end| {
-        let between = cell.text[end..place.start].trim_matches([' ', ',']);
+    let is_joined = last_phrase.is_some_and(|last| {
+        let between = cell.text[last.end..place.start].trim_matches([' ', ',']);
         between.eq_ignore_ascii_case("or") || between.eq_ignore_ascii_case("and")
     });
+    let has_lead = found
+        .name("lead")
+        .is_some_and(|lead| lead.as_str().to_lowercase().starts_with("when "));
+    // "When to call your doctor or go to the emergency room"
+    let is_heading = has_lead || is_joined && last_phrase.is_some_and(|last| last.is_heading);
     let is_capital = cell.text[place.start..].starts_with(char::is_uppercase);
     let before = if is_joined {
         Before::Nothing
     } else {
-        before(format!("{above}{own}").trim_end(), is_capital)?
+        before(
+            format!("{above}{own}").trim_end(),
+            is_capital,
+            last_phrase.is_some(),
+        )?
     };
-    if list == List::Forbidden || is_heading && before != Before::Nothing {
+    if own.is_empty() && is_after_open_end(cells, index) {
+        return None;
+    }
+    if list == List::Forbidden || has_lead && before != Before::Nothing {
         return None;
     }
     let rest = &cell.text[place.end..];
@@ -189,7 +228,7 @@ fn instruction(
         Before::Nothing if is_in_other_column && !is_joined => "… ".to_string(),
         Before::Nothing => String::new(),
     };
-    Some(FoundValue {
+    let value = FoundValue {
         range: found.name("phrase")?.start()..place.end,
         kind: ValueKind::Instruction,
         explanation: Explanation::Known {
@@ -197,7 +236,20 @@ fn instruction(
             spanish: format!("{start}{spanish}{after}"),
         },
         is_limit: false,
-    })
+    };
+    Some((value, is_heading))
+}
+
+/// "DO NOT GO TO THE EMERGENCY ROOM OR" above "CALL 911". A line that starts with a small letter is
+/// read together with the line above it instead.
+fn is_after_open_end(cells: &[Cell], index: usize) -> bool {
+    let line = cells[index].line;
+    let above = cells[..index]
+        .iter()
+        .rev()
+        .skip_while(|cell| cell.line == line);
+    let mut above = above.take_while(|cell| cell.line + 1 == line);
+    !is_lower(cells[index].text) && above.any(|cell| OPEN_END.is_match(cell.text))
 }
 
 fn spanish_for(entries: &[(&'static str, &'static str)], text: &str) -> Option<&'static str> {
@@ -205,28 +257,50 @@ fn spanish_for(entries: &[(&'static str, &'static str)], text: &str) -> Option<&
     entries.iter().find(is_match).map(|entry| entry.1)
 }
 
-/// Reads what comes before a phrase. Returns nothing if it may change what the phrase means.
-fn before(text: &str, is_capital: bool) -> Option<Before> {
+/// Reads what comes before a phrase. Returns nothing unless it has a form that is known to be safe,
+/// because no list of negations is complete, and the text can also be about another person.
+fn before(text: &str, is_capital: bool, has_phrase_before: bool) -> Option<Before> {
     if text.is_empty() || ITEM_MARK.is_match(text) || text.ends_with(['.', '!', '?']) {
         return is_capital.then_some(Before::Nothing);
     }
-    let sentence = ITEM.replace(last_sentence(text), "").into_owned();
+    let sentence = ITEM.replace(last_sentence(text), "").to_lowercase();
     let is_condition = CONDITION.is_match(&sentence);
     let what = if is_condition {
         Before::Condition
     } else {
         Before::Other
     };
-    if text.ends_with([',', ':', ';', '-', '–', '—']) {
-        let mut parts = sentence.split([',', ':', ';', '–', '—']).map(str::trim);
-        let is_safe =
-            |part: &str| !NEGATION.is_match(part) || is_condition && !FORBIDS.is_match(part);
-        return parts.all(is_safe).then_some(what);
+    if let Some(start) = sentence.strip_suffix(" and") {
+        // "Stop the cream and call us", but not "Your wife should stay with you and call 911"
+        let (start, action) = start.rsplit_once(',').unwrap_or(("", start));
+        let is_action = ACTION.is_match(action.trim())
+            && !NEGATION.is_match(ACTION.replace(action.trim(), "").as_ref());
+        // "Call 911 if you have chest pain, and call the clinic if"
+        let is_second = action.trim().is_empty() && has_phrase_before;
+        let is_safe = is_action && (start.is_empty() || is_safe_start(start, is_condition))
+            || is_second && !NEGATION.is_match(start);
+        return is_safe.then_some(what);
     }
-    // "Stop the cream and call your doctor", but not "Do not wait and call 911".
-    let first_part = text.strip_prefix("Stop ").unwrap_or(text);
-    let is_safe = text.ends_with(" and") && !NEGATION.is_match(first_part);
-    is_safe.then_some(what)
+    if let Some(start) = sentence.strip_suffix(',') {
+        // "Use your inhaler, then call 911"
+        let is_known = is_condition || sentence.starts_with("for ") || ACTION.is_match(start);
+        return (is_known && is_safe_start(start, is_condition)).then_some(what);
+    }
+    let start = sentence.strip_suffix([':', ';', '-', '–', '—'])?;
+    is_safe_start(start, is_condition).then_some(what)
+}
+
+/// "If you do not feel better, have a fever, or cannot eat" says when. "If you feel well, there is no
+/// need to go to the hospital" does not.
+fn is_safe_start(text: &str, is_condition: bool) -> bool {
+    let mut parts = text.split([',', ':', ';', '–', '—']).map(str::trim);
+    let first = parts.next().unwrap_or_default();
+    let is_first_safe = !NEGATION.is_match(first) || is_condition && !FORBIDS.is_match(first);
+    is_first_safe
+        && parts.all(|part| {
+            let rest = SYMPTOM.replace_all(part, "");
+            !NEGATION.is_match(if is_condition { &rest } else { part })
+        })
 }
 
 /// The end of "Dr." is not the end of a sentence, so a short word does not count.
@@ -290,7 +364,7 @@ fn is_lower(text: &str) -> bool {
 fn goes_on_below<'a>(cells: &[Cell<'a>], index: usize) -> Option<&'a str> {
     let next = cells.get(index + 1)?;
     let is_line = next.line != cells[index].line;
-    (is_line && is_lower(next.text)).then_some(next.text)
+    (is_line && (is_lower(next.text) || STARTS_WITH_LIMIT.is_match(next.text))).then_some(next.text)
 }
 
 /// How many lines above can hold the start of a sentence.
@@ -324,24 +398,23 @@ fn lists(cells: &[Cell]) -> Vec<List> {
     for (index, cell) in cells.iter().enumerate() {
         let above = text_above(cells, index).unwrap_or_default();
         let whole = format!("{above}{}", cell.text);
-        let sentence = last_sentence(&whole);
-        let is_condition = CONDITION.is_match(sentence);
-        if ITEM.is_match(&whole) || BOX.is_match(&whole) {
-            // It belongs to the list above it.
-        } else if FORBIDDING_HEADING.is_match(&whole) {
+        let sentence = ITEM.replace(last_sentence(&whole), "");
+        let is_condition = CONDITION.is_match(&sentence);
+        let is_item = ITEM.is_match(&whole) || BOX.is_match(&whole);
+        if FORBIDDING_HEADING.is_match(&sentence) {
             list = List::Forbidden;
-        } else if OPENS_LIST.is_match(&whole) {
+        } else if OPENS_LIST.is_match(&sentence) {
             let forbids = sentence
                 .split(',')
                 .any(|part| FORBIDS.is_match(part.trim()));
-            list = if forbids || NOT.is_match(sentence) && !is_condition {
+            list = if forbids || NOT.is_match(&sentence) && !is_condition {
                 List::Forbidden
             } else if is_condition {
                 List::Condition
             } else {
                 List::Other
             };
-        } else if list == List::Condition && !is_lower(cell.text) {
+        } else if list == List::Condition && !is_item && !is_lower(cell.text) {
             list = List::Other;
         }
         lists.push(list);

@@ -1108,7 +1108,7 @@ fn explains_instructions_to_get_help() {
         "When to call 911 (cuándo llamar al 911)",
         "When to get help right away (cuándo buscar ayuda de inmediato)",
         "When should I call 911 (cuándo llamar al 911)?",
-        "Call the heart clinic the same day (llame a la clínica el mismo día si…) if:",
+        "Call the clinic the same day (llame a la clínica el mismo día si…) if:",
         "Please call the office (llame al consultorio…) at 555-0142.",
         "Call your doctor's office (llame al consultorio).",
         "Return to the ED (regrese a la sala de emergencias si…) if the vomiting does not stop.",
@@ -1121,6 +1121,12 @@ fn explains_instructions_to_get_help() {
         "STOP taking these medications / Ibuprofen / Do not skip meals. / Call 911 (llame al 911 si…) If",
         "[ ] No alcohol / GO TO THE EMERGENCY ROOM (vaya a la sala de emergencias)",
         "Red light: phone 911 (… llame al 911 si…) if the",
+        "When to call your doctor (cuándo llamar a su médico…) or go to the ER (cuándo ir a la sala de emergencias)",
+        "Call your doctor (llame a su médico solo si…) / ONLY IF you have a fever.",
+        "If you have a fever, stop the cream and call us (en ese caso, llámenos).",
+        "Use your inhaler, then call 911 (… llame al 911).",
+        "For chest pain, call 911 (… llame al 911).",
+        "Call 911 (llame al 911 si…) if you faint, and call the clinic (… llame a la clínica si…) if you have a rash.",
         "Do not: / • Drive / Call 911 (llame al 911 si…) if you have:",
     ]);
 }
@@ -1153,6 +1159,17 @@ fn does_not_explain_what_may_not_be_an_instruction() {
         "Call the clinic nurse.",
         "Call your doctor\u{FFFD} today.",
         "Call {911} now.",
+        "Do not use this for refills - call 911",
+        "If you feel well you do not need to go to the ER, call 911, or worry.",
+        "If the pain is n\u{FFFD}w, / call 911.",
+        "DO NOT GO TO THE EMERGENCY ROOM OR / CALL 911 FOR ROUTINE REFILLS.",
+        "YOU DO NOT NEED TO / CALL 911",
+        "If you feel well, there is no need to go to the ER, call 911, or seek medical care.",
+        "• Do not: / • Call the office after hours / • Go to the ER for refills",
+        "Your caregiver should stay with you and call 911 if you stop breathing.",
+        "Your wife will drive you, call 911 if needed, and stay.",
+        "Stop the cream if your nurse does not come and call us.",
+        "Call the Coumadin clinic today.",
         "Do not make an appt. call 911 for refills.",
         "You must n\u{FFFD}t wait, / call 911.",
         "If you feel well, you do not need to see Dr. Smith, go to the ER, or call 911.",
@@ -1169,7 +1186,7 @@ fn reads_instructions_one_column_at_a_time() {
     let found = with_instructions(&[
         row("Chest pain Call 911", &["Call"]),
         row("Do not worry call 911", &["call"]),
-        row("Never try to Drink or eat,", &["Drink"]),
+        row("Never drive For pain,", &["For"]),
         row("call 911", &[]),
     ]);
     assert_eq!(
@@ -1177,8 +1194,22 @@ fn reads_instructions_one_column_at_a_time() {
         [
             "Chest pain Call 911 (… llame al 911)",
             "Do not worry call 911",
-            "Never try to Drink or eat,",
+            "Never drive For pain,",
             "call 911"
         ]
+    );
+}
+
+#[test]
+fn keeps_the_values_that_an_instruction_must_not_hide() {
+    let kinds = |text: &str| -> Vec<ValueKind> {
+        let found = find_values(&text_lines(&[text.to_string()])).remove(0);
+        found.iter().map(|value| value.kind).collect()
+    };
+    assert_eq!(kinds("Call 911."), [ValueKind::Instruction]);
+    assert_eq!(kinds("Call the Coumadin clinic."), [ValueKind::Medicine]);
+    assert_eq!(
+        kinds("Call 911 if you faint {see below}."),
+        [ValueKind::Amount]
     );
 }
