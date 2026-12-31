@@ -94,8 +94,10 @@ pub static UNIT_AFTER_VALUE: Pattern = LazyLock::new(|| {
     )
 });
 
-/// A number below zero, such as "−2.5".
-pub static NEGATIVE_NUMBER: Pattern = LazyLock::new(|| pattern(r"(?:^|[ (])[-‐‑–—−]\.?[\d½¼¾⅓⅔]"));
+/// A number below zero, such as "-2.5". Only a real minus sign can have a space after it, because
+/// "- 5 mg" can be an item of a list.
+pub static NEGATIVE_NUMBER: Pattern =
+    LazyLock::new(|| pattern(r"(?:^|[ (])(?:[-‐‑–—−]|− )\.?[\d½¼¾⅓⅔]"));
 
 /// "Units/hr" and "U/kg/hr" are how often, in English words. The glossary does not explain them.
 pub static UNITS_PER_TIME: Pattern = LazyLock::new(|| {
