@@ -976,7 +976,10 @@ fn reports_what_the_reader_finds_in_the_development_documents() {
             |found: &Finding| found.outcome == Outcome::Missing && found.mark != Mark::Shown;
         // A narrow column cuts this name in the middle of a word.
         let is_cut = |found: &Finding| {
-            name == "typed-summary" && found.text.contains("\"Amoxicillin-clavulanate\"")
+            name == "typed-summary"
+                && found
+                    .text
+                    .ends_with(": medicine \"Amoxicillin-clavulanate\"")
         };
         assert!(
             !report
