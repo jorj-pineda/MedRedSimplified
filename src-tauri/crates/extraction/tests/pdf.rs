@@ -402,6 +402,29 @@ fn a_number_after_words_does_not_count_a_step() {
 }
 
 #[test]
+fn a_value_in_a_column_is_not_a_step() {
+    for (cell, expected) in [
+        (
+            "(1 ) Tj /F1 9 Tf (1/2) Tj ET BT /F1 10 Tf 314 700 Td (daily) Tj",
+            "Warfarin 1 1/2 daily",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 10 Tf 2 Ts ( cells/uL) Tj",
+            "Warfarin 10\u{00B3} cells/uL",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 10 Tf 3 Ts ( cells/uL) Tj",
+            "Warfarin 10\u{00B3} cells/uL",
+        ),
+    ] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 10 Tf 54 700 Td (Warfarin) Tj ET BT /F1 12 Tf 154 700 Td {cell} ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), [expected]);
+    }
+}
+
+#[test]
 fn keeps_an_exponent_before_a_raised_unit() {
     for rise in ["0", "1.5", "2", "3"] {
         for unit in ["/L", "/uL", "/mm"] {
