@@ -433,28 +433,20 @@ fn starts_raised_text(items: &[Item], digits: &Digits, before: Glyph) -> bool {
 }
 
 /// Whether a fraction starts here that does not belong to the number before it. The number of a step
-/// is larger than the whole dose. In 1 1/2 tablets, only the fraction can be smaller. If nothing comes
-/// after the fraction, the word before the number shows the same, because a step starts its line.
-fn starts_other_fraction(kept: &[Item], items: &[Item], digits: &Digits) -> bool {
-    let Some(number) = last_glyph(kept) else {
-        return false;
-    };
+/// is larger than the whole dose, so the word after the fraction is as small as the fraction. In
+/// 1 1/2 tablets, only the fraction can be smaller. Without a word, nothing shows that it is a step.
+fn starts_other_fraction(items: &[Item], digits: &Digits) -> bool {
     let is_slash = |c: char| matches!(c, '/' | '\u{2044}' | '\u{2215}');
     let is_fraction = next_glyph(items, digits.end).is_some_and(|(_, next)| is_slash(next.value));
-    let is_other = |glyph: &&Glyph| !glyph.value.is_ascii_digit() && !is_slash(glyph.value);
-    let on_line = |item: &&Item| !matches!(item, Item::LineEnd);
-    let after = items[digits.end..].iter().take_while(on_line);
-    let before = kept.iter().rev().take_while(on_line);
-    let word = after.filter_map(glyph).find(is_other);
-    let word = word.or_else(|| before.filter_map(glyph).find(is_other));
-    is_fraction && !word.is_some_and(|word| is_same_size(word, number))
-}
-
-fn glyph(item: &Item) -> Option<&Glyph> {
-    match item {
-        Item::Glyph(glyph) => Some(glyph),
-        _ => None,
-    }
+    let mut after = items[digits.end..]
+        .iter()
+        .take_while(|item| !matches!(item, Item::LineEnd))
+        .filter_map(|item| match item {
+            Item::Glyph(glyph) => Some(glyph),
+            _ => None,
+        });
+    let word = after.find(|glyph| !glyph.value.is_ascii_digit() && !is_slash(glyph.value));
+    is_fraction && word.is_some_and(|word| is_same_size(word, &digits.first))
 }
 
 fn is_same_size(a: &Glyph, b: &Glyph) -> bool {
@@ -591,8 +583,7 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
             if is_number {
                 // A raised 12.5 is a number of its own, apart from the text that it touches.
                 kept.push(
-                    if before.value.is_ascii_digit() && starts_other_fraction(&kept, items, &digits)
-                    {
+                    if before.value.is_ascii_digit() && starts_other_fraction(items, &digits) {
                         Item::LineEnd
                     } else {
                         Item::Space
@@ -616,7 +607,7 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
                 at = end;
                 continue;
             }
-            if starts_other_fraction(&kept, items, digits) {
+            if starts_other_fraction(items, digits) {
                 // The large number of a step and 1/2 are not 1 1/2.
                 kept.push(Item::LineEnd);
             }
