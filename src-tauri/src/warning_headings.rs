@@ -6,6 +6,7 @@
 //! app does not move the text, because its place does not prove which heading it belongs to. It marks
 //! the place, and the person must read it on the page itself.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use extraction::{Bounds, Page};
@@ -14,7 +15,7 @@ use crate::segments::{has_word, words};
 use crate::time_tables::{Cell, WIDEST_ROW_GAP, height, rows, union};
 
 /// How an instruction starts if its list is dangerous without it, or below another heading.
-const STARTS: [&str; 8] = [
+const STARTS: [&str; 11] = [
     "do not",
     "don't",
     "don’t",
@@ -23,14 +24,14 @@ const STARTS: [&str; 8] = [
     "avoid",
     "hold",
     "discontinue",
+    "discontinued",
+    "stopped",
+    "no longer",
 ];
 
 /// What the heading of such a list can also say, as in "Medicines not to take" and "When to call 911".
 /// "Not" alone can be a result, such as "Not detected".
-const WARNINGS: [&str; 11] = [
-    "stopped",
-    "discontinued",
-    "no longer",
+const WARNINGS: [&str; 8] = [
     "should not",
     "must not",
     "not take",
@@ -120,7 +121,7 @@ fn has_warning(cell: &Cell) -> bool {
 }
 
 fn is_short(cell: &Cell) -> bool {
-    let text = without_number(&cell.text);
+    let text = without_marker(&cell.text);
     let most_words = match text.ends_with(':') {
         true => MOST_WORDS_BEFORE_COLON,
         false => MOST_HEADING_WORDS,
@@ -133,7 +134,7 @@ fn is_short(cell: &Cell) -> bool {
 /// Whether the words are a heading, and not a line of a paragraph.
 fn is_heading(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> bool {
     let is_plain = starts_with_warning(&cell.text)
-        && without_number(&cell.text).split(' ').count() <= MOST_PLAIN_WORDS
+        && without_marker(&cell.text).split(' ').count() <= MOST_PLAIN_WORDS
         && !has_digit(&cell.text);
     is_plain || stands_out(page, rows, index, cell)
 }
@@ -156,14 +157,15 @@ fn is_bold(page: &Page, cell: &Cell) -> bool {
     page.lines[cell.line].tokens[cell.tokens.start].is_bold
 }
 
-/// "Do not take:" of "1. Do not take:".
-fn without_number(text: &str) -> &str {
+/// "Do not take:" of "1. Do not take:" and "• Do not take:".
+fn without_marker(text: &str) -> &str {
     let Some((first, rest)) = text.split_once(' ') else {
         return text;
     };
     let number = first.trim_end_matches(['.', ')']);
     let is_number = !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
-    if is_number && number != first {
+    let is_bullet = !first.contains(char::is_alphanumeric);
+    if is_bullet || is_number && number != first {
         rest
     } else {
         text
@@ -171,12 +173,12 @@ fn without_number(text: &str) -> &str {
 }
 
 fn has_digit(text: &str) -> bool {
-    let text = without_number(text).replace("911", "");
+    let text = without_marker(text).replace("911", "");
     text.contains(|c: char| c.is_ascii_digit())
 }
 
 fn starts_with_warning(text: &str) -> bool {
-    let text = plain(without_number(text));
+    let text = plain(without_marker(text));
     let mut starts = STARTS.iter();
     starts.any(|start| text.starts_with(&format!(" {start} ")))
 }
@@ -238,10 +240,15 @@ fn column<'a>(
 /// The rows without a date or a page number at the top or the bottom. Many programs store those before
 /// or after everything else.
 fn body(rows: &[Vec<Cell>]) -> Range<usize> {
+    // The smallest text except at the edges. A medicine can be smaller than its heading.
+    let inside = rows.iter().skip(1).rev().skip(1);
+    let smallest = inside
+        .map(|row| height(&row[0].area))
+        .fold(f32::INFINITY, f32::min);
     let is_outside = |edge: usize, next: usize| {
         let (edge, next) = (&rows[edge][0], &rows[next][0]);
         gap(&edge.area, &next.area) > WIDEST_LIST_GAP
-            && (height(&edge.area) < 0.9 * height(&next.area) || has_word(&edge.text, PAGE_WORDS))
+            && (height(&edge.area) < 0.9 * smallest || has_word(&edge.text, PAGE_WORDS))
     };
     let count = rows.len();
     if count < 3 {
@@ -295,6 +302,7 @@ fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell)
             && gap(&cell.area, &heading.area) < 0.5
             && !has_digit(&cell.text)
             && has_word(&cell.text, OTHER_LISTS)
+            && (cell.text.split(' ').count() <= MOST_PLAIN_WORDS || cell.text.ends_with(':'))
     };
     let others = rows[near.clone()].iter().enumerate();
     let others = others.flat_map(|(row, cells)| cells.iter().map(move |cell| (row, cell)));
@@ -333,10 +341,10 @@ fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell)
         if is_end {
             break;
         }
-        shares_a_line |= next.iter().any(|a| {
-            let is_same_line = |b: &Cell| a.line == b.line && b.area.left > split;
-            a.area.left < split && next.iter().any(is_same_line)
-        });
+        let (left_side, right_side): (Vec<&Cell>, Vec<&Cell>) =
+            next.iter().partition(|cell| cell.area.left < split);
+        let lines: HashSet<usize> = left_side.iter().map(|cell| cell.line).collect();
+        shares_a_line |= right_side.iter().any(|cell| lines.contains(&cell.line));
         end += 1;
     }
     // Each list can also follow its own heading.
