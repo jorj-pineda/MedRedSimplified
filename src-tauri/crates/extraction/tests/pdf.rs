@@ -297,6 +297,39 @@ fn keeps_digits_raised_if_pdfium_ends_the_line_before_them() {
     assert_eq!(text_of(&read(&pdf)), ["1", "1 mg"]);
 }
 
+/// A large number, and smaller text beside it.
+fn beside_a_large_number(text: &str, unit: &str, gap: f32, rise: f32) -> String {
+    // A digit of Helvetica is 0.556 of its size wide, and a slash 0.278.
+    let width = |c: char| if c == '/' { 0.278 } else { 0.556 };
+    let start = 54.0 + 0.556 * 14.0 + gap;
+    let end = start + 8.0 * text.chars().map(width).sum::<f32>();
+    let pdf = small_pdf(&format!(
+        "BT /F1 14 Tf 54 700 Td (1) Tj ET BT /F1 8 Tf {start} {0} Td ({text}) Tj ET BT /F1 8 Tf {end} {0} Td ({unit}) Tj ET",
+        700.0 + rise
+    ));
+    text_of(&read(&pdf)).join("|")
+}
+
+#[test]
+fn keeps_the_number_of_a_step_apart_from_the_dose_beside_it() {
+    for rise in [0.0, 2.0, 3.0, 4.0, 6.0] {
+        for gap in [0.0, 1.0, 3.0, 8.0] {
+            for text in ["1", "2", "12"] {
+                let read = beside_a_large_number(text, " mg daily", gap, rise);
+                let expected = [format!("1 {text} mg daily"), format!("1|{text} mg daily")];
+                assert!(expected.contains(&read), "{read}, {gap} apart, {rise} up");
+            }
+            // "1 1/2 tablet" would be three times the dose.
+            let read = beside_a_large_number("1/2", " tablet", gap, rise);
+            assert_eq!(read, "1|1/2 tablet", "{gap} apart, {rise} up");
+        }
+    }
+    // The numbers of footnotes stay with their word.
+    for (footnote, expected) in [("2", "1²"), ("2,3", "1²,3")] {
+        assert_eq!(beside_a_large_number(footnote, "", 0.0, 4.0), expected);
+    }
+}
+
 #[test]
 fn reads_the_symbols_of_office_fonts() {
     let read_with = |font: &str, symbols: [u32; 3]| {
