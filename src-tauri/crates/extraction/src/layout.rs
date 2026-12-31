@@ -432,9 +432,25 @@ fn starts_raised_text(items: &[Item], digits: &Digits, before: Glyph) -> bool {
     false
 }
 
-fn starts_fraction(items: &[Item], digits: &Digits) -> bool {
-    next_glyph(items, digits.end)
-        .is_some_and(|(_, next)| matches!(next.value, '/' | '\u{2044}' | '\u{2215}'))
+/// Whether a fraction starts here that does not belong to the number before it. The number of a step
+/// is larger than the whole dose. In 1 1/2 tablets, only the fraction can be smaller.
+fn starts_other_fraction(items: &[Item], digits: &Digits, before: &Glyph) -> bool {
+    let is_slash = |c: char| matches!(c, '/' | '\u{2044}' | '\u{2215}');
+    let is_fraction = next_glyph(items, digits.end).is_some_and(|(_, next)| is_slash(next.value));
+    let line = items[digits.end..]
+        .iter()
+        .take_while(|item| !matches!(item, Item::LineEnd));
+    let after = line
+        .filter_map(|item| match item {
+            Item::Glyph(glyph) => Some(glyph),
+            _ => None,
+        })
+        .find(|glyph| !glyph.value.is_ascii_digit() && !is_slash(glyph.value));
+    is_fraction && !after.is_some_and(|after| is_same_size(after, before))
+}
+
+fn is_same_size(a: &Glyph, b: &Glyph) -> bool {
+    (0.85..1.18).contains(&(a.size / b.size))
 }
 
 /// Whether the line has a clearly larger or smaller digit right before these digits.
@@ -443,8 +459,7 @@ fn has_digits_of_another_size(kept: &[Item], digits: &Digits) -> bool {
         [.., Item::Glyph(before)] | [.., Item::Glyph(before), Item::Space] => before,
         _ => return false,
     };
-    let sizes = digits.first.size / before.size;
-    before.value.is_ascii_digit() && !before.hidden && !(0.85..1.18).contains(&sizes)
+    before.value.is_ascii_digit() && !before.hidden && !is_same_size(&digits.first, before)
 }
 
 /// Writes these digits and the ones that they touch as one unknown character. A large 1 and a small
@@ -568,7 +583,9 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
             if is_number {
                 // A raised 12.5 is a number of its own, apart from the text that it touches.
                 kept.push(
-                    if before.value.is_ascii_digit() && starts_fraction(items, &digits) {
+                    if before.value.is_ascii_digit()
+                        && starts_other_fraction(items, &digits, &before)
+                    {
                         Item::LineEnd
                     } else {
                         Item::Space
@@ -592,7 +609,8 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
                 at = end;
                 continue;
             }
-            if starts_fraction(items, digits) {
+            if last_glyph(&kept).is_some_and(|before| starts_other_fraction(items, digits, before))
+            {
                 // The large number of a step and 1/2 are not 1 1/2.
                 kept.push(Item::LineEnd);
             }
