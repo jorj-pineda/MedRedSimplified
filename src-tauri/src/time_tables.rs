@@ -31,6 +31,9 @@ const MOST_HEADING_WORDS: usize = 4;
 /// A name can have three lines, with the dose beside the last one.
 const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 
+/// Lines of one cell stand this close together, compared with the height of the text.
+const WIDEST_LINE_GAP: f32 = 0.6;
+
 /// A wider gap between two rows, compared with the height of the text, ends every table.
 pub const WIDEST_ROW_GAP: f32 = 3.0;
 
@@ -139,6 +142,13 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         None => cell.area.right < first,
     };
 
+    // A column of instructions can stand between the names and the times. A close line that has nothing
+    // in it is the text below the table.
+    let first_name = starts().fold(f32::MAX, f32::min);
+    let is_instruction = |cell: &Cell| {
+        names.is_some_and(|start| start > first_name && cell.area.left > (first_name + start) / 2.0)
+    };
+
     let mut table = Table {
         end: heading + 1,
         has_empty_cell: false,
@@ -147,6 +157,9 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
     let mut is_name_above = false;
     let mut rows_without_dose = 0;
     let mut sentences = 0;
+    // Lines since the last dose that only a tall cell can have.
+    let mut tall_lines = 0;
+    let mut is_tall = false;
     for (index, row) in rows.iter().enumerate().skip(heading + 1) {
         let has_name = row.iter().any(is_name);
         let is_below = |cell: &&Cell| cell.area.right > first && cell.area.left < end;
@@ -159,19 +172,29 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         let is_row = has_dose(&doses) && (has_name || is_name_above);
 
         let gap = bottom(&rows[index - 1]) - top(row);
+        // The instructions can have many lines, with the dose beside one of them. All of them end before
+        // the first time, and stand closer together than the rows.
+        let is_beside_times = doses.is_empty()
+            && row.iter().all(|cell| cell.area.right < first)
+            && row.iter().any(is_instruction);
+        let size = height(&row[0].area);
+        let is_same_cell =
+            is_beside_times && gap < WIDEST_LINE_GAP * size && 1.5 * gap < widest_gap;
         // The next part stands farther away than the rows from each other. But a row can be taller.
         let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
         // A note, such as "Take with food.", can stand between two rows. Two sentences end the table.
         if is_row {
-            (rows_without_dose, sentences) = (0, 0);
+            is_tall |= tall_lines > MOST_ROWS_WITHOUT_DOSE;
+            (rows_without_dose, sentences, tall_lines) = (0, 0, 0);
         } else {
-            rows_without_dose += 1;
+            tall_lines += usize::from(is_same_cell);
+            rows_without_dose += usize::from(!is_same_cell);
             sentences += usize::from(row.iter().any(|cell| cell.text.ends_with('.')));
         }
-        if gap > WIDEST_ROW_GAP * height(&row[0].area)
+        if gap > WIDEST_ROW_GAP * size
             || is_apart && !is_row
             || rows_without_dose > MOST_ROWS_WITHOUT_DOSE
-            || sentences > 1
+            || sentences > 1 && !is_beside_times
             || self::columns(row).is_some()
         {
             break;
@@ -179,6 +202,9 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         if is_row {
             table.end = index + 1;
             table.has_empty_cell |= doses.len() < columns.len();
+        } else if is_same_cell && is_tall && table.end == index {
+            // The rest of the cell beside the last dose.
+            table.end = index + 1;
         }
         widest_gap = widest_gap.max(gap);
         is_name_above = doses.is_empty();
@@ -401,6 +427,77 @@ Date              Time        Who
     }
 
     #[test]
+    fn marks_a_table_with_tall_rows() {
+        let table = "\
+Name            Instructions                Morning     Noon     Night
+Metformin       Take 1 tablet in the        1                    1/2
+1,000 mg        morning. Take half a
+Also known as   tablet at bedtime. Take
+Glucophage      it with food.
+
+Lisinopril      Take 1 tablet each day.
+20 mg           Call us if you feel
+Also known as   dizzy. Do not stop it
+Zestril         without a call.             1
+
+Visits
+Pharmacy        555-0100";
+        let first_words = [
+            "Name",
+            "Metformin",
+            "1,000",
+            "Also",
+            "Glucophage",
+            "Lisinopril",
+            "20",
+            "Also",
+            "Zestril",
+        ];
+        // The gap between two rows is wider than between two lines of a cell.
+        let mut page = page(table);
+        for line in &mut page.lines {
+            for token in &mut line.tokens {
+                let up = match token.bounds.top {
+                    top if top > 705.0 => 5.0,
+                    top if top < 645.0 => 7.0,
+                    _ => 0.0,
+                };
+                token.bounds.top += up;
+                token.bounds.bottom += up;
+            }
+        }
+        assert_eq!(marked(page), first_words);
+    }
+
+    #[test]
+    fn leaves_text_below_a_table_with_instructions_alone() {
+        let table = "\
+Medicine      Instructions     Morning     Night
+Metformin     With meals       1           1
+Take with food.
+Do not crush.
+Vital signs
+Pulse                          74
+Temperature                    98.6
+Breaths                        16";
+        for section_gap in 0..=12 {
+            let mut page = page(table);
+            for line in &mut page.lines {
+                for token in &mut line.tokens {
+                    let up = match token.bounds.top {
+                        top if top > 705.0 => 5.0,
+                        top if top < 670.0 => 3.0 - section_gap as f32,
+                        _ => 0.0,
+                    };
+                    token.bounds.top += up;
+                    token.bounds.bottom += up;
+                }
+            }
+            assert!(marked(page).is_empty(), "{section_gap}");
+        }
+    }
+
+    #[test]
     fn marks_a_table_that_is_stored_cell_by_cell() {
         let mut page = page(TABLE);
         let tokens = page.lines.drain(..).flat_map(|line| line.tokens);
@@ -509,6 +606,7 @@ Date              Time        Who
             "Clinic     9:00 AM     9:15 AM\nBring your card.\nCome early.\nRoom       204",
             "Medicine     AM     PM\nAspirin      1      1\nAllergies\nPenicillin   Rash\nStopped\nIbuprofen    200 mg",
             "Medicine     AM     PM\nAspirin      1      1\nStop these.\nUntil your visit.\nMedicine     Dose\nIbuprofen    200 mg",
+            "Medicine      AM     PM\nMetformin     1      1\nTake with food.\nDo not crush.\n\nVital signs\nPulse         74\nTemperature   98.6\nOxygen        99%",
             "Medicine     AM         PM\nAspirin         1 tab      1 tab",
             "Patient: Jane     Collected: 8 AM     Received: 9 AM\nIron, whole          45 mg",
             "Doctor         Arrival     Visit\nDr. Sample     9:00 AM     9:15 AM\nDr. Example    Call us",

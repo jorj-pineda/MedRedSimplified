@@ -131,6 +131,10 @@ pub static KIDNEY_RESULT: Pattern =
 /// "11.6" and "L" are a result and its flag. After "11.6 L", another unit shows that.
 pub static UNIT_AFTER_FLAG: Pattern = LazyLock::new(|| pattern(r"^ (?:%|[^ /]*/[^ /])"));
 
+/// A number of its own in the next column, such as "2", "½", and "-2". It is not the unit of the one
+/// before.
+pub static STARTS_WITH_NUMBER: Pattern = LazyLock::new(|| pattern(r"^(?:[-–—/] ?)?[\d½¼¾⅓⅔]"));
+
 /// The "10^6/uL" in a column of units.
 pub static STARTS_WITH_POWER: Pattern =
     LazyLock::new(|| pattern(r"^(?:[x×] ?)?10(?:\^|\*|E|[⁰¹²³⁴⁵⁶⁷⁸⁹])"));
