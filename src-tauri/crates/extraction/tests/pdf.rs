@@ -263,6 +263,63 @@ fn text_of(pages: &[Page]) -> Vec<String> {
 }
 
 #[test]
+fn keeps_digits_raised_if_pdfium_ends_the_line_before_them() {
+    // Google Docs raises a digit by a third of the text size.
+    let raised = |rise: f32, x: f32, size: f32, digit: &str| {
+        text_of(&read(&small_pdf(&format!(
+            "BT /F1 11 Tf 54 700 Td (WBC 11.8 x 10) Tj ET BT /F1 {size} Tf {x} {} Td ({digit}) Tj ET BT /F1 11 Tf 131.7 700 Td (/uL high) Tj ET",
+            700.0 + rise
+        ))))
+    };
+    for rise in [3.0, 3.6, 4.4, 5.0] {
+        assert_eq!(
+            raised(rise, 128.0, 6.6, "3"),
+            ["WBC 11.8 x 10³/uL high"],
+            "{rise}"
+        );
+    }
+    // The end of the line above, a digit that stands apart, and a digit of the same size.
+    for (rise, x, size) in [(9.0, 128.0, 6.6), (4.4, 200.0, 6.6), (4.4, 128.0, 11.0)] {
+        let lines = raised(rise, x, size, "3");
+        assert!(lines.iter().all(|line| !line.contains('³')), "{lines:?}");
+    }
+}
+
+#[test]
+fn reads_the_symbols_of_office_fonts() {
+    let read_with = |font: &str, symbols: [u32; 3]| {
+        let codes: String = (65..)
+            .zip(symbols)
+            .map(|(code, symbol)| format!("<{code:02X}><{symbol:04X}>\n"))
+            .collect();
+        let map = format!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00><FF> endcodespacerange 3 beginbfchar\n{codes}endbfchar endcmap end end"
+        );
+        let pdf = small_pdf(
+            "BT /F3 12 Tf 54 700 Td (A) Tj /F1 12 Tf ( Take 5 mg if ) Tj /F3 12 Tf (B) Tj /F1 12 Tf ( 100 ) Tj /F3 12 Tf (C) Tj ET",
+        );
+        let pdf = String::from_utf8(pdf).unwrap();
+        let pdf = pdf.replace(
+            "/BaseFont/Helvetica/ToUnicode",
+            &format!("/BaseFont/{font}/FirstChar 65/LastChar 67/Widths[600 600 600]/FontDescriptor<</Type/FontDescriptor/FontName/{font}/Flags 4>>/ToUnicode"),
+        );
+        let start = pdf.find("9 0 obj").unwrap();
+        let end = start + pdf[start..].find("endobj").unwrap();
+        let pdf = format!(
+            "{}9 0 obj <</Length {}>> stream\n{map}\nendstream {}",
+            &pdf[..start],
+            map.len(),
+            &pdf[end..]
+        );
+        text_of(&read(pdf.as_bytes())).join("|")
+    };
+    let symbols = [0xF0B7, 0xF0B3, 0xF0B0];
+    assert_eq!(read_with("SymbolMT", symbols), "• Take 5 mg if ≥ 100 °");
+    let private = "\u{F0B7} Take 5 mg if \u{F0B3} 100 \u{F0B0}";
+    assert_eq!(read_with("Helvetica", symbols), private);
+}
+
+#[test]
 fn keeps_a_hyphen_at_the_end_of_a_line() {
     let pages = read(&small_pdf(
         "BT /F1 10 Tf 54 700 Td (Take twice-) Tj 0 -15 Td (daily. Range 4.0-) Tj 0 -15 Td (11.0) Tj ET",

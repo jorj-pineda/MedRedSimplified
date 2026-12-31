@@ -9,6 +9,7 @@ mod order;
 mod removal;
 mod repeats;
 mod rules;
+mod symbols;
 mod unread;
 
 use std::collections::HashSet;
@@ -558,6 +559,9 @@ fn read_items(page: &PdfPage, quarter_turns: usize) -> Result<Vec<Item>, PdfiumE
         // pdfium-render 0.9.8 returns the opposite of what this name says.
         let is_identified = character.has_unicode_map_error()?;
         let value = match character.unicode_char() {
+            Some(value @ '\u{F000}'..='\u{F0FF}') if is_identified => {
+                symbols::read(value, &character.font_name()).unwrap_or(value)
+            }
             Some(value) if is_identified => value,
             _ => UNKNOWN_CHARACTER,
         };
