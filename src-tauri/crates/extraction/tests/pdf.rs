@@ -283,6 +283,13 @@ fn keeps_digits_raised_if_pdfium_ends_the_line_before_them() {
         let lines = raised(rise, x, size, "3");
         assert!(lines.iter().all(|line| !line.contains('³')), "{lines:?}");
     }
+    // Small text beside the large number of a step.
+    for text in ["1/2 tablet", "1 tablet", "12.5 mg", "3, then 2"] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 20 Tf 54 700 Td (1) Tj ET BT /F1 11 Tf 68 707 Td ({text}) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), ["1", text]);
+    }
 }
 
 #[test]

@@ -419,8 +419,17 @@ fn raised_digits_after_break(items: &[Item], start: usize, before: Glyph) -> Opt
             || stacked_digits_at(items, at).is_some()
             || is_part_of_decimal(items, at)
     };
+    // In a row of small text beside a large number, more text stands at the height of the digits.
+    let is_alone = |digits: &Digits| {
+        next_glyph(items, digits.end).is_none_or(|(_, next)| {
+            next.height_above(&digits.first).abs() > 0.1 * digits.first.size
+        })
+    };
     raised_digits_at(items, at, before).filter(|digits| {
-        has_only_breaks && digits.first.height_above(&before) < 0.7 * before.size && !is_other()
+        has_only_breaks
+            && is_alone(digits)
+            && digits.first.height_above(&before) < 0.7 * before.size
+            && !is_other()
     })
 }
 
