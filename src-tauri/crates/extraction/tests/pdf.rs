@@ -759,6 +759,31 @@ fn refuses_a_file_that_names_fewer_pages_than_it_has() {
 }
 
 #[test]
+fn reads_every_page_if_the_list_of_pages_gives_settings_to_all_of_them() {
+    for settings in [
+        "/CropBox[18 18 594 774]",
+        "/MediaBox[0 0 300 300]",
+        "/Rotate 90",
+        "/CropBox[18 18 594 774]/Rotate 270/Resources<<>>",
+        "/CropBox[1000 1000 1100 1100]",
+        "/UserUnit 2",
+    ] {
+        let pages = READER.read(&pdf_of(&three_pages(&format!("/Count 3{settings}"))));
+        assert_eq!(pages.map(|pages| pages.len()), Ok(3), "{settings}");
+        let pages = READER.read(&pdf_of(&three_pages(&format!("/Count 2{settings}"))));
+        assert_eq!(pages.err(), Some(PdfError::Unreadable), "{settings}");
+        // The settings stand in a list inside the list.
+        let mut objects = three_pages("");
+        objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 3>>".to_string();
+        objects.push(format!(
+            "<</Type/Pages/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 2{settings}>>"
+        ));
+        let pages = READER.read(&pdf_of(&objects));
+        assert_eq!(pages.map(|pages| pages.len()), Ok(3), "{settings}");
+    }
+}
+
+#[test]
 fn refuses_a_list_of_pages_that_leads_back_to_itself() {
     // PDFium gives the first page three times.
     let mut objects = three_pages("");
