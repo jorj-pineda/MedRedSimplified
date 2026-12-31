@@ -3738,7 +3738,7 @@ fn dot(x: f32, y: f32, radius: f32) -> String {
 fn does_not_mark_a_plain_round_logo_above_the_text() {
     let one = dot(520.0, 740.0, 14.0);
     let two = format!("{one}{}", dot(534.0, 740.0, 14.0));
-    let left = dot(70.0, 730.0, 20.0);
+    let left = dot(70.0, 733.0, 20.0);
     for color in [".4 g", "0 g", ".1 .3 .7 rg", ".8 g"] {
         for logo in [&one, &two, &left] {
             let page = format!("{DIRECTIONS}{color} {logo}");

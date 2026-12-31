@@ -57,9 +57,6 @@ const LOGO_RATIO: f32 = 2.5;
 /// This part of the way from the middle of a round shape to its sides has no other color.
 const ALWAYS_FILLED: f32 = 0.75;
 
-/// The edge of a shape can be this many pixels wide.
-const EDGE: usize = 3;
-
 /// A page with more areas counts as one unread area.
 pub const MOST_AREAS: usize = 100;
 
@@ -238,9 +235,11 @@ impl Drawing {
         let is_inside = |ends: Option<(usize, usize)>, at: usize| {
             ends.is_some_and(|(first, last)| (first..=last).contains(&at))
         };
-        let is_edge = |ends: Option<(usize, usize)>, at: usize| {
-            is_inside(ends, at)
-                && ends.is_some_and(|(first, last)| at < first + EDGE || at + EDGE > last)
+        // Only the pixels at the very edge mix the color of the shape with the paper.
+        let is_edge = |x: usize, y: usize| {
+            let mut near = (y.saturating_sub(1)..=(y + 1).min(high - 1))
+                .flat_map(|y| (x.saturating_sub(1)..=(x + 1).min(wide - 1)).map(move |x| (x, y)));
+            near.any(|(x, y)| is_paper(x, y)) && is_blend(at(x, y), paper, filled)
         };
         // Two circles that overlap leave a notch. It can cut into the rows or into the columns.
         let (mut are_rows_filled, mut are_columns_filled) = (true, true);
@@ -255,12 +254,11 @@ impl Drawing {
                 if part(x, wide).hypot(part(y, high)) < ALWAYS_FILLED {
                     return false;
                 }
-                if !is_blend(at(x, y), paper, filled) {
-                    return false;
-                }
-                if !is_edge(row, x) && !is_edge(column, y) {
+                if is_paper(x, y) {
                     are_rows_filled &= !is_inside(row, x);
                     are_columns_filled &= !is_inside(column, y);
+                } else if !is_edge(x, y) {
+                    return false;
                 }
             }
         }
