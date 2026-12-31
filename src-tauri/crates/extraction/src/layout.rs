@@ -426,34 +426,27 @@ fn ends_with_step_number(kept: &[Item]) -> bool {
     (1..=2).contains(&count) && is_apart
 }
 
-/// Whether raised words or a fraction start with these digits, as in "2 mg" beside the large number
-/// of a step. The numbers of footnotes, such as 2,3, do not.
-fn starts_raised_text(items: &[Item], digits: &Digits, before: Glyph) -> bool {
-    // Text that stands nearer to the number than to these digits belongs to the number.
-    let lowest = (digits.first.height_above(&before) / 2.0).max(0.1 * before.size);
-    // The unit of a small dose is as small as its number.
-    let is_raised = |glyph: &Glyph| {
-        let height = glyph.height_above(&before);
-        (lowest..before.size).contains(&height) && is_same_size(glyph, &digits.first)
-    };
-    if let Some((slash, next)) = next_glyph(items, digits.end)
-        && next.value == '/'
-    {
-        // In 10⁹/L, the unit belongs to the whole number.
-        return is_raised(next)
-            && next_glyph(items, slash + 1)
-                .is_some_and(|(_, next)| next.value.is_ascii_digit() && is_raised(next));
-    }
+/// Whether words go on right after these digits, as in "2 mg" and "1/2 tablet". They are one text, so they have the same size and height. A unit after an exponent, and
+/// "tablets" after a small fraction, do not. Neither does the next column.
+fn starts_small_text(items: &[Item], digits: &Digits) -> bool {
+    let first = digits.first;
+    let mut end = digits.area.right;
     let mut letters = 0;
     let mut is_after_space = false;
+    let mut is_after_slash = false;
     for item in &items[digits.end..] {
         match item {
             Item::LineEnd => return false,
             Item::Space => is_after_space = true,
             Item::Glyph(glyph) => {
-                if !is_raised(glyph) {
+                let is_same_text = (glyph.size / first.size - 1.0).abs() < 0.02
+                    && glyph.height_above(&first).abs() < 0.05 * first.size
+                    && glyph.area.left - end < first.size;
+                // In 10⁹/L, the unit belongs to the whole number.
+                if !is_same_text || is_after_slash && glyph.value.is_alphabetic() {
                     return false;
                 }
+                is_after_slash = glyph.value == '/';
                 letters = if glyph.value.is_alphabetic() {
                     letters + 1
                 } else {
@@ -463,41 +456,21 @@ fn starts_raised_text(items: &[Item], digits: &Digits, before: Glyph) -> bool {
                     return true;
                 }
                 is_after_space = false;
+                end = glyph.area.right;
             }
         }
     }
     false
 }
 
-/// Whether a fraction starts here that does not belong to the number before it. The number of a step
-/// is larger than the whole dose, so the word after the fraction is as small as the fraction. In
-/// 1 1/2 tablets, only the fraction can be smaller. Without a word, nothing shows that it is a step.
-fn starts_other_fraction(items: &[Item], digits: &Digits) -> bool {
-    let is_slash = |c: char| matches!(c, '/' | '\u{2044}' | '\u{2215}');
-    let is_fraction = next_glyph(items, digits.end).is_some_and(|(_, next)| is_slash(next.value));
-    let on_line = items[digits.end..]
-        .iter()
-        .take_while(|item| !matches!(item, Item::LineEnd));
-    let mut end = digits.area.right;
-    let mut word = None;
-    for item in on_line {
-        if let Item::Glyph(glyph) = item {
-            // The next column says nothing about this one.
-            if glyph.area.left - end > glyph.size {
-                break;
-            }
-            if glyph.value.is_alphabetic() {
-                word = Some(glyph);
-                break;
-            }
-            end = glyph.area.right;
-        }
-    }
-    is_fraction && word.is_some_and(|word| is_same_size(word, &digits.first))
+/// Whether a large step number stands before a small dose, as in "1" and "2 mg".
+fn is_step_before_dose(kept: &[Item], items: &[Item], digits: &Digits) -> bool {
+    ends_with_step_number(kept) && starts_small_text(items, digits)
 }
 
-fn is_same_size(a: &Glyph, b: &Glyph) -> bool {
-    (0.85..1.18).contains(&(a.size / b.size))
+fn starts_fraction(items: &[Item], digits: &Digits) -> bool {
+    next_glyph(items, digits.end)
+        .is_some_and(|(_, next)| matches!(next.value, '/' | '\u{2044}' | '\u{2215}'))
 }
 
 /// Whether the line has a clearly larger or smaller digit right before these digits.
@@ -506,7 +479,9 @@ fn has_digits_of_another_size(kept: &[Item], digits: &Digits) -> bool {
         [.., Item::Glyph(before)] | [.., Item::Glyph(before), Item::Space] => before,
         _ => return false,
     };
-    before.value.is_ascii_digit() && !before.hidden && !is_same_size(&digits.first, before)
+    before.value.is_ascii_digit()
+        && !before.hidden
+        && !(0.85..1.18).contains(&(digits.first.size / before.size))
 }
 
 /// Writes these digits and the ones that they touch as one unknown character. A large 1 and a small
@@ -625,17 +600,14 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
         if let Some(Item::Glyph(before)) = kept.last().copied()
             && let Some(digits) = raised_digits_at(items, at, before)
         {
-            let is_number = is_start_of_decimal(items, &digits)
-                || ends_with_step_number(&kept) && starts_raised_text(items, &digits, before);
-            if is_number {
+            let is_step = is_step_before_dose(&kept, items, &digits);
+            if is_step || is_start_of_decimal(items, &digits) {
                 // A raised 12.5 is a number of its own, apart from the text that it touches.
-                kept.push(
-                    if before.value.is_ascii_digit() && starts_other_fraction(items, &digits) {
-                        Item::LineEnd
-                    } else {
-                        Item::Space
-                    },
-                );
+                kept.push(if is_step && starts_fraction(items, &digits) {
+                    Item::LineEnd
+                } else {
+                    Item::Space
+                });
                 kept.extend(&items[at..digits.end]);
                 at = digits.end;
             } else {
@@ -647,15 +619,15 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
         let digits = digits_at(items, at);
         let end = digits.as_ref().map_or(at + 1, |digits| digits.end);
         if let Some(digits) = &digits
-            && ends_with_step_number(&kept)
             && has_digits_of_another_size(&kept, digits)
+            && is_step_before_dose(&kept, items, digits)
         {
             if matches!(kept.last(), Some(Item::Glyph(_))) {
                 withhold_with_digits_before(&mut kept, digits);
                 at = end;
                 continue;
             }
-            if starts_other_fraction(items, digits) {
+            if starts_fraction(items, digits) {
                 // The large number of a step and 1/2 are not 1 1/2.
                 kept.push(Item::LineEnd);
             }

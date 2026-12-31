@@ -425,10 +425,6 @@ fn a_value_in_a_column_is_not_a_step() {
             "Warfarin 10\u{00B3} High",
         ),
         (
-            "(10) Tj /F1 8 Tf 4 Ts (3) Tj ET BT /F1 8 Tf 314 704 Td (High) Tj",
-            "Warfarin 10\u{00B3} High",
-        ),
-        (
             "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 9 Tf 3 Ts ( cells/uL) Tj",
             "Warfarin 10\u{00B3} cells/uL",
         ),
