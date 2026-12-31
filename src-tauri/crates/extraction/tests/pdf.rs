@@ -759,6 +759,16 @@ fn refuses_a_file_that_names_fewer_pages_than_it_has() {
 }
 
 #[test]
+fn refuses_a_list_of_pages_that_leads_back_to_itself() {
+    // PDFium gives the first page three times.
+    let mut objects = three_pages("");
+    objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 3>>".to_string();
+    objects.push("<</Type/Pages/Parent 2 0 R/Kids[2 0 R]/Count 2>>".to_string());
+    let result = READER.read(&pdf_of(&objects));
+    assert_eq!(result.err(), Some(PdfError::Unreadable));
+}
+
+#[test]
 fn reads_every_page_if_the_file_gives_no_useful_number_of_pages() {
     for count in ["", "/Count 0", "/Count -1", "/Count/x"] {
         let pages = READER.read(&pdf_of(&three_pages(count)));

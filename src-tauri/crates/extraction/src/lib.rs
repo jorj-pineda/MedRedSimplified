@@ -4,9 +4,9 @@
 
 mod covered;
 mod damage;
+mod last_page;
 mod layout;
 mod order;
-mod page_count;
 mod removal;
 mod repeats;
 mod rules;
@@ -191,9 +191,7 @@ impl PdfReader {
         if usize::try_from(pages.len()).is_ok_and(|count| count > MAX_PAGES) {
             return Err(PdfError::TooManyPages);
         }
-        let listed = page_count::count_listed_pages(&self.pdfium, &document)
-            .map_err(|_| PdfError::Unreadable)?;
-        if usize::try_from(pages.len()).is_ok_and(|count| count < listed) {
+        if !last_page::is_last_page_last(&self.pdfium, pdf).unwrap_or(false) {
             return Err(PdfError::Unreadable);
         }
         let mut checks_left = rules::MOST_CHECKS;
