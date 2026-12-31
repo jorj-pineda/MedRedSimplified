@@ -404,6 +404,40 @@ fn raised_digits_at(items: &[Item], start: usize, before: Glyph) -> Option<Digit
     (is_small && is_raised_after(&digits, before) && !before.hidden).then_some(digits)
 }
 
+/// The 3 in 10³, if PDFium ended the line before it. It does so if the digit is raised by a third of
+/// the text size, as in Google Docs. The end of the line above is at least one text size higher.
+fn raised_digits_after_break(items: &[Item], start: usize, before: Glyph) -> Option<Digits> {
+    if !matches!(items.get(start), Some(Item::LineEnd)) {
+        return None;
+    }
+    let (at, _) = next_glyph(items, start)?;
+    let has_only_breaks = items[start..at]
+        .iter()
+        .all(|item| matches!(item, Item::LineEnd));
+    let is_other = || {
+        fraction_at(items, at).is_some()
+            || stacked_digits_at(items, at).is_some()
+            || is_part_of_decimal(items, at)
+    };
+    // In a row of small text beside a large number, more raised text follows. After a real raised
+    // digit, the text returns to its normal height.
+    let is_alone = |digits: &Digits| {
+        next_glyph(items, digits.end).is_none_or(|(_, next)| {
+            !(0.1..1.0).contains(&(next.height_above(&before) / before.size))
+        })
+    };
+    raised_digits_at(items, at, before).filter(|digits| {
+        has_only_breaks
+            && is_alone(digits)
+            && digits.first.height_above(&before) < 0.7 * before.size
+            && !is_other()
+    })
+}
+
+fn is_part_of_decimal(items: &[Item], at: usize) -> bool {
+    digits_at(items, at).is_some_and(|digits| is_start_of_decimal(items, &digits))
+}
+
 /// Whether the digits go on as in 12.5 or 1,000. Footnotes such as 1,2 and the end of a sentence
 /// do not.
 fn is_start_of_decimal(items: &[Item], digits: &Digits) -> bool {
@@ -452,6 +486,12 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
                     first.end
                 }
             };
+            continue;
+        }
+        if let Some(Item::Glyph(before)) = kept.last().copied()
+            && let Some(digits) = raised_digits_after_break(items, at, before)
+        {
+            at = keep_superscript(&mut kept, items, &digits, before);
             continue;
         }
         if let Some(Item::Glyph(before)) = kept.last().copied()

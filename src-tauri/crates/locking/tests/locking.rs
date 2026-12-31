@@ -1676,3 +1676,25 @@ fn does_not_lock_words_with_a_slash() {
         assert!(left_original(source).is_some(), "{source}");
     }
 }
+#[test]
+fn leaves_negative_numbers_in_the_original() {
+    // A rewrite could lose the sign, and nothing else says that the number is below zero.
+    for source in [
+        "Your base excess was -5 mmol/L.",
+        "Your base excess was −5 mmol/L.",
+        "Your base excess was –5 mmol/L.",
+        "Your T-score was −2.5 (−3.1 before).",
+        "−½ point",
+        "Your base excess was − 5 mmol/L.",
+        "The change was (-.5).",
+    ] {
+        assert_eq!(
+            left_original(source),
+            Some(LeaveOriginal::NegativeNumber),
+            "{source}"
+        );
+    }
+    for source in ["Take 3-5 mL.", "Walk 10–15 minutes.", "Call 555-0114."] {
+        assert_eq!(left_original(source), None, "{source}");
+    }
+}
