@@ -52,7 +52,7 @@ Start these tasks alongside Phase 2. The first change should add synthetic PDFs 
 
 Work in [extraction](src-tauri/crates/extraction), the [document backend](src-tauri/src/document.rs) and [page view](src/views/PageView.tsx). Use the Phase 1 development cases.
 
-- [ ] Identify PDFs by content. Test malformed files, mixed scanned and digital pages, and limits. Mark every unread page in the reader and in the document summary.
+- [ ] Identify PDFs by content. Test malformed files, mixed scanned and digital pages, and limits. Mark every unread page in the reader and in the document summary. The summary also lists pages with words that the app could not read. Left: a damaged file that names fewer pages than it has opens without the other pages, and the app does not say so.
 - [ ] Reconstruct reading order from positions. Keep raised fractions intact and each lab result with its test, unit, range and printed flag. Test tables drawn by column.
 - [ ] Compare the text layer with the rendered page. Handle hidden, covered, off-page, low-contrast and faulty embedded OCR text. Read filled fields or flag missing content.
 - [ ] Preserve headings, lists, negations and sentences across line and page breaks. Keep source locations for each segment. Test a warning heading shared by several items.
