@@ -1,10 +1,11 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["reportlab==5.2.0", "typst==0.15.2", "pillow==13.0.0"]
+# dependencies = ["reportlab==5.2.0", "typst==0.15.2", "pillow==13.0.0", "playwright==1.62.0"]
 # ///
 """Write the invented development documents in tests/development/.
 
 Run from the repository root: uv run scripts/make-development-documents.py
+Two documents need a browser. Get it once: uvx playwright@1.62.0 install chromium-headless-shell
 
 Each document is written once, below, as parts in reading order: a heading, a paragraph, or a table
 row. The PDF and the expected answers both come from that source, and never from what the reader
@@ -16,6 +17,8 @@ instruction of its group, first before it and then after it. {kind@owner|text} n
 A line break in the source is a line break on the page.
 """
 
+import base64
+import html
 import io
 import json
 import re
@@ -24,6 +27,7 @@ from pathlib import Path
 
 import typst
 from PIL import Image, ImageDraw, ImageFont
+from playwright.sync_api import sync_playwright
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.lib.utils import ImageReader
@@ -975,6 +979,225 @@ def lab_table():
     doc.save("ambiguous")
 
 
+# Printing web pages with a browser
+
+
+class WebPage:
+    """Collects HTML. Chromium decides where the text goes, as when a person prints a web page.
+
+    It draws the bullet of a list as a shape, so the bullet is not in the text of the answers."""
+
+    def __init__(self, name, style, header):
+        self.name = name
+        self.answers = Answers()
+        font = base64.b64encode(Path(VERA.face.filename).read_bytes()).decode()
+        bold = base64.b64encode(Path(pdfmetrics.getFont("Vera-Bold").face.filename).read_bytes()).decode()
+        face = "@font-face {{ font-family: Vera; font-weight: {}; src: url(data:font/ttf;base64,{}); }}"
+        self.style = "\n".join([face.format("normal", font), face.format("bold", bold), "body { font: 13px/1.45 Vera; margin: 0; }", style])
+        self.header = header
+        self.source = []
+        self.start_page()
+
+    def start_page(self):
+        self.answers.page()
+        # The browser prints these two lines at the top of each page.
+        self.answers.add(Part([Cell(self.header)]))
+
+    def add(self, *cells, tag="p", css="", **options):
+        """Add one part. Each cell but an empty one gets an element of its own if there are several."""
+        cells = [cell if isinstance(cell, Cell) else Cell(cell) for cell in cells]
+        self.answers.add(Part(cells, **options))
+        inner = [html.escape(plain(cell.markup)).replace("\n", "<br>") for cell in cells]
+        child = {"tr": "td", "ul": "li"}.get(tag, "span")
+        body = inner[0] if len(cells) == 1 else "".join(f"<{child}>{text}</{child}>" for text in inner)
+        self.source.append(f'<{tag} class="{css}">{body}</{tag}>')
+
+    def raw(self, text):
+        self.source.append(text)
+
+    def next_page(self, number, count):
+        self.end_page(number, count)
+        self.source.append('<div style="break-after: page"></div>')
+        self.start_page()
+
+    def end_page(self, number, count):
+        self.answers.add(Part([Cell(f"{{label|https://portal.example/print}} {{page_number|{number}/{count}}}")]))
+
+    def save(self, date_order):
+        count = len(self.answers.pages)
+        self.end_page(count, count)
+        page = f"<!doctype html><title>{self.name}</title><style>{self.style}</style>{''.join(self.source)}"
+        line = '<div style="font-size: 8px; width: 100%; margin: 0 24px; display: flex; justify-content: space-between">{}</div>'
+        top = "".join(f"<span>{html.escape(text)}</span>" for text in plain(self.header).split("\n"))
+        bottom = '<span>https://portal.example/print</span><span><span class="pageNumber"></span>/<span class="totalPages"></span></span>'
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            tab = browser.new_page()
+            tab.set_content(page)
+            tab.evaluate("document.fonts.ready")
+            pdf = tab.pdf(
+                format="Letter",
+                print_background=True,
+                display_header_footer=True,
+                header_template=line.format(top),
+                footer_template=line.format(bottom),
+                margin={"top": "0.5in", "bottom": "0.5in", "left": "0.4in", "right": "0.4in"},
+            )
+            browser.close()
+        # The time of printing would change the file each time.
+        pdf = re.sub(rb"(/(?:CreationDate|ModDate) \(D:)\d{14}", rb"\g<1>20260101000000", pdf)
+        if pdf.count(b"/Type /Page\n") != count:
+            raise SystemExit(f"{self.name}: expected {count} pages, not {pdf.count(b'/Type /Page' + bytes([10]))}")
+        (OUTPUT / f"{self.name}.pdf").write_bytes(pdf)
+        self.answers.write(self.name, date_order)
+
+
+# A visit summary printed from a patient website
+
+
+def portal_summary():
+    doc = WebPage(
+        "portal-summary",
+        """
+        h1 { font-size: 24px; margin: 8px 0; } h2 { font-size: 17px; margin: 16px 0 6px; }
+        p { margin: 4px 0; } ul { margin: 4px 0; padding-left: 22px; }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .medicine { display: grid; grid-template-columns: 210px 1fr; gap: 12px; border-top: 1px solid #bbb; padding: 7px 0; }
+        .medicine span:first-child { font-weight: bold; }
+        .visit { display: flex; gap: 14px; border: 1px solid #999; border-radius: 6px; padding: 8px; margin: 6px 0; }
+        .visit span:first-child { width: 46px; text-align: center; font-weight: bold; }
+        table { border-collapse: collapse; width: 100%; } td { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; }
+        td:nth-child(1) { width: 130px; } td:nth-child(2) { width: 210px; } td:nth-child(n+3) { text-align: center; }
+        .alert { border-left: 5px solid #b00020; background: #fdecee; padding: 6px 12px; }
+        """,
+        "{date|7/22/2026}, {time|4:15 PM}\n{label|After Visit Summary}",
+    )
+    doc.add(INVENTED)
+    doc.add("After Visit Summary", tag="h1")
+    doc.add("{label|Patient:} Jane Doe. {label|MRN:} {identifier|TEST-0010}. {label|Date of birth:} {date|2/5/1958}.")
+
+    def medicines(heading, *rows):
+        doc.add(f"{{status|{heading}}}", tag="h2")
+        for name, how in rows:
+            doc.add(name, how, tag="div", css="medicine")
+
+    medicines(
+        "START taking these medicines",
+        ("{medicine|cephalexin} {dose|500 mg} capsule\nCommonly known as: Keflex", "Take {dose|1 capsule} ({dose|500 mg} total) by mouth {frequency|4 (four) times daily} for {duration|7 days}."),
+        ("{medicine|oxycodone} {dose|5 mg} tablet", "Take {dose|½ tablet} ({dose|2.5 mg} total) by mouth {frequency|every 6 (six) hours as needed} for severe pain. {limit|Max daily amount: 10 mg}."),
+    )
+    medicines(
+        "CHANGE how you take these medicines",
+        ("{medicine|lisinopril} {dose|20 mg} tablet\nWhat changed: how much to take", "Take {dose|2 tablets} ({dose|40 mg} total) by mouth {frequency|daily}. Start taking on: {date|July 24, 2026}."),
+    )
+    medicines(
+        "CONTINUE taking these medicines",
+        ("{medicine|insulin glargine} {dose|100 unit/mL} injection", "Inject {dose|18 units} under the skin {frequency|nightly}."),
+        ("{medicine|metformin} {dose|1,000 mg} tablet", "Take {dose|1 tablet} ({dose|1,000 mg} total) by mouth {frequency|2 (two) times daily with meals}."),
+    )
+    medicines(
+        "STOP taking these medicines",
+        ("{medicine|naproxen} {dose|500 mg} tablet", "Reason: it can harm your kidneys."),
+    )
+    doc.next_page(1, 3)
+
+    doc.add("When to take your medicines", tag="h2")
+    times = ["Morning", "Afternoon", "Evening", "Bedtime"]
+
+    def schedule(name, how, *amounts):
+        cells = [Cell(f"{{dose|{amount}}}" if amount else "", column=time) for time, amount in zip(times, amounts, strict=True)]
+        doc.add(f"{{medicine|{name}}}", how, *cells, tag="tr")
+
+    doc.raw("<table>")
+    doc.add("Medicine", "How to take it", *times, tag="tr")
+    schedule("metformin 1,000 mg tablet", "Take {dose|1 tablet} by mouth {frequency|2 (two) times daily with meals}. Swallow it whole with a full glass of water.", "1", None, "1", None)
+    schedule("lisinopril 20 mg tablet", "Take {dose|2 tablets} by mouth {frequency|daily}. Stand up slowly, because this medicine can make you dizzy.", "2", None, None, None)
+    schedule("trazodone 50 mg tablet", "Take {dose|1 tablet} by mouth in the morning and {dose|½ tablet} at bedtime. {negation|Do not} drive after you take it.", "1", None, None, "½")
+    doc.raw("</table>")
+    doc.next_page(2, 3)
+
+    doc.add("Your next visits", tag="h2")
+    doc.add("{date|Jul\n30}", "{label|Wound check} with Dr. Alex Sample\nThursday {date|July 30, 2026} {time|10:20 AM}\nExample Valley Clinic, {phone|555-0171}", tag="div", css="visit")
+    doc.add("{date|Aug\n19}", "{label|Office visit} with Dr. Robin Example\nWednesday {date|August 19, 2026} {time|4:00 PM}\nRiverside Example Clinic, {phone|555-0172}", tag="div", css="visit")
+    doc.raw('<div class="two"><div>')
+    doc.add("{heading|Caring for your wound}", tag="h2")
+    doc.raw("<ul>")
+    doc.add("Keep the bandage dry for {duration|48 hours}.", tag="li")
+    doc.add("{negation|Do not} take a bath or swim for {duration|2 weeks}.", tag="li")
+    doc.add("Change the bandage {frequency|once a day} after that.", tag="li")
+    doc.raw("</ul></div><div>")
+    doc.add("{heading|Activity}", tag="h2")
+    doc.raw("<ul>")
+    doc.add("{negation|Do not} lift more than {limit|10 pounds}.", tag="li")
+    doc.add("{negation|Do not} drive while you take {medicine|oxycodone}.", tag="li")
+    doc.add("Walk for {duration|10 minutes} {frequency|3 times a day}.", tag="li")
+    doc.raw('</ul></div></div><div class="alert">')
+    doc.add("{heading|Call your clinic right away if you have:}", tag="h2")
+    doc.raw("<ul>")
+    for sign in ["A fever of {limit|100.4 °F (38 °C)} or higher", "More redness, swelling, or pus", "Pain that does {negation|not} get better with medicine"]:
+        doc.add(sign, tag="li", warning=True)
+    doc.raw("</ul></div>")
+    doc.save("month_first")
+
+
+# Lab results printed from a patient website, one card for each test
+
+
+def portal_results():
+    doc = WebPage(
+        "portal-results",
+        """
+        h1 { font-size: 22px; margin: 8px 0; } h2 { font-size: 16px; margin: 14px 0 6px; } p { margin: 3px 0; }
+        .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .card { border: 1px solid #aaa; border-radius: 6px; padding: 8px 12px; }
+        .name { font-weight: bold; } .value { font-size: 18px; } .value span { margin-right: 8px; }
+        .bar { height: 8px; background: linear-gradient(90deg, #ddd 25%, #7ab77a 25% 75%, #ddd 75%); margin: 4px 0; }
+        table { border-collapse: collapse; width: 100%; } td { border-bottom: 1px solid #ccc; padding: 5px; }
+        """,
+        "{date|3/18/2026}, {time|9:05 AM}\n{label|Test results}",
+    )
+    doc.add(INVENTED)
+    doc.add("Test results", tag="h1")
+    doc.add("{label|Patient:} John Doe. {label|Collected on} {date|Mar 16, 2026} {time|7:40 AM}. {label|Resulted on} {date|Mar 17, 2026} {time|6:12 PM}.")
+
+    def card(name, value, flag, unit, normal):
+        doc.raw('<div class="card">')
+        doc.add(f"{{test|{name}}}", css="name", group=name)
+        doc.add(f"Normal range: {{range|{normal}}} {{unit|{unit}}}", group=name)
+        doc.raw('<div class="bar"></div>')
+        doc.add(f"{{result|{value}}}", *([f"{{flag|{flag}}}"] if flag else []), tag="div", css="value", group=name)
+        doc.raw("</div>")
+
+    doc.add("Blood count", tag="h2")
+    doc.raw('<div class="cards">')
+    card("White blood cells", "12.9", "High", "K/uL", "4.0 - 11.0")
+    card("Hemoglobin", "9.8", "Low", "g/dL", "12.0 - 15.5")
+    card("Hematocrit", "30.1", "Low", "%", "36.0 - 46.0")
+    card("Platelets", "262", "", "K/uL", "150 - 400")
+    doc.raw("</div>")
+    doc.add("Kidneys and sugar", tag="h2")
+    doc.raw('<div class="cards">')
+    card("Creatinine", "1.42", "High", "mg/dL", "0.50 - 1.10")
+    card("Potassium", "5.6", "High", "mmol/L", "3.5 - 5.1")
+    card("Hemoglobin A1C", "8.3", "High", "%", "<5.7")
+    doc.raw("</div>")
+    doc.next_page(1, 2)
+
+    doc.add("Past results", tag="h2")
+    doc.raw("<table>")
+    doc.add("Test", "{date|Mar 16, 2026}", "{date|Sep 2, 2025}", "{date|Mar 4, 2025}", tag="tr")
+    for name, *values in [
+        ("Creatinine", "1.42", "1.18", "0.97"),
+        ("Potassium", "5.6", "4.4", "4.1"),
+        ("Hemoglobin A1C", "8.3", "7.9", "7.1"),
+    ]:
+        doc.add(f"{{test|{name}}}", *(f"{{result|{value}}}" for value in values), tag="tr")
+    doc.raw("</table>")
+    doc.add("Comment from your care team", tag="h2")
+    doc.add("Your {test|potassium} is high. {negation|Do not} use salt substitutes. We will repeat this test in {duration|1 week}.")
+    doc.save("month_first")
+
+
 OUTPUT.mkdir(exist_ok=True)
 summary_prose()
 summary_table()
@@ -985,3 +1208,5 @@ lab_panels()
 going_home_form()
 mixed_pages()
 locked()
+portal_summary()
+portal_results()

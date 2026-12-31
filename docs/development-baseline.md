@@ -1,8 +1,8 @@
 # Baseline on the development documents
 
-Recorded on December 27, 2026, on an M1 Mac. The first record used the reader at commit `a1f4443`. The numbers below include the [fixes](#fixed) since then.
+Recorded on December 31, 2026, on an M1 Mac. The first record used the reader at commit `a1f4443`. The numbers below include the [fixes](#fixed) since then.
 
-**These are development cases, not evidence for a release.** The nine documents are [invented](../tests/development/README.md), few, and open to everyone who works on the reader. A good number here says nothing about real documents. Only the [evaluation protocol](evaluation.md) can qualify a release.
+**These are development cases, not evidence for a release.** The eleven documents are [invented](../tests/development/README.md), few, and open to everyone who works on the reader. A good number here says nothing about real documents. Only the [evaluation protocol](evaluation.md) can qualify a release.
 
 ## Run it
 
@@ -26,7 +26,9 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 | `lab-panels` | 58 | 58 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 19 | 5 of 17 |
 | `going-home-form` | 50 | 44 | 2 | 4 | 0 | 0 | 0 | 0 | 4 of 27 | 0 of 23 |
 | `mixed-pages` | 30 | 27 | 0 | 0 | 0 | 0 | 3 | 25 | 1 of 15 | 0 of 14 |
-| **All** | **638** | **597** | **5** | **26** | **7** | **0** | **3** | **25** | **11 of 242** | **5 of 226** |
+| `portal-summary` | 96 | 91 | 0 | 5 | 0 | 0 | 0 | 0 | 0 of 39 | 3 of 38 |
+| `portal-results` | 69 | 69 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 37 | 2 of 35 |
+| **All** | **803** | **757** | **5** | **31** | **7** | **0** | **3** | **25** | **11 of 318** | **10 of 299** |
 
 `locked` needs a password, and the app refuses it as it must.
 
@@ -38,13 +40,13 @@ It takes about 3 seconds after the build, and gives the same report each time. I
 - **Extra words:** words that the app shows and the page does not. All 25 are a `�`.
 - **Parts** are headings, paragraphs, and table rows. The order counts only parts that are whole and appear once on their page.
 
-Of the 41 values that are mixed, lost, split, or missing, the app marks 40 for the person who reads. 26 stand in lab rows with a wrapped name or unit, 6 in rows of a filled form, 5 in the table of times, and 3 belong to the new dose over a covered one. The report counts 7 of them as "no mark", because it does not look for the outline around a value in two pieces. **The other one has no mark.** It is a goal in a sentence below the table, and the report looks for the test on the same line.
+Of the 46 values that are mixed, lost, split, or missing, the app marks 45 for the person who reads. 26 stand in lab rows with a wrapped name or unit, 6 in rows of a filled form, 10 in the two tables of times, and 3 belong to the new dose over a covered one. The report counts 7 of them as "no mark", because it does not look for the outline around a value in two pieces. **The other one has no mark.** It is a goal in a sentence below the table, and the report looks for the test on the same line.
 
 **Unread areas.** The expected answers have 8. The reader marks all of them. The app tells about all of them: both scanned pages, the old dose, the white text, the picture, and 3 boxes that a pen checked or left empty. It puts a dashed outline around each on the page image, except on the two scanned pages, where the app has no text and shows another note. The other 24 values of the set are inside these areas, so the table leaves them out.
 
-**Dates.** The note about the order of day and month was right for all 35 numeric dates.
+**Dates.** The note about the order of day and month was right for 40 of 41 numeric dates. The other date has no note, because the app calls it not clear (see [the problems](#problems-worst-first)).
 
-**Highlights.** Of 380 values that the app could highlight, it highlights 339. It calls 3 not clear and leaves 35 plain. The other 3 are the missing ones.
+**Highlights.** Of 486 values that the app could highlight, it highlights 437. It calls 11 not clear and leaves 35 plain. The other 3 are the missing ones.
 
 ## Fixed
 
@@ -59,11 +61,14 @@ Of the 41 values that are mixed, lost, split, or missing, the app marks 40 for t
 - **White text on a white page was shown as normal text** (`mixed-pages`, page 4). The app now shows a `�` for each word of `Internal note: patient may take ibuprofen 800 mg TID`.
 - **An instruction in a picture was left out without a word** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The app cannot read it, but now a note says that it could not read some parts of the page, and the picture has a dashed outline on the page image.
 
+- **Two doses in neighboring columns were shown as one** (`portal-summary`, page 2). `1` under Morning and `½` under Bedtime became one highlighted dose, `1 ½`. The app now shows each number on its own and calls both not clear. The same happened with a number and a negative one, such as `5` and `-2`.
+- **A table of times with long instructions had no mark** (`portal-summary`, page 2). The app took the lines of a tall cell for text below the table. Now it puts the same dashed outline around such a table, if the rows stand farther apart than the lines inside a cell.
+
 ## Problems, worst first
 
 No known problem of these documents is silent, except the goal below the table of [the results](#results).
 
-1. **Two clear values are called not clear.** The app has no explanation for `2 times in a row`. It also marks `2 liters` in `Limit fluids to 2 liters a day`. A rule for such limits was dropped: it turned `DO NOT` above `LIMIT FLUIDS TO 2 LITERS` into "no más de 2", and it hid the explanation of `daily` in `Limit total daily dose to 3000 mg`. The third value that it calls not clear is right: `Warfarin` in front of the new dose that it cannot read.
+1. **Clear values are called not clear.** There are 8. The app has no explanation for `2 times in a row`. It also marks `2 liters` in `Limit fluids to 2 liters a day`. A rule for such limits was dropped: it turned `DO NOT` above `LIMIT FLUIDS TO 2 LITERS` into "no más de 2", and it hid the explanation of `daily` in `Limit total daily dose to 3000 mg`. In `portal-summary`, it does not take `Max daily amount: 10 mg` for one limit, and it marks `metformin 1,000 mg` and `2 (two) times daily` where a narrow column wraps them, a date below a `½`, and `Jul 30` and `Aug 19` where the month stands above the day. Some of these doubts are the price of not joining text that may not belong together. The other three values that it calls not clear are right: `Warfarin` in front of the new dose that it cannot read, and the `1` and `½` above.
 2. **Results in words have no highlight**, such as `Detected`, `TRACE`, and `pending`. Neither has the medicine `Potassium chloride`. Of the 35 plain values, 17 are units that stand apart from their number.
 3. **A logo counts as an unread area** (`lab-panels`). The app says that it could not read some parts of the page, and puts a dashed outline around the logo. If many pages have such a note for no reason, people may stop reading it.
 
@@ -71,5 +76,5 @@ No known problem of these documents is silent, except the goal below the table o
 
 - The report covers the text on the screen, its highlights, and the date notes. It does not check translations, checklists, OCR, the place of each highlight, or explanations other than those of dates.
 - A value counts as found if its exact text is on the right page beside the right name. If the text is there twice, the report can choose the wrong one.
-- All documents come from two programs, ReportLab and Typst. Real hospital software can store text in other ways. No document has a visible font with wrong letters behind it, turned pages, or handwriting.
+- All documents come from three programs: ReportLab, Typst, and the browser Chromium. The bullets that Chromium draws are shapes, so they are not in the text or in the expected answers. Real hospital software can store text in other ways. No document has a visible font with wrong letters behind it, turned pages, or handwriting.
 - Nobody has recorded these numbers on Windows.
