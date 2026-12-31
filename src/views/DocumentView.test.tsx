@@ -412,6 +412,31 @@ test.each(["en", "es"] as const)(
   },
 );
 
+test.each(["en", "es"] as const)(
+  "names the pages with words that it could not read in %s",
+  async (language) => {
+    const text = strings[language];
+    const whole = [{ left: 0, top: 0, width: 1, height: 1 }];
+    const pages = [
+      page("Walk."),
+      page("Rest.", "Take \uFFFD tablet"),
+      marked,
+      { ...page("Take \uFFFD"), isUnread: true, unread: whole },
+      page("Drink water."),
+    ];
+    answers.choose_document = { ...report, pages };
+    render(<DocumentView text={text} />);
+    click(text.openFile);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(isShown(text.pagesWithUnreadAreas("2–3"))).toBe(true);
+    expect(isShown(text.unreadPages("4"))).toBe(true);
+    expect(isShown(text.unknownCharacter)).toBe(false);
+    click(text.nextPage);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(isShown(text.unknownCharacter)).toBe(true);
+  },
+);
+
 test("says nothing about unread places when there are none", async () => {
   const { container } = await openReport();
   expect(container.querySelectorAll(".note")).toHaveLength(1);
