@@ -3748,6 +3748,13 @@ fn does_not_mark_a_plain_round_logo_above_the_text() {
     let heading =
         format!("{DIRECTIONS}BT /F1 12 Tf 100 726 Td (Harbor Example Clinic) Tj ET .4 g {left}");
     check_unread("a heading", &read(&small_pdf(&heading))[0], &[]);
+    // The edge falls on other parts of the pixels.
+    for step in 0..40 {
+        let (radius, shift) = (11.0 + 0.37 * step as f32, 0.13 * step as f32);
+        let logo = dot(400.0 + shift, 742.0 + shift, radius);
+        let page = format!("{DIRECTIONS}.1 .3 .7 rg {logo}");
+        check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+    }
     // Its large title starts a little above the foot of the logo.
     let report = include_bytes!("../../../../tests/development/lab-panels.pdf");
     check_unread("a lab report", &read(report)[0], &[]);
@@ -3820,6 +3827,25 @@ fn still_marks_a_drawing_that_can_say_something() {
     ] {
         let page = format!("{DIRECTIONS}{commands}");
         assert!(!read(&small_pdf(&page))[0].unread.is_empty(), "{name}");
+    }
+    // Thin lines at the rim, also in a color between those of the circle and the paper.
+    let circle = dot(520.0, 740.0, 40.0);
+    for (fill, line) in [
+        (".1 g", ".6 G"),
+        ("1 0 0 rg", "1 .6 .6 RG"),
+        (".1 .3 .7 rg", ".6 .7 .9 RG"),
+        (".1 .3 .7 rg", "1 0 0 RG"),
+        (".1 g", "1 G"),
+    ] {
+        for place in [
+            "516 779 m 524 779 l",
+            "516 778 m 524 778 l",
+            "559 736 m 559 744 l",
+            "545 769 m 549 765 l",
+        ] {
+            let page = format!("{DIRECTIONS} {fill} {circle} {line} 1 w {place} S");
+            assert!(!read(&small_pdf(&page))[0].unread.is_empty(), "{page}");
+        }
     }
     // The app draws a very large page with fewer pixels, so it can miss small words in a shape.
     let large = String::from_utf8(small_pdf(&format!("{DIRECTIONS} .4 g {logo}"))).unwrap();
