@@ -10,7 +10,7 @@ use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 use crate::segments::{self, Segment};
-use crate::{side_by_side, time_tables, wrapped_cells};
+use crate::{side_by_side, time_tables, warning_headings, wrapped_cells};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -280,6 +280,8 @@ pub fn add_outlines(page: &mut Page) {
     page.unread.extend(wrapped);
     let side_by_side = side_by_side::find(page);
     page.unread.extend(side_by_side);
+    let headings = warning_headings::find(page);
+    page.unread.extend(headings);
     page.unread.append(&mut page.changed_rows);
 }
 

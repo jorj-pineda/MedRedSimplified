@@ -16,6 +16,7 @@ mod side_by_side;
 mod time_tables;
 #[cfg(feature = "translation")]
 mod translation;
+mod warning_headings;
 mod wrapped_cells;
 
 use std::time::Instant;
