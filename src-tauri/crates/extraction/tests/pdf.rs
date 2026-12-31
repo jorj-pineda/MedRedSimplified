@@ -290,6 +290,11 @@ fn keeps_digits_raised_if_pdfium_ends_the_line_before_them() {
         ));
         assert_eq!(text_of(&read(&pdf)), ["1", text]);
     }
+    // The unit is smaller and a little higher than its number.
+    let pdf = small_pdf(
+        "BT /F1 20 Tf 54 700 Td (1) Tj ET BT /F1 11 Tf 68 707 Td (1) Tj ET BT /F1 9 Tf 77 709 Td (mg) Tj ET",
+    );
+    assert_eq!(text_of(&read(&pdf)), ["1", "1 mg"]);
 }
 
 #[test]
