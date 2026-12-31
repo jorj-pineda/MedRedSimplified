@@ -22,6 +22,9 @@ pub fn is_last_page_last(pdfium: &Pdfium, pdf: &[u8]) -> Result<bool, PdfiumErro
     let Ok(next) = document.pages().get(count) else {
         return Ok(false);
     };
+    // A list of pages can give its pages a margin or a turn. It cannot change the paper of the new
+    // page, which has its own.
+    let paper = next.boundaries().media()?.bounds;
     let is_near = |length: PdfPoints, mark: f32| (length.value - mark).abs() < 0.01;
-    Ok(is_near(next.width(), MARK.0) && is_near(next.height(), MARK.1))
+    Ok(is_near(paper.width(), MARK.0) && is_near(paper.height(), MARK.1))
 }
