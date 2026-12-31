@@ -60,6 +60,9 @@ const MOST_WORDS_BEFORE_COLON: usize = 15;
 /// a line of a paragraph.
 const MOST_PLAIN_WORDS: usize = 4;
 
+/// A longer heading that starts like this counts even if it looks like the text below it.
+const ABOUT_MEDICINES: [&str; 2] = [" do not take ", " stop taking "];
+
 /// How many rows a list can have.
 const MOST_ROWS: usize = 60;
 
@@ -128,7 +131,8 @@ fn is_short(cell: &Cell) -> bool {
     };
     text.split(' ').count() <= most_words
         && text.starts_with(char::is_uppercase)
-        && !text.ends_with(['.', '!', '?', ','])
+        && !text.ends_with(['.', '?', ','])
+        && !text.contains(". ")
 }
 
 /// Whether the words are a heading, and not a line of a paragraph.
@@ -136,7 +140,9 @@ fn is_heading(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> boo
     let is_plain = starts_with_warning(&cell.text)
         && without_marker(&cell.text).split(' ').count() <= MOST_PLAIN_WORDS
         && !has_digit(&cell.text);
-    is_plain || stands_out(page, rows, index, cell)
+    let text = plain(without_marker(&cell.text));
+    let is_about_medicines = ABOUT_MEDICINES.iter().any(|start| text.starts_with(start));
+    is_plain || is_about_medicines || stands_out(page, rows, index, cell)
 }
 
 /// The cell ends with a colon, or it does not look like the text below it.
@@ -153,8 +159,9 @@ fn stands_out(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> boo
         || next.any(|other| looks_different(other))
 }
 
+/// The last word counts, because a bullet can be bold before normal text.
 fn is_bold(page: &Page, cell: &Cell) -> bool {
-    page.lines[cell.line].tokens[cell.tokens.start].is_bold
+    page.lines[cell.line].tokens[cell.tokens.end - 1].is_bold
 }
 
 /// "Do not take:" of "1. Do not take:" and "• Do not take:".
@@ -624,6 +631,8 @@ Ibuprofen 400 mg";
             "2) STOP taking",
             "• Do not take:",
             "* STOP:",
+            "DO NOT TAKE!",
+            "Do not take for 7 days",
             "HOLD:",
             "Discontinue:",
             "Stopped medicines:",
