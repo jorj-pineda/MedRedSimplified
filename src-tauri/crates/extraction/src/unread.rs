@@ -245,8 +245,8 @@ impl Drawing {
         // Two circles that overlap leave a notch. It can cut into the rows or into the columns.
         let (mut are_rows_filled, mut are_columns_filled) = (true, true);
         let mut filled_pixels = 0;
-        for y in 0..high {
-            for x in 0..wide {
+        for (y, row) in of_rows.into_iter().enumerate() {
+            for (x, column) in of_columns.iter().copied().enumerate() {
                 if difference(at(x, y), filled) <= 1 {
                     filled_pixels += 1;
                     continue;
@@ -255,7 +255,6 @@ impl Drawing {
                 if part(x, wide).hypot(part(y, high)) < ALWAYS_FILLED {
                     return false;
                 }
-                let (row, column) = (of_rows[y], of_columns[x]);
                 if !is_edge(row, x) && !is_edge(column, y) {
                     are_rows_filled &= !is_inside(row, x);
                     are_columns_filled &= !is_inside(column, y);
@@ -653,7 +652,7 @@ fn find_logo<'a>(
     }
     let mut words = tokens.map(|token| token.bounds);
     let is_above = words.all(|word| {
-        let is_beside = word.top > logo.bottom;
+        let is_beside = center(word).1 > logo.bottom;
         let height = word.top - word.bottom;
         word.top < logo.top && !(is_beside && LOGO_RATIO * height > logo.top - logo.bottom)
     });

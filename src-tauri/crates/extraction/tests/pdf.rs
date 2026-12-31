@@ -3748,6 +3748,9 @@ fn does_not_mark_a_plain_round_logo_above_the_text() {
     let heading =
         format!("{DIRECTIONS}BT /F1 12 Tf 100 726 Td (Harbor Example Clinic) Tj ET .4 g {left}");
     check_unread("a heading", &read(&small_pdf(&heading))[0], &[]);
+    // Its large title starts a little above the foot of the logo.
+    let report = include_bytes!("../../../../tests/development/lab-panels.pdf");
+    check_unread("a lab report", &read(report)[0], &[]);
 }
 
 #[test]
