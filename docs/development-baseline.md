@@ -68,6 +68,7 @@ Of the 53 values that are mixed, lost, split, or missing, the app marks 45 for t
 
 - **Raised digits broke a result into three lines** (`typed-results` and `typed-summary`). `148 x 10⁹/L` became `148 x 10`, `9`, and `/L`, and the `9` looked like a clear value. Google Docs raises these digits higher than the programs of the older documents. The same rule now also keeps the number of a footnote beside its word.
 - **The bullets and signs of Microsoft Office were empty boxes.** No development document shows this, because nobody has saved one in Word yet. Office can write the symbols of its fonts Symbol and Wingdings as private characters. So a bullet, or the `≥` in `≥ 100.4`, had no meaning for the app, and each bullet also caused the note about check boxes. The app now shows the symbols that people use most.
+- **A logo without words had a note** (`lab-panels`). The app said that it could not read some parts of the page. It now leaves out one round shape in one color at the top of the page, if the shape reaches above all text and is much larger than the text beside it. A line, a letter, or another color inside the shape brings the note back. So does a second shape of this kind. A plain colored dot that a clinic puts there as a sign gets no note either.
 
 ## Problems, worst first
 
@@ -75,7 +76,7 @@ No known problem of these documents is silent, except the goal and the cut medic
 
 1. **Clear values are called not clear.** There are 13. The app has no explanation for `2 times in a row`. It also marks `2 liters` in `Limit fluids to 2 liters a day`. A rule for such limits was dropped: it turned `DO NOT` above `LIMIT FLUIDS TO 2 LITERS` into "no más de 2", and it hid the explanation of `daily` in `Limit total daily dose to 3000 mg`. In `portal-summary`, it does not take `Max daily amount: 10 mg` for one limit, and it marks `metformin 1,000 mg` and `2 (two) times daily` where a narrow column wraps them, a date below a `½`, and `Jul 30` and `Aug 19` where the month stands above the day. In `typed-summary` and `typed-results`, it marks 5 values that a narrow column or the end of a line wraps, such as `every 4–6 hours as needed`. Some of these doubts are the price of not joining text that may not belong together. The other three values that it calls not clear are right: `Warfarin` in front of the new dose that it cannot read, and the `1` and `½` above.
 2. **Results in words have no highlight**, such as `Detected`, `TRACE`, and `pending`. Neither has the medicine `Potassium chloride`. Of the 35 plain values, 17 are units that stand apart from their number.
-3. **A logo counts as an unread area** (`lab-panels`). The app says that it could not read some parts of the page, and puts a dashed outline around the logo. If many pages have such a note for no reason, people may stop reading it.
+3. **Most logos still count as unread areas.** The app says that it could not read some parts of the page, and puts a dashed outline around the logo. It leaves out only a plain round shape, because any other drawing or picture can hold words. If many pages have such a note for no reason, people may stop reading it.
 
 ## What this does not show
 
