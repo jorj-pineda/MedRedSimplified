@@ -17,6 +17,7 @@ mod time_tables;
 #[cfg(feature = "translation")]
 mod translation;
 mod wrapped_cells;
+mod wrapped_values;
 
 use std::time::Instant;
 
