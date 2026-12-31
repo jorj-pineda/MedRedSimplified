@@ -10,15 +10,27 @@ use std::ops::Range;
 
 use extraction::{Bounds, Page};
 
-use crate::segments::words;
+use crate::segments::{has_word, words};
 use crate::time_tables::{Cell, WIDEST_ROW_GAP, height, rows, union};
 
 /// How an instruction starts if its list is dangerous without it, or below another heading.
-const STARTS: [&str; 6] = ["do not", "don't", "don’t", "never", "stop", "avoid"];
+const STARTS: [&str; 8] = [
+    "do not",
+    "don't",
+    "don’t",
+    "never",
+    "stop",
+    "avoid",
+    "hold",
+    "discontinue",
+];
 
 /// What the heading of such a list can also say, as in "Medicines not to take" and "When to call 911".
 /// "Not" alone can be a result, such as "Not detected".
-const WARNINGS: [&str; 8] = [
+const WARNINGS: [&str; 11] = [
+    "stopped",
+    "discontinued",
+    "no longer",
     "should not",
     "must not",
     "not take",
@@ -29,8 +41,19 @@ const WARNINGS: [&str; 8] = [
     "right away",
 ];
 
+/// What the heading beside such a list can say. Beside "Do not drive", "Until cleared" is a part of the
+/// same instruction.
+const OTHER_LISTS: &str = "take taking keep continue start stop avoid change do eat drink call ask allowed safe ok yes \
+    current active new";
+
+/// What a line at the top or the bottom of the page can say.
+const PAGE_WORDS: &str = "page printed";
+
 /// A longer cell is a sentence, such as "Do not take more than two of these on the same day".
 const MOST_HEADING_WORDS: usize = 8;
+
+/// A colon shows that a longer cell is a heading too.
+const MOST_WORDS_BEFORE_COLON: usize = 15;
 
 /// A heading that looks like the text below it, such as "Do not take" in a table. A longer one can be
 /// a line of a paragraph.
@@ -41,6 +64,13 @@ const MOST_ROWS: usize = 60;
 
 /// Rows of one list stand this close together, compared with the height of the text.
 const WIDEST_LIST_GAP: f32 = 1.0;
+
+/// How far below its heading a list can stand, compared with the height of the text.
+const WIDEST_SECTION_GAP: f32 = 6.0;
+
+/// How far to the right of the start of its heading a list can start, compared with the height of the
+/// text.
+const WIDEST_INDENT: f32 = 8.0;
 
 /// No real page has so many. Then the mark goes around all text, because checking each one takes too
 /// long.
@@ -53,19 +83,19 @@ pub fn find(page: &Page) -> Vec<Bounds> {
     for quarter_turns in 0..4 {
         let rows = rows(page, quarter_turns);
         for (index, row) in rows.iter().enumerate() {
-            for heading in row {
-                if !is_warning(page, &rows, index, heading) {
-                    continue;
-                }
+            for heading in row.iter().filter(|cell| has_warning(cell)) {
                 count += 1;
                 if count > MOST_HEADINGS {
                     let words = page.lines.iter().flat_map(|line| &line.tokens);
                     let all = words.map(|word| word.bounds).reduce(union);
                     return all.into_iter().collect();
                 }
+                if !is_heading(page, &rows, index, heading) {
+                    continue;
+                }
                 let areas = [
                     stored_apart(&rows, index, heading),
-                    beside_another(&rows, index, heading),
+                    beside_another(page, &rows, index, heading),
                     sideways(page, quarter_turns, heading),
                 ];
                 for area in areas.into_iter().flatten() {
@@ -79,47 +109,76 @@ pub fn find(page: &Page) -> Vec<Bounds> {
     found
 }
 
-fn is_heading(cell: &Cell) -> bool {
-    let text = &cell.text;
-    let is_digit = |c: char| c.is_ascii_digit();
-    text.split(' ').count() <= MOST_HEADING_WORDS
-        && text.starts_with(char::is_uppercase)
-        && !text.ends_with(['.', '!', '?', ','])
-        && !text.replace("911", "").contains(is_digit)
-}
-
-/// Whether the cell is the heading of a warning, and not a line of a paragraph.
-fn is_warning(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> bool {
-    if !is_heading(cell) {
+/// Whether a few words have a warning, and can be a heading.
+fn has_warning(cell: &Cell) -> bool {
+    if !is_short(cell) {
         return false;
     }
     let text = plain(&cell.text);
-    let starts = starts_with_warning(&cell.text);
-    let has_warning = |list: &[&str]| {
-        list.iter()
-            .any(|words| text.contains(&format!(" {words} ")))
+    let mut warnings = STARTS.iter().chain(&WARNINGS);
+    warnings.any(|words| text.contains(&format!(" {words} ")))
+}
+
+fn is_short(cell: &Cell) -> bool {
+    let text = without_number(&cell.text);
+    let most_words = match text.ends_with(':') {
+        true => MOST_WORDS_BEFORE_COLON,
+        false => MOST_HEADING_WORDS,
     };
-    if !has_warning(&STARTS) && !has_warning(&WARNINGS) {
-        return false;
-    }
-    let is_bold = |cell: &Cell| page.lines[cell.line].tokens[cell.tokens.start].is_bold;
-    let below = column(rows[index + 1..].iter(), cell);
+    text.split(' ').count() <= most_words
+        && text.starts_with(char::is_uppercase)
+        && !text.ends_with(['.', '!', '?', ','])
+}
+
+/// Whether the words are a heading, and not a line of a paragraph.
+fn is_heading(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> bool {
+    let is_plain = starts_with_warning(&cell.text)
+        && without_number(&cell.text).split(' ').count() <= MOST_PLAIN_WORDS
+        && !has_digit(&cell.text);
+    is_plain || stands_out(page, rows, index, cell)
+}
+
+/// The cell ends with a colon, or it does not look like the text below it.
+fn stands_out(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> bool {
+    let below = column(rows[index + 1..].iter(), cell, cell.area);
     let looks_different = |other: &Cell| {
-        is_bold(cell) && !is_bold(other) || height(&cell.area) > 1.1 * height(&other.area)
+        is_bold(page, cell) && !is_bold(page, other)
+            || height(&cell.area) > 1.1 * height(&other.area)
     };
     // The heading can have two lines.
     let mut next = below[1..].iter().take(2);
-    let stands_out = below.len() == 1 && is_bold(cell) || next.any(|other| looks_different(other));
     cell.text.ends_with(':')
-        || stands_out
-        || starts && cell.text.split(' ').count() <= MOST_PLAIN_WORDS
+        || below.len() == 1 && is_bold(page, cell)
+        || next.any(|other| looks_different(other))
+}
+
+fn is_bold(page: &Page, cell: &Cell) -> bool {
+    page.lines[cell.line].tokens[cell.tokens.start].is_bold
+}
+
+/// "Do not take:" of "1. Do not take:".
+fn without_number(text: &str) -> &str {
+    let Some((first, rest)) = text.split_once(' ') else {
+        return text;
+    };
+    let number = first.trim_end_matches(['.', ')']);
+    let is_number = !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
+    if is_number && number != first {
+        rest
+    } else {
+        text
+    }
+}
+
+fn has_digit(text: &str) -> bool {
+    let text = without_number(text).replace("911", "");
+    text.contains(|c: char| c.is_ascii_digit())
 }
 
 fn starts_with_warning(text: &str) -> bool {
-    let text = plain(text);
-    STARTS
-        .iter()
-        .any(|start| text.starts_with(&format!(" {start} ")))
+    let text = plain(without_number(text));
+    let mut starts = STARTS.iter();
+    starts.any(|start| text.starts_with(&format!(" {start} ")))
 }
 
 /// The words in small letters and without punctuation, with a space before and after each one.
@@ -134,21 +193,41 @@ fn shares_a_column(a: &Bounds, b: &Bounds) -> bool {
 }
 
 /// The space between two rows, compared with the height of the text.
-fn gap(a: &Cell, b: &Cell) -> f32 {
-    let (a, b) = (&a.area, &b.area);
+fn gap(a: &Bounds, b: &Bounds) -> f32 {
     (a.bottom - b.top).max(b.bottom - a.top) / height(a).min(height(b))
 }
 
-/// The cells in the column of the heading, one row after the other, up to a wide gap.
-fn column<'a>(rows: impl Iterator<Item = &'a Vec<Cell>>, heading: &'a Cell) -> Vec<&'a Cell> {
+/// Where the list of a heading can start, from left to right. It can start to the right of a short
+/// heading, but not if the heading stands beside its list.
+fn list_area(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Bounds {
+    let mut area = heading.area;
+    area.right = area.right.max(area.left + WIDEST_INDENT * height(&area));
+    let near = index.saturating_sub(1)..(index + 2).min(rows.len());
+    let is_beside = |cell: &Cell| {
+        shares_a_column(&cell.area, &area)
+            && !shares_a_column(&cell.area, &heading.area)
+            && gap(&cell.area, &heading.area) < 0.0
+    };
+    if rows[near].iter().flatten().any(is_beside) {
+        heading.area
+    } else {
+        area
+    }
+}
+
+/// The cells in this area, one row after the other, up to a wide gap. The heading comes first.
+fn column<'a>(
+    rows: impl Iterator<Item = &'a Vec<Cell>>,
+    heading: &'a Cell,
+    area: Bounds,
+) -> Vec<&'a Cell> {
     let mut cells = vec![heading];
-    let in_column = |cell: &&Cell| shares_a_column(&cell.area, &heading.area);
+    let in_column = |cell: &&Cell| shares_a_column(&cell.area, &area);
     for cell in rows
         .take(MOST_ROWS)
         .filter_map(|row| row.iter().find(in_column))
     {
-        let last = cells[cells.len() - 1];
-        if gap(last, cell) > WIDEST_ROW_GAP {
+        if gap(&cells[cells.len() - 1].area, &cell.area) > WIDEST_SECTION_GAP {
             break;
         }
         cells.push(cell);
@@ -156,74 +235,121 @@ fn column<'a>(rows: impl Iterator<Item = &'a Vec<Cell>>, heading: &'a Cell) -> V
     cells
 }
 
-/// The rows without a line at the top or the bottom that stands apart. Many programs store the date
-/// and the page number before or after everything else.
+/// The rows without a date or a page number at the top or the bottom. Many programs store those before
+/// or after everything else.
 fn body(rows: &[Vec<Cell>]) -> Range<usize> {
-    let is_apart = |a: usize, b: usize| gap(&rows[a][0], &rows[b][0]) > WIDEST_LIST_GAP;
+    let is_outside = |edge: usize, next: usize| {
+        let (edge, next) = (&rows[edge][0], &rows[next][0]);
+        gap(&edge.area, &next.area) > WIDEST_LIST_GAP
+            && (height(&edge.area) < 0.9 * height(&next.area) || has_word(&edge.text, PAGE_WORDS))
+    };
     let count = rows.len();
     if count < 3 {
         return 0..count;
     }
-    usize::from(is_apart(0, 1))..count - usize::from(is_apart(count - 2, count - 1))
+    usize::from(is_outside(0, 1))..count - usize::from(is_outside(count - 1, count - 2))
 }
 
 /// The heading and the text below it, if the PDF stores them in another order than the page.
 fn stored_apart(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Bounds> {
     let body = body(rows);
-    let above = column(rows[body.start.min(index)..index].iter().rev(), heading);
-    let below = column(rows[index + 1..body.end.max(index + 1)].iter(), heading);
+    let area = list_area(rows, index, heading);
+    let above = column(
+        rows[body.start.min(index)..index].iter().rev(),
+        heading,
+        area,
+    );
+    let below = column(
+        rows[index + 1..body.end.max(index + 1)].iter(),
+        heading,
+        area,
+    );
     let first = above.iter().rposition(|cell| cell.line > heading.line);
-    let is_too_late = |at: &usize| {
-        below[*at + 1..]
-            .iter()
-            .any(|cell| cell.line < below[*at].line)
+    let is_apart = |at: &usize| {
+        let line = below[*at].line;
+        let mut later = below[at + 1..].iter();
+        let mut earlier = below[..*at].iter();
+        later.any(|cell| cell.line < line) || earlier.any(|cell| cell.line > line)
     };
-    let is_too_early = |at: &usize| below[..*at].iter().any(|cell| cell.line > below[*at].line);
-    let last = (0..below.len()).rfind(|at| is_too_late(at) || is_too_early(at));
+    let last = (0..below.len()).rfind(is_apart);
     if first.is_none() && last.is_none() {
         return None;
     }
     // The rest of the last list has lost its heading too.
     let mut end = last.unwrap_or(0);
-    while end + 1 < below.len() && gap(below[end], below[end + 1]) <= WIDEST_LIST_GAP {
+    while end + 1 < below.len() && gap(&below[end].area, &below[end + 1].area) <= WIDEST_LIST_GAP {
         end += 1;
     }
     let cells = above[..=first.unwrap_or(0)].iter().chain(&below[..=end]);
     cells.map(|cell| cell.on_page).reduce(union)
 }
 
-/// The heading and another one on the same line, with the lists below them.
-fn beside_another(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Bounds> {
-    let row = &rows[index];
-    let below = column(rows[index + 1..].iter(), heading);
-    let is_left = |other: &Cell| other.area.left < heading.area.left;
-    let other = row.iter().find(|other| {
-        // A heading without text below it can stand beside its list.
-        let has_list = || column(rows[index + 1..].iter(), other).len() > 1;
-        other.line == heading.line
-            && other.tokens != heading.tokens
-            && is_heading(other)
-            && (below.len() > 1 || is_left(other))
-            && has_list()
-    })?;
-    // Not a list of instructions, such as "Do not drive" above "Do not lift".
-    if below
-        .get(1)
-        .is_some_and(|cell| starts_with_warning(&cell.text))
-    {
-        return None;
-    }
-    let mut end = index;
-    for next in rows[index + 1..].iter().take(MOST_ROWS) {
-        let is_wide = |cell: &Cell| {
-            shares_a_column(&cell.area, &heading.area) && shares_a_column(&cell.area, &other.area)
-        };
-        if gap(&rows[end][0], &next[0]) > WIDEST_ROW_GAP || next.iter().any(is_wide) {
+/// The heading and another one beside it, with the lists below them, if the text does not tell which
+/// list belongs to which heading.
+fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Bounds> {
+    // One of the headings can stand a little lower.
+    let near = index.saturating_sub(1)..(index + 2).min(rows.len());
+    let is_other = |cell: &Cell| {
+        is_short(cell)
+            && !shares_a_column(&cell.area, &heading.area)
+            && gap(&cell.area, &heading.area) < 0.5
+            && !has_digit(&cell.text)
+            && has_word(&cell.text, OTHER_LISTS)
+    };
+    let others = rows[near.clone()].iter().enumerate();
+    let others = others.flat_map(|(row, cells)| cells.iter().map(move |cell| (row, cell)));
+    let distance = |cell: &Cell| {
+        let (a, b) = (&cell.area, &heading.area);
+        (a.left - b.right).max(b.left - a.right)
+    };
+    let (row, other) = others
+        .filter(|(_, cell)| is_other(cell))
+        .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?;
+    let (start, last) = (index.min(near.start + row), index.max(near.start + row));
+
+    // The lists do not have to start below their headings: those can stand in the middle.
+    let (left, right) = if other.area.left < heading.area.left {
+        (other, heading)
+    } else {
+        (heading, other)
+    };
+    let split = (left.area.right + right.area.left) / 2.0;
+    let first = rows.get(last + 1)?;
+    let mut end = last;
+    let is_wide = |cell: &Cell| {
+        shares_a_column(&cell.area, &left.area) && shares_a_column(&cell.area, &right.area)
+    };
+    // In a narrow table, the text of two columns can look like one cell. Below other lists, such text
+    // is a paragraph.
+    let is_narrow = first.iter().any(is_wide);
+    let mut shares_a_line = is_narrow;
+    for next in rows[last + 1..].iter().take(MOST_ROWS) {
+        // A new heading.
+        let is_different = is_bold(page, &next[0]) && !is_bold(page, &first[0])
+            || height(&next[0].area) > 1.1 * height(&first[0].area);
+        let is_end = gap(&rows[end][0].area, &next[0].area) > WIDEST_ROW_GAP
+            || !is_narrow && next.iter().any(is_wide)
+            || next.len() == 1 && is_different;
+        if is_end {
             break;
         }
+        shares_a_line |= next.iter().any(|a| {
+            let is_same_line = |b: &Cell| a.line == b.line && b.area.left > split;
+            a.area.left < split && next.iter().any(is_same_line)
+        });
         end += 1;
     }
-    let cells = rows[index..=end].iter().flatten();
+    // Each list can also follow its own heading.
+    let is_clear = left.line.abs_diff(right.line) > 1 && !shares_a_line;
+    // Not a list of instructions, such as "Do not drive" above "Do not lift".
+    let is_instruction = !stands_out(page, rows, index, heading)
+        && column(rows[index + 1..].iter(), heading, heading.area)
+            .get(1)
+            .is_some_and(|cell| starts_with_warning(&cell.text));
+    if end == last || is_clear || is_instruction {
+        return None;
+    }
+    let cells = rows[start..=end].iter().flatten();
     cells.map(|cell| cell.on_page).reduce(union)
 }
 
@@ -231,20 +357,45 @@ fn beside_another(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Bo
 /// of each direction on its own.
 fn sideways(page: &Page, quarter_turns: usize, heading: &Cell) -> Option<Bounds> {
     let lines = page.lines.iter();
-    let other = lines.filter(|line| line.quarter_turns != quarter_turns);
-    let words = other
-        .flat_map(|line| &line.tokens)
-        .map(|token| token.bounds);
-    let is_level = quarter_turns.is_multiple_of(2);
-    let is_beside = |word: &Bounds| {
-        if is_level {
-            shares_a_column(word, &heading.on_page)
-        } else {
-            word.bottom < heading.on_page.top && heading.on_page.bottom < word.top
+    let mut other: Vec<Bounds> = lines
+        .filter(|line| line.quarter_turns != quarter_turns)
+        .flat_map(|line| line.tokens.iter().map(|word| word.bounds))
+        .collect();
+    // Turned so that the heading is level, the list is a row of columns.
+    let turned = |word: &Bounds| word.turned_upright(quarter_turns);
+    let level = heading.area;
+    let mut list = level;
+    let mut on_page = heading.on_page;
+    let mut found = false;
+    // The list can be longer than its heading.
+    for _ in 0..MOST_ROWS {
+        let count = other.len();
+        other.retain(|word| {
+            let area = turned(word);
+            let width = area.right - area.left;
+            let room = if found {
+                WIDEST_LIST_GAP * width.min(height(&level))
+            } else {
+                0.0
+            };
+            let is_part = area.left < list.right + room && list.left - room < area.right;
+            if is_part {
+                on_page = union(on_page, *word);
+            }
+            !is_part
+        });
+        if other.len() == count {
+            break;
         }
-    };
-    let list = words.filter(is_beside).reduce(union)?;
-    Some(union(list, heading.on_page))
+        found = true;
+        let whole = turned(&on_page);
+        list = Bounds {
+            left: whole.left,
+            right: whole.right,
+            ..level
+        };
+    }
+    found.then_some(on_page)
 }
 
 #[cfg(test)]
@@ -438,11 +589,27 @@ Ibuprofen 400 mg";
     }
 
     #[test]
+    fn marks_a_list_far_to_the_right_or_far_below() {
+        // "STOP" ends before its list starts.
+        let drawing = "STOP\n          Ibuprofen\n\nCONTINUE\n          Metformin";
+        let all = ["STOP", "Ibuprofen", "CONTINUE", "Metformin"];
+        assert_eq!(marked(&stored_as(drawing, &[1, 0, 3, 2])), all);
+        // Only the heading of the second list has the wrong place.
+        let drawing = "Do not take:\nIbuprofen\n\n\n\nKeep taking:\nMetformin";
+        let all = ["Do", "Ibuprofen", "Keep", "Metformin"];
+        assert_eq!(marked(&stored_as(drawing, &[0, 1, 3, 2])), all);
+    }
+
+    #[test]
     fn marks_headings_with_numbers() {
         for heading in [
             "1. Do not take:",
             "Do NOT take for 7 days:",
             "2) STOP taking",
+            "HOLD:",
+            "Discontinue:",
+            "Stopped medicines:",
+            "Do not take any of these until your next visit:",
         ] {
             let drawing = format!("{heading}\nIbuprofen\nNaproxen\n\nKeep taking:\nMetformin");
             let page = stored_as(&drawing, &[1, 2, 0, 4, 3]);
@@ -458,6 +625,11 @@ Ibuprofen 400 mg";
                      Take                                      Do not take
 Metformin 500 mg                    Ibuprofen 400 mg
 Iron                                Aspirin",
+            // The first line of the lists has no wide gap between the two.
+            "\
+Take                     Do not take
+Metformin 500 mg at noon Ibuprofen 400 mg
+Iron                     Aspirin",
             // The second heading stands lower.
             "\
 Keep taking:
@@ -539,6 +711,25 @@ Walk every day",
     }
 
     #[test]
+    fn does_not_mark_a_heading_in_the_middle_beside_its_list() {
+        // The PDF stores the heading first, although it stands lower than the first medicine.
+        for lines in [2, 3] {
+            let names = ["Ibuprofen", "Naproxen", "Aspirin"];
+            let list: Vec<String> = names[..lines]
+                .iter()
+                .map(|name| format!("       {name}"))
+                .collect();
+            let mut page = page(&format!("STOP\n{}", list.join("\n")));
+            let height = (page.lines[1].tokens[0].bounds.bottom
+                + page.lines[lines].tokens[0].bounds.bottom)
+                / 2.0;
+            let heading = &mut page.lines[0].tokens[0].bounds;
+            (heading.bottom, heading.top) = (height, height + 9.0);
+            assert_eq!(marked(&page), [""; 0], "{lines}");
+        }
+    }
+
+    #[test]
     fn does_not_mark_lists_that_follow_their_heading() {
         assert_eq!(marked(&page(LISTS)), [""; 0]);
         for drawing in [
@@ -554,6 +745,10 @@ Do not lift         for 6 weeks",
             "\
 Do not drive        Until cleared
 Walking             As tolerated",
+            "\
+Do not take         Why
+Ibuprofen           It can hurt your kidneys
+Naproxen            It can hurt your kidneys",
             "\
 Do not take:        Ibuprofen
                     Naproxen
