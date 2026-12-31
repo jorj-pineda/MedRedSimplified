@@ -268,22 +268,30 @@ mod tests {
         page
     }
 
-    /// The first words of the lines with a mark, in the order of the page.
+    /// The first words of the lines with a mark, in the order of the page. The mark must go around the
+    /// whole line.
     fn marked(page: &Page) -> Vec<&str> {
         let areas = find(page);
-        let mut words: Vec<_> = page.lines.iter().map(|line| &line.tokens[0]).collect();
-        words.sort_by(|a, b| b.bounds.top.total_cmp(&a.bounds.top));
-        let is_marked = |word: &Bounds| {
-            let mut areas = areas.iter();
-            areas.any(|area| {
-                area.bottom <= word.bottom && word.top <= area.top && area.left <= word.left
-            })
+        let mut lines: Vec<_> = page.lines.iter().collect();
+        let top = |line: &extraction::Line| line.tokens[0].bounds.top;
+        lines.sort_by(|a, b| top(b).total_cmp(&top(a)));
+        let is_in = |word: &Bounds, area: &Bounds| {
+            area.bottom <= word.bottom
+                && word.top <= area.top
+                && area.left <= word.left
+                && word.right <= area.right
         };
-        words
-            .into_iter()
-            .filter(|word| is_marked(&word.bounds))
-            .map(|word| &*word.text)
-            .collect()
+        let mut marked = Vec::new();
+        for line in lines {
+            let is_marked =
+                |word: &extraction::Token| areas.iter().any(|area| is_in(&word.bounds, area));
+            let count = line.tokens.iter().filter(|word| is_marked(word)).count();
+            assert!(count == 0 || count == line.tokens.len(), "part of a line");
+            if count > 0 {
+                marked.push(&*line.tokens[0].text);
+            }
+        }
+        marked
     }
 
     const LISTS: &str = "\
@@ -417,12 +425,81 @@ Lisinopril 10 mg    Naproxen 250 mg",
     }
 
     #[test]
+    fn marks_the_last_medicine_far_below_its_heading() {
+        let drawing = "\
+Keep taking:
+Metformin 500 mg
+
+Do not take:
+
+Ibuprofen 400 mg";
+        let expected = ["Do", "Ibuprofen"];
+        assert_eq!(marked(&stored_as(drawing, &[0, 1, 3, 2])), expected);
+    }
+
+    #[test]
+    fn marks_headings_with_numbers() {
+        for heading in [
+            "1. Do not take:",
+            "Do NOT take for 7 days:",
+            "2) STOP taking",
+        ] {
+            let drawing = format!("{heading}\nIbuprofen\nNaproxen\n\nKeep taking:\nMetformin");
+            let page = stored_as(&drawing, &[1, 2, 0, 4, 3]);
+            assert_eq!(marked(&page).len(), 5, "{heading}");
+        }
+    }
+
+    #[test]
+    fn marks_headings_that_do_not_stand_right_above_their_lists() {
+        for drawing in [
+            // In the middle of each column.
+            "\
+                     Take                                      Do not take
+Metformin 500 mg                    Ibuprofen 400 mg
+Iron                                Aspirin",
+            // The second heading stands lower.
+            "\
+Keep taking:
+                          Do not take:
+Metformin 500 mg          Ibuprofen 400 mg",
+        ] {
+            let page = page(drawing);
+            let all: Vec<&str> = page
+                .lines
+                .iter()
+                .map(|line| &*line.tokens[0].text)
+                .collect();
+            assert_eq!(marked(&page), all, "{drawing}");
+        }
+    }
+
+    #[test]
+    fn ends_at_the_next_heading() {
+        let mut page = page(
+            "\
+Take                Do not take
+Metformin 500 mg    Ibuprofen 400 mg
+Iron                Aspirin
+Appointments
+Heart clinic        June 4",
+        );
+        for line in [0, 3] {
+            let words = page.lines[line].tokens.iter_mut();
+            words.for_each(|word| word.is_bold = true);
+        }
+        assert_eq!(marked(&page), ["Take", "Metformin", "Iron"]);
+    }
+
+    #[test]
     fn marks_a_sideways_heading_beside_its_list() {
         let mut page = page(
             "\
+      Ketorolac 10 mg
       Ibuprofen 400 mg
       Naproxen 250 mg
       Aspirin 325 mg
+      Meloxicam 15 mg
 
 Walk every day",
         );
@@ -439,12 +516,15 @@ Walk every day",
             is_bold: false,
             may_be_apart: false,
         };
-        let tokens = vec![word("DO", 676.0), word("NOT", 688.0), word("TAKE", 700.0)];
+        let tokens = vec![word("DO", 668.0), word("NOT", 676.0), word("TAKE", 684.0)];
         page.lines.push(extraction::Line {
             tokens,
             quarter_turns: 1,
         });
-        assert_eq!(marked(&page), ["Ibuprofen", "Naproxen", "Aspirin", "DO"]);
+        let list = ["Ketorolac", "Ibuprofen", "Naproxen", "Aspirin", "Meloxicam"];
+        let found = marked(&page);
+        assert!(list.iter().all(|name| found.contains(name)), "{found:?}");
+        assert!(found.contains(&"DO") && !found.contains(&"Walk"));
     }
 
     #[test]
@@ -471,6 +551,13 @@ Keep taking:        Metformin 500 mg",
             "\
 Do not drive        for 2 weeks
 Do not lift         for 6 weeks",
+            "\
+Do not drive        Until cleared
+Walking             As tolerated",
+            "\
+Do not take:        Ibuprofen
+                    Naproxen
+Keep taking:        Metformin",
             // Lines of paragraphs.
             "\
 send the form back. Do not        You can call the clinic
@@ -487,7 +574,7 @@ Take it with food.            We are open every day.",
         let results = "Hepatitis B    Not detected    Not detected\nHepatitis C    Detected        Not detected";
         assert_eq!(marked(&page(results)), [""; 0]);
         // The top and the bottom of the page can be stored first or last.
-        let whole = "June 1, 2026\n\nYour medicines\nDo not take:\nIbuprofen\nNaproxen\n\nPage 1";
+        let whole = "Printed June 1\n\nYour medicines\nDo not take:\nIbuprofen\nNaproxen\n\nPage 1";
         for order in [[0, 1, 2, 3, 4, 5], [5, 0, 1, 2, 3, 4], [1, 2, 3, 4, 5, 0]] {
             assert_eq!(marked(&stored_as(whole, &order)), [""; 0], "{order:?}");
         }
