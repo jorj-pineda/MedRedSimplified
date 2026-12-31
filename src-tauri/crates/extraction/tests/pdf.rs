@@ -3765,6 +3765,13 @@ fn still_marks_a_drawing_that_can_say_something() {
             format!(".4 g {logo} 1 g {}", dot(520.0, 740.0, 1.5)),
         ),
         (
+            "a line of another color at the rim",
+            format!(
+                ".1 .3 .7 rg {} 1 0 0 RG 1 w 516 779 m 524 779 l S",
+                dot(520.0, 740.0, 40.0)
+            ),
+        ),
+        (
             "a ring",
             format!(".4 g {logo} 1 g {}", dot(520.0, 740.0, 8.0)),
         ),
