@@ -16,8 +16,9 @@ const SPACE: f32 = 0.25;
 /// text.
 const LEFT_EDGES: f32 = 0.15;
 
-/// Fewer lines do not show how wide a paragraph or a column is.
-const LEAST_LINES: usize = 3;
+/// How much shorter another line must be at most to show how wide a paragraph or a column is, compared
+/// with the height of the text. It ends where a word had no room.
+const RAGGED_EDGE: f32 = 3.5;
 
 /// The words of a line without a column between them.
 struct Cell<'a> {
@@ -83,7 +84,7 @@ fn is_same_text(above: &Cell, below: &Cell) -> bool {
 }
 
 /// Whether the first word below had room after the last one above. The next column on the right ends
-/// the room, and so does the longest line that starts at the same place.
+/// the room, and so does the longest line that starts at the same place, if another one is as long.
 fn has_room(page: &Page, cells: &[Vec<Cell>], above: &Cell, below: &Cell) -> bool {
     let (last, first) = (end(above).bounds, below.tokens[0].bounds);
     let size = height(&first);
@@ -100,7 +101,11 @@ fn has_room(page: &Page, cells: &[Vec<Cell>], above: &Cell, below: &Cell) -> boo
         lefts.any(|left| starts_at(above, *left, size))
     });
     let ends: Vec<f32> = same_start.map(|cell| end(cell).bounds.right).collect();
-    ends.len() < LEAST_LINES || ends.iter().any(|end| *end >= needed)
+    let long = ends
+        .iter()
+        .filter(|end| **end > last.right - RAGGED_EDGE * size);
+    // One of them is the line itself.
+    long.count() < 2 || ends.iter().any(|end| *end >= needed)
 }
 
 fn starts_at(cell: &Cell, left: f32, size: f32) -> bool {

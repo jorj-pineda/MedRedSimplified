@@ -1220,7 +1220,8 @@ fn reads_a_text_that_goes_on_as_one_line() {
         for (space, _) in sentence.match_indices(' ') {
             let (first, second) = (&sentence[..space], &sentence[space + 1..]);
             let is_open = first.ends_with(['-', '‐', '‑', '–', '—', '/', ' ']);
-            if is_open || second.starts_with(' ') || sentence.contains(['{', '}']) {
+            let is_new = STARTS_WITH_PERIOD.is_match(second);
+            if is_open || is_new || second.starts_with(' ') || sentence.contains(['{', '}']) {
                 continue;
             }
             let found = read(&[text_line(first, true), text_line(second, false)]);

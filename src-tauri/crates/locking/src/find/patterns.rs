@@ -171,6 +171,13 @@ pub static DAYS_A_WEEK_NEXT: Pattern = LazyLock::new(|| {
     ))
 });
 
+/// A word that can say how often on its own, or start another item, such as "daily weights".
+pub static STARTS_WITH_PERIOD: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^(?:hourly|daily|nightly|(?:bi|semi)?-?(?:weekly|monthly)|quarterly|yearly|annual(?:ly)?)\b",
+    )
+});
+
 /// The end of a column that needs more, such as "twice", "every 12", and "3 times".
 pub static NEEDS_MORE: Pattern = LazyLock::new(|| {
     pattern(r"\b(?:once|twice|thrice|times?|each|per|q|every(?: \w+)?(?: ?\(\w+\))?)$|\d ?x$")

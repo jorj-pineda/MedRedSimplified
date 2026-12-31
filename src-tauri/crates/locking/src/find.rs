@@ -21,8 +21,8 @@ use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
     A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, KIDNEY_RESULT, LIMIT_NEEDS_MORE, NEEDS_MORE,
-    NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER, STARTS_WITH_POWER,
-    UNIT_AFTER_FLAG, YEAR_LAST,
+    NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER, STARTS_WITH_PERIOD,
+    STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
 };
 
 /// A line of original text.
@@ -190,7 +190,8 @@ fn cells(lines: &[TextLine]) -> Vec<Cell> {
     cells
 }
 
-/// After "mL/" and "twice-", nothing shows if the text had a space there.
+/// After "mL/" and "twice-", nothing shows if the text had a space there. "Daily" below "once" can
+/// start another order, such as "daily weights".
 fn goes_on(line: &TextLine, next: &TextLine) -> bool {
     let is_unsafe = |line: &TextLine| line.text.contains(is_unsafe_character);
     line.goes_on
@@ -198,6 +199,7 @@ fn goes_on(line: &TextLine, next: &TextLine) -> bool {
             .text
             .trim_end()
             .ends_with(['-', '‐', '‑', '–', '—', '/'])
+        && !STARTS_WITH_PERIOD.is_match(&next.text)
         && !is_unsafe(line)
         && !is_unsafe(next)
 }
@@ -326,7 +328,9 @@ fn compare(first: &Cell, second: &Cell, dates: Option<DateOrder>) -> Together {
                     let is_in_line = last.line == next.line && last.range.start <= range.start;
                     if is_in_line && second.text != "L" {
                         let from = last.start + range.start - last.range.start;
-                        let in_line = from..next.start + range.end - start;
+                        // The unit can go on below.
+                        let end = (range.end - start).min(next.range.end);
+                        let in_line = from..next.start + end;
                         return Together::ResultAndUnit(FoundValue {
                             range: in_line,
                             ..value
