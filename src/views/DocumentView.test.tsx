@@ -284,7 +284,7 @@ test.each(["en", "es"] as const)(
     const details = () => container.querySelector("details");
     const warnings = () =>
       [...container.querySelectorAll(".warnings li")].map((w) => w.textContent);
-    expect(container.querySelectorAll(".note")).toHaveLength(1);
+    expect(container.querySelectorAll(".page .note")).toHaveLength(1);
     expect(warnings()).toEqual([
       text.checkBoxes,
       text.unclearNote,

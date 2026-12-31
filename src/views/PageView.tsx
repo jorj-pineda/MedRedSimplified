@@ -16,10 +16,10 @@ import {
   type Value,
 } from "../backend";
 import type { Strings } from "../strings";
+import { hasUnknownCharacter } from "./unknownCharacter";
 import { TranslationStatus } from "./TranslationStatus";
 import { useTranslation, type Translation } from "./useTranslation";
 
-const unknownCharacter = "\uFFFD";
 // Also "[x]", "( )" and "___" in typed forms, and the characters that each font can draw in its own
 // way, such as the boxes in Wingdings. The app keeps lines with the same marks in English. See
 // `cannot_stand_alone` in `src-tauri/src/segments.rs`.
@@ -210,8 +210,7 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
   const warnings = [
     lines.some((line) => checkBox.test(line)) && text.checkBoxes,
     values.some((value) => !value.explanation) && text.unclearNote,
-    lines.some((line) => line.includes(unknownCharacter)) &&
-      text.unknownCharacter,
+    hasUnknownCharacter(page) && text.unknownCharacter,
     page.hasHiddenText && text.hiddenText,
     page.isUnread && text.unreadPage,
     page.unread.length > 0 &&
