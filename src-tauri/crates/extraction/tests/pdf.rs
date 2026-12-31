@@ -416,6 +416,22 @@ fn a_value_in_a_column_is_not_a_step() {
             "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 10 Tf 3 Ts ( cells/uL) Tj",
             "Warfarin 10\u{00B3} cells/uL",
         ),
+        (
+            "(1 ) Tj /F1 9 Tf (1/2) Tj /F1 10 Tf ( tablets) Tj",
+            "Warfarin 1 1/2 tablets",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj ET BT /F1 8 Tf 314 702 Td (High) Tj",
+            "Warfarin 10\u{00B3} High",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj ET BT /F1 8 Tf 314 704 Td (High) Tj",
+            "Warfarin 10\u{00B3} High",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 9 Tf 3 Ts ( cells/uL) Tj",
+            "Warfarin 10\u{00B3} cells/uL",
+        ),
     ] {
         let pdf = small_pdf(&format!(
             "BT /F1 10 Tf 54 700 Td (Warfarin) Tj ET BT /F1 12 Tf 154 700 Td {cell} ET"
