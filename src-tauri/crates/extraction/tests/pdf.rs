@@ -379,6 +379,28 @@ fn keeps_a_range_that_starts_with_a_smaller_fraction() {
     }
 }
 
+/// A step number starts its line or its column.
+#[test]
+fn a_number_after_words_does_not_count_a_step() {
+    for (before, small, expected) in [
+        ("WBC 5 x 10", "9", "WBC 5 x 10\u{2079} cells"),
+        ("Take 1", "2", "Take 1\u{00B2} cells"),
+    ] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td ({before}) Tj /F1 8 Tf 4 Ts ({small}) Tj /F1 12 Tf 3 Ts ( cells) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), [expected]);
+    }
+    let pdf = small_pdf(
+        "BT /F1 12 Tf 54 700 Td (Plan) Tj ET BT /F1 14 Tf 154 700 Td (1) Tj ET BT /F1 8 Tf 162 704 Td (2 mg) Tj ET",
+    );
+    let text = text_of(&read(&pdf)).join("|");
+    assert!(
+        text.ends_with("1 2 mg") || text.ends_with("1|2 mg"),
+        "{text}"
+    );
+}
+
 #[test]
 fn keeps_an_exponent_before_a_raised_unit() {
     for rise in ["0", "1.5", "2", "3"] {
