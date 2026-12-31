@@ -341,6 +341,58 @@ fn keeps_the_number_of_a_step_apart_from_the_dose_beside_it() {
 }
 
 #[test]
+fn keeps_a_mixed_number_with_a_smaller_fraction() {
+    for size in [8, 9, 10] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf ( tablets daily) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), ["Take 1 1/2 tablets daily"], "{size}");
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+        ));
+        assert_eq!(
+            text_of(&read(&pdf)),
+            ["Take 1 1/2", "tablets daily"],
+            "{size}"
+        );
+        // Nothing else on the line, or a smaller name beside it.
+        for (name, expected) in [("", "1 1/2"), ("Warfarin ", "Warfarin 1 1/2")] {
+            let pdf = small_pdf(&format!(
+                "BT /F1 10 Tf 54 700 Td ({name}) Tj /F1 12 Tf (1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+            ));
+            let lines = text_of(&read(&pdf));
+            assert_eq!(lines, [expected, "tablets daily"], "{size}");
+        }
+    }
+}
+
+#[test]
+fn keeps_a_range_that_starts_with_a_smaller_fraction() {
+    for (small, rest) in [
+        ("1/2-", "2 tablets daily"),
+        ("1/2,", " then 2 tablets daily"),
+    ] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 9 Tf ({small}) Tj /F1 12 Tf ({rest}) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), [format!("Take 1 {small}{rest}")]);
+    }
+}
+
+#[test]
+fn keeps_an_exponent_before_a_raised_unit() {
+    for rise in ["0", "1.5", "2", "3"] {
+        for unit in ["/L", "/uL", "/mm"] {
+            let pdf = small_pdf(&format!(
+                "BT /F1 12 Tf 54 700 Td (WBC 5 x 10) Tj /F1 8 Tf 4 Ts (9) Tj /F1 12 Tf {rise} Ts ({unit}) Tj ET"
+            ));
+            let lines = text_of(&read(&pdf));
+            assert_eq!(lines, [format!("WBC 5 x 10\u{2079}{unit}")], "{rise} up");
+        }
+    }
+}
+
+#[test]
 fn reads_the_symbols_of_office_fonts() {
     let read_with = |font: &str, symbols: [u32; 3]| {
         let codes: String = (65..)
