@@ -273,6 +273,7 @@ mod tests {
             ("take 1 tablet of each", "morning labs at 8 AM"),
             ("apply 1 drop to each", "night shield required"),
             ("repeat 10 times each", "day 2: add stairs"),
+            ("do 3 sets x 3", "day 2: add stairs"),
         ] {
             let found = in_paragraph(first, second);
             assert!(are_unclear(&found), "{found:?}");

@@ -20,9 +20,10 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, ENDS_OPEN, ENDS_WITH_NUMBER, HAS_PERIOD, KIDNEY_RESULT,
-    LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER,
-    STARTS_WITH_POWER, STARTS_WITH_UNIT, UNIT_AFTER_FLAG, YEAR_LAST,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, ENDS_OPEN, ENDS_WITH_COUNT, ENDS_WITH_NUMBER,
+    HAS_PERIOD, KIDNEY_RESULT, LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD,
+    SPLIT_NUMBER, STARTS_WITH_NUMBER, STARTS_WITH_POWER, STARTS_WITH_UNIT, UNIT_AFTER_FLAG,
+    YEAR_LAST,
 };
 
 /// A line of original text.
@@ -195,7 +196,9 @@ fn cells(lines: &[TextLine]) -> Vec<Cell> {
 fn goes_on(line: &TextLine, next: &TextLine) -> bool {
     let is_unsafe = |line: &TextLine| line.text.contains(is_unsafe_character);
     let needs_next = ENDS_OPEN.is_match(&line.text)
-        || ENDS_WITH_NUMBER.is_match(&line.text) && STARTS_WITH_UNIT.is_match(&next.text);
+        || ENDS_WITH_NUMBER.is_match(&line.text)
+            && !ENDS_WITH_COUNT.is_match(&line.text)
+            && STARTS_WITH_UNIT.is_match(&next.text);
     line.goes_on && needs_next && !is_unsafe(line) && !is_unsafe(next)
 }
 
