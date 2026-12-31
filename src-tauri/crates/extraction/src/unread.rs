@@ -255,6 +255,9 @@ impl Drawing {
                 if part(x, wide).hypot(part(y, high)) < ALWAYS_FILLED {
                     return false;
                 }
+                if !is_blend(at(x, y), paper, filled) {
+                    return false;
+                }
                 if !is_edge(row, x) && !is_edge(column, y) {
                     are_rows_filled &= !is_inside(row, x);
                     are_columns_filled &= !is_inside(column, y);
@@ -385,6 +388,18 @@ impl Pixels {
 fn difference(a: [u8; 3], b: [u8; 3]) -> u8 {
     let differences = a.into_iter().zip(b).map(|(a, b)| a.abs_diff(b));
     differences.max().unwrap_or(0)
+}
+
+/// Whether a color lies between two others, as at the edge of a shape.
+fn is_blend(color: [u8; 3], from: [u8; 3], to: [u8; 3]) -> bool {
+    let most = f32::from(difference(from, to));
+    let part = f32::from(difference(color, from)) / most;
+    let channels = color.into_iter().zip(from.into_iter().zip(to));
+    let mut differences = channels.map(|(color, (from, to))| {
+        let (color, from, to) = (f32::from(color), f32::from(from), f32::from(to));
+        (from + part * (to - from) - color).abs()
+    });
+    part <= 1.0 && differences.all(|difference| difference <= f32::from(INK))
 }
 
 fn most_common(colors: impl IntoIterator<Item = [u8; 3]>) -> Option<[u8; 3]> {
