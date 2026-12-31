@@ -1,6 +1,6 @@
 # Development documents
 
-Eleven invented documents that look as if different hospitals and programs made them. They show where the reader is right and wrong today. Use them to find problems and to try changes.
+Thirteen invented documents that look as if different hospitals and programs made them. They show where the reader is right and wrong today. Use them to find problems and to try changes.
 
 - Every name, place, date, and result is invented. Never add a real document.
 - These are development cases. Anyone can look at them, so they are not evidence for a release. See [the evaluation protocol](../../docs/evaluation.md).
@@ -21,6 +21,19 @@ Eleven invented documents that look as if different hospitals and programs made 
 | `locked` | 1 | ReportLab, Helvetica | Needs a password. The reader must refuse it. |
 | `portal-summary` | 3 | Chromium, Bitstream Vera | A visit summary printed from a patient website: medicines in two columns, a table of times with tall rows and empty cells, visits, a warning box |
 | `portal-results` | 2 | Chromium, Bitstream Vera | Results printed from a patient website: a card for each test with a colored bar, and a table of past results |
+| `typed-summary` | 2 | Google Docs, Arial | Discharge instructions that a person typed: a table of medicines with narrow columns, lists inside lists, numbered steps, raised digits |
+| `typed-results` | 1 | Google Docs, Arial | A letter with a table of results, raised digits, and changes to medicines |
+
+## Save the typed documents again
+
+The script writes `typed-summary` and `typed-results` as HTML with their answers, but it cannot make their PDFs. After a change to one of them:
+
+1. Upload the HTML file to Google Drive, and open it with Google Docs.
+2. Download it as a PDF, and replace the old one here.
+3. Look at the PDF. If a page ends in another place, move `next_page` in the script.
+4. Run the script again. It stops if the number of pages is wrong.
+
+Microsoft Word can open the same HTML files. A PDF that Word saves from them would be a useful new document.
 
 ## Expected answers
 
