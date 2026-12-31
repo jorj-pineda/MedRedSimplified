@@ -4,6 +4,7 @@
 
 mod covered;
 mod damage;
+mod last_page;
 mod layout;
 mod order;
 mod removal;
@@ -179,7 +180,8 @@ impl PdfReader {
         })
     }
 
-    /// Reads every page. If one page fails, or if a part of the PDF is damaged, the whole read fails.
+    /// Reads every page. If one page fails, if a part of the PDF is damaged, or if the PDF names
+    /// fewer pages than it has, the whole read fails.
     pub fn read(&self, pdf: &[u8]) -> Result<Vec<Page>, PdfError> {
         let document = self.open(pdf)?;
         let pages = document.pages();
@@ -188,6 +190,9 @@ impl PdfReader {
         }
         if usize::try_from(pages.len()).is_ok_and(|count| count > MAX_PAGES) {
             return Err(PdfError::TooManyPages);
+        }
+        if !last_page::is_last_page_last(&self.pdfium, pdf).unwrap_or(false) {
+            return Err(PdfError::Unreadable);
         }
         let mut checks_left = rules::MOST_CHECKS;
         (0..pages.len())

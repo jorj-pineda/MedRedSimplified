@@ -630,6 +630,177 @@ fn explains_files_it_cannot_open() {
     assert_eq!(READER.read(b"").err(), Some(PdfError::NotAPdf));
 }
 
+/// The objects of a PDF with three pages. The first one is the root, and the second one is the list
+/// of pages. `more` goes into that list, such as `/Count 3`.
+fn three_pages(more: &str) -> Vec<String> {
+    let page = |text: usize| {
+        format!(
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents {text} 0 R
+            /Resources<</Font<</F1 9 0 R>>>>>>"
+        )
+    };
+    let text = |words: &str| {
+        let commands = format!("BT /F1 10 Tf 54 700 Td ({words}) Tj ET");
+        let length = commands.len();
+        format!("<</Length {length}>> stream\n{commands}\nendstream")
+    };
+    vec![
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        format!("<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]{more}>>"),
+        page(6),
+        page(7),
+        page(8),
+        text("Take 5 mg daily"),
+        text("Stop warfarin"),
+        text("Call your doctor"),
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".to_string(),
+    ]
+}
+
+/// A PDF with these objects, counted from one.
+fn pdf_of(objects: &[String]) -> Vec<u8> {
+    let mut pdf = "%PDF-1.5\n".to_string();
+    for (number, object) in objects.iter().enumerate() {
+        pdf += &format!("{} 0 obj {object} endobj\n", number + 1);
+    }
+    pdf += "trailer <</Root 1 0 R>>\n";
+    pdf.into_bytes()
+}
+
+/// The same PDF with everything except its streams inside one stream, as many programs save it.
+fn packed_pdf_of(objects: &[String]) -> Vec<u8> {
+    let is_stream = |object: &String| object.ends_with("endstream");
+    let mut pdf = b"%PDF-1.5\n".to_vec();
+    let (mut numbers, mut inside) = (String::new(), String::new());
+    let mut packed = 0;
+    // For each object: in the file or in the stream, where, and its position there.
+    let pack = objects.len() + 1;
+    let mut table = vec![(0, 0, 0)];
+    for (at, object) in objects.iter().enumerate() {
+        if is_stream(object) {
+            table.push((1, pdf.len(), 0));
+            pdf.extend(format!("{} 0 obj {object} endobj\n", at + 1).bytes());
+        } else {
+            table.push((2, pack, packed));
+            packed += 1;
+            numbers += &format!("{} {} ", at + 1, inside.len());
+            inside += object;
+            inside.push(' ');
+        }
+    }
+    table.push((1, pdf.len(), 0));
+    let (first, length) = (numbers.len(), numbers.len() + inside.len());
+    pdf.extend(
+        format!(
+            "{pack} 0 obj <</Type/ObjStm/N {packed}/First {first}/Length {length}>> stream
+{numbers}{inside}
+endstream endobj\n"
+        )
+        .bytes(),
+    );
+    let start = pdf.len();
+    table.push((1, start, 0));
+    let (size, length) = (table.len(), 4 * table.len());
+    pdf.extend(
+        format!(
+            "{} 0 obj <</Type/XRef/Root 1 0 R/W[1 2 1]/Size {size}/Length {length}>> stream\n",
+            pack + 1
+        )
+        .bytes(),
+    );
+    for (kind, place, position) in table {
+        let place = u16::try_from(place).unwrap().to_be_bytes();
+        pdf.extend([kind, place[0], place[1], position]);
+    }
+    pdf.extend(format!("\nendstream endobj\nstartxref\n{start}\n%%EOF\n").bytes());
+    pdf
+}
+
+#[test]
+fn refuses_a_file_that_names_fewer_pages_than_it_has() {
+    let all = ["Take 5 mg daily", "Stop warfarin", "Call your doctor"];
+    for (name, build) in [
+        ("plain", pdf_of as fn(&[String]) -> Vec<u8>),
+        ("packed", packed_pdf_of),
+    ] {
+        let read = |objects: &[String]| READER.read(&build(objects)).map(|pages| text_of(&pages));
+        assert_eq!(
+            read(&three_pages("/Count 3")),
+            Ok(all.map(String::from).to_vec()),
+            "{name}"
+        );
+        for count in [
+            "/Count 1",
+            "/Count 2",
+            "/Count  2 ",
+            "/Count 02",
+            "/C#6funt 2",
+        ] {
+            let result = read(&three_pages(count));
+            assert_eq!(result.err(), Some(PdfError::Unreadable), "{name} {count}");
+        }
+        // The number stands in an object of its own.
+        let mut objects = three_pages("/Count 10 0 R");
+        objects.push("2".to_string());
+        assert_eq!(read(&objects).err(), Some(PdfError::Unreadable), "{name}");
+        objects[9] = "3".to_string();
+        assert_eq!(read(&objects).map(|text| text.len()), Ok(3), "{name}");
+        // Pages in a list inside the list.
+        let mut objects = three_pages("");
+        objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 2>>".to_string();
+        objects.push("<</Type/Pages/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 1>>".to_string());
+        assert_eq!(read(&objects).err(), Some(PdfError::Unreadable), "{name}");
+        // The inner list says that it is a page.
+        objects[9] = "<</Type/Page/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 2>>".to_string();
+        assert_eq!(read(&objects).err(), Some(PdfError::Unreadable), "{name}");
+        objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 3>>".to_string();
+        assert_eq!(read(&objects).map(|text| text.len()), Ok(3), "{name}");
+    }
+}
+
+#[test]
+fn reads_every_page_if_the_list_of_pages_gives_settings_to_all_of_them() {
+    for settings in [
+        "/CropBox[18 18 594 774]",
+        "/MediaBox[0 0 300 300]",
+        "/Rotate 90",
+        "/CropBox[18 18 594 774]/Rotate 270/Resources<<>>",
+        "/CropBox[1000 1000 1100 1100]",
+        "/UserUnit 2",
+    ] {
+        let pages = READER.read(&pdf_of(&three_pages(&format!("/Count 3{settings}"))));
+        assert_eq!(pages.map(|pages| pages.len()), Ok(3), "{settings}");
+        let pages = READER.read(&pdf_of(&three_pages(&format!("/Count 2{settings}"))));
+        assert_eq!(pages.err(), Some(PdfError::Unreadable), "{settings}");
+        // The settings stand in a list inside the list.
+        let mut objects = three_pages("");
+        objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 3>>".to_string();
+        objects.push(format!(
+            "<</Type/Pages/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 2{settings}>>"
+        ));
+        let pages = READER.read(&pdf_of(&objects));
+        assert_eq!(pages.map(|pages| pages.len()), Ok(3), "{settings}");
+    }
+}
+
+#[test]
+fn refuses_a_list_of_pages_that_leads_back_to_itself() {
+    // PDFium gives the first page three times.
+    let mut objects = three_pages("");
+    objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 3>>".to_string();
+    objects.push("<</Type/Pages/Parent 2 0 R/Kids[2 0 R]/Count 2>>".to_string());
+    let result = READER.read(&pdf_of(&objects));
+    assert_eq!(result.err(), Some(PdfError::Unreadable));
+}
+
+#[test]
+fn reads_every_page_if_the_file_gives_no_useful_number_of_pages() {
+    for count in ["", "/Count 0", "/Count -1", "/Count/x"] {
+        let pages = READER.read(&pdf_of(&three_pages(count)));
+        assert_eq!(pages.map(|pages| pages.len()), Ok(3), "{count}");
+    }
+}
+
 /// Every PDF that the app can open among the test documents.
 fn documents() -> Vec<(String, Vec<u8>)> {
     let mut documents = Vec::new();
