@@ -367,7 +367,7 @@ fn has_bullet(line: &Line) -> bool {
 
 /// Finds a bullet, a dash, or a label such as "2." or "(b)" at the start of a line. There may be no
 /// space after it.
-fn starts_item(line: &Line) -> bool {
+pub fn starts_item(line: &Line) -> bool {
     let first = first_word(line);
     let rest = first.trim_start_matches(|c: char| c.is_ascii_digit() || "(-‐‑–—−*+>.)".contains(c));
     let has_mark = rest.len() < first.len();

@@ -120,6 +120,7 @@ fn is_about_medicine(text: &str) -> bool {
     let line = TextLine {
         text: text.to_string(),
         columns: Vec::new(),
+        goes_on: false,
     };
     let values = find_values(&[line]).remove(0);
     let has = |kind: ValueKind| values.iter().any(|value| value.kind == kind);

@@ -30,6 +30,9 @@ pub struct TextLine {
     pub text: String,
     /// Where a new column starts, in bytes. A row of a table is one line with several columns.
     pub columns: Vec<usize>,
+    /// The layout shows that the last column goes on at the start of the next line, because it had no
+    /// room for the next word. False means that it is not known.
+    pub goes_on: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,36 +63,51 @@ pub struct FoundValue {
     is_limit: bool,
 }
 
-/// One column of one line. Most lines have one cell.
-struct Cell<'a> {
-    text: &'a str,
-    line: usize,
-    /// Where the cell starts in its line.
-    start: usize,
+/// One column of one line, with the lines that it goes on. Most lines have one cell.
+struct Cell {
+    text: String,
+    parts: Vec<Part>,
     values: Vec<FoundValue>,
+}
+
+/// The part of a cell on one line.
+struct Part {
+    line: usize,
+    /// Where the part starts in its line.
+    start: usize,
+    /// Where the part is in the text of the cell.
+    range: Range<usize>,
+}
+
+impl Cell {
+    fn last_part(&self) -> &Part {
+        &self.parts[self.parts.len() - 1]
+    }
 }
 
 /// Finds the values in each line of a whole document.
 ///
 /// A value that seems to go on in the next column or on the next line is unclear in both places. It
-/// has no explanation, because the two texts may not belong together.
+/// has no explanation, because the two texts may not belong together. If the layout shows that they
+/// do, both parts have the explanation of the whole value.
 pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
     let mut cells = cells(lines);
-    let texts: Vec<_> = cells.iter().map(|cell| plain_dates(cell.text)).collect();
+    let texts: Vec<_> = cells.iter().map(|cell| plain_dates(&cell.text)).collect();
     let dates = DateOrder::of_document(&texts.join("\n"));
     for cell in &mut cells {
-        cell.values = find_in(cell.text, dates);
+        cell.values = find_in(&cell.text, dates);
     }
 
-    let mut doubts = terms_below_open_columns(&cells);
+    let rows = rows(&cells, lines.len());
+    let mut doubts = terms_below_open_columns(&cells, &rows);
     let mut results = Vec::new();
-    for (first, second) in neighbors(&cells) {
+    for (first, second) in neighbors(&cells, &rows) {
         match compare(&cells[first], &cells[second], dates) {
             Together::Doubts(in_first, in_second) => {
                 doubts.extend(in_first.into_iter().map(|doubt| (first, doubt)));
                 doubts.extend(in_second.into_iter().map(|doubt| (second, doubt)));
             }
-            Together::ResultAndUnit(value) => results.push((cells[first].line, value)),
+            Together::ResultAndUnit(value) => results.push((cells[second].parts[0].line, value)),
         }
     }
     for (cell, (range, kind)) in doubts {
@@ -101,10 +119,10 @@ pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
 
     let mut found: Vec<Vec<FoundValue>> = lines.iter().map(|_| Vec::new()).collect();
     for cell in cells {
-        found[cell.line].extend(cell.values.into_iter().map(|mut value| {
-            value.range = value.range.start + cell.start..value.range.end + cell.start;
-            value
-        }));
+        for part in &cell.parts {
+            let values = cell.values.iter();
+            found[part.line].extend(values.filter_map(|value| value_in(value, part, &cell.text)));
+        }
     }
     for (line, result) in results {
         let is_clear = |value: &FoundValue| value.explanation != Explanation::Unclear;
@@ -125,16 +143,46 @@ pub fn find_values(lines: &[TextLine]) -> Vec<Vec<FoundValue>> {
     found
 }
 
-fn cells(lines: &[TextLine]) -> Vec<Cell<'_>> {
-    let mut cells = Vec::new();
+/// The part of a value on one line. A bracket alone is not one.
+fn value_in(value: &FoundValue, part: &Part, text: &str) -> Option<FoundValue> {
+    let start = value.range.start.max(part.range.start);
+    let end = value.range.end.min(part.range.end);
+    if start >= end || !text[start..end].contains(char::is_alphanumeric) {
+        return None;
+    }
+    let in_line = |place: usize| place - part.range.start + part.start;
+    Some(FoundValue {
+        range: in_line(start)..in_line(end),
+        ..value.clone()
+    })
+}
+
+fn cells(lines: &[TextLine]) -> Vec<Cell> {
+    let mut cells: Vec<Cell> = Vec::new();
     for (number, line) in lines.iter().enumerate() {
         let starts = std::iter::once(0).chain(line.columns.iter().copied());
         let ends = line.columns.iter().copied().chain([line.text.len()]);
         for (start, end) in starts.zip(ends) {
+            let text = line.text[start..end].trim_end();
+            let is_rest = start == 0 && number > 0 && goes_on(&lines[number - 1], line);
+            if let Some(cell) = cells.last_mut().filter(|_| is_rest) {
+                cell.text.push(' ');
+                let range = cell.text.len()..cell.text.len() + text.len();
+                cell.text.push_str(text);
+                cell.parts.push(Part {
+                    line: number,
+                    start,
+                    range,
+                });
+                continue;
+            }
             cells.push(Cell {
-                text: line.text[start..end].trim_end(),
-                line: number,
-                start,
+                text: text.to_string(),
+                parts: vec![Part {
+                    line: number,
+                    start,
+                    range: 0..text.len(),
+                }],
                 values: Vec::new(),
             });
         }
@@ -142,28 +190,47 @@ fn cells(lines: &[TextLine]) -> Vec<Cell<'_>> {
     cells
 }
 
+/// After "mL/" and "twice-", nothing shows if the text had a space there.
+fn goes_on(line: &TextLine, next: &TextLine) -> bool {
+    let is_unsafe = |line: &TextLine| line.text.contains(is_unsafe_character);
+    line.goes_on
+        && !line
+            .text
+            .trim_end()
+            .ends_with(['-', '‐', '‑', '–', '—', '/'])
+        && !is_unsafe(line)
+        && !is_unsafe(next)
+}
+
+/// The cells of each line. A cell that goes on is in more than one.
+fn rows(cells: &[Cell], lines: usize) -> Vec<Vec<usize>> {
+    let mut rows = vec![Vec::new(); lines];
+    for (index, cell) in cells.iter().enumerate() {
+        for part in &cell.parts {
+            rows[part.line].push(index);
+        }
+    }
+    rows
+}
+
 /// Pairs of cells where a value could go on: one after the other, and the same column of the next
 /// line. A line without words does not count, such as the check box beside an instruction with two
 /// lines.
-fn neighbors(cells: &[Cell]) -> Vec<(usize, usize)> {
+fn neighbors(cells: &[Cell], rows: &[Vec<usize>]) -> Vec<(usize, usize)> {
     let mut pairs: Vec<(usize, usize)> = (1..cells.len()).map(|cell| (cell - 1, cell)).collect();
-    let mut start = 0;
-    let mut above = 0..0;
-    for line in cells.chunk_by(|a, b| a.line == b.line) {
-        let here = start..start + line.len();
-        start = here.end;
-        if !line
-            .iter()
-            .any(|cell| cell.text.contains(char::is_alphanumeric))
-        {
+    let mut above: &[usize] = &[];
+    for here in rows {
+        let mut texts = here.iter().map(|cell| &cells[*cell].text);
+        if !texts.any(|text| text.contains(char::is_alphanumeric)) {
             continue;
         }
-        if !above.is_empty() {
-            pairs.push((above.end - 1, here.start));
-            pairs.extend(above.zip(here.clone()));
+        if let (Some(last), Some(first)) = (above.last(), here.first()) {
+            pairs.push((*last, *first));
+            pairs.extend(above.iter().copied().zip(here.iter().copied()));
         }
         above = here;
     }
+    pairs.retain(|(first, second)| first != second);
     pairs.sort_unstable();
     pairs.dedup();
     pairs
@@ -175,24 +242,31 @@ const FARTHEST_REST: usize = 3;
 /// "Twice" can end the middle column of one line, and "daily" can be the only text of a line below.
 /// Nothing shows which column "daily" belongs to, so it is unclear at the start of any column. The
 /// PDF can store other short cells between the two, such as "PO" or the number of refills.
-fn terms_below_open_columns(cells: &[Cell]) -> Vec<(usize, Place)> {
+fn terms_below_open_columns(cells: &[Cell], rows: &[Vec<usize>]) -> Vec<(usize, Place)> {
     let mut doubts = Vec::new();
     let mut lines_left = 0;
-    let mut first = 0;
-    for line in cells.chunk_by(|a, b| a.line == b.line) {
+    for (line, row) in rows.iter().enumerate() {
         let mut has_rest = false;
-        for (index, cell) in (first..).zip(line) {
-            let term = cell.values.first().filter(|value| {
-                lines_left > 0 && value.kind == ValueKind::Term && value.range.start == 0
-            });
-            if let Some(term) = term {
-                doubts.push((index, (term.range.clone(), term.kind)));
-                has_rest |= HAS_PERIOD.is_match(&cell.text[term.range.clone()]);
+        let mut words = 0;
+        for index in row {
+            let cell = &cells[*index];
+            let parts = cell.parts.iter().filter(|part| part.line == line);
+            for part in parts {
+                words += cell.text[part.range.clone()].split(' ').count();
+                let term = cell.values.iter().find(|value| {
+                    lines_left > 0
+                        && value.kind == ValueKind::Term
+                        && value.range.start == part.range.start
+                });
+                if let Some(term) = term {
+                    doubts.push((*index, (term.range.clone(), term.kind)));
+                    has_rest |= HAS_PERIOD.is_match(&cell.text[term.range.clone()]);
+                }
             }
         }
-        first += line.len();
-        let words: usize = line.iter().map(|cell| cell.text.split(' ').count()).sum();
-        lines_left = if line.iter().any(needs_more) {
+        let mut ends = row.iter().map(|index| &cells[*index]);
+        let is_open = ends.any(|cell| cell.last_part().line == line && needs_more(cell));
+        lines_left = if is_open {
             FARTHEST_REST
         } else if has_rest || words > 2 {
             0
@@ -227,11 +301,11 @@ type Place = (Range<usize>, ValueKind);
 
 fn compare(first: &Cell, second: &Cell, dates: Option<DateOrder>) -> Together {
     let (mut in_first, mut in_second) = (Vec::new(), Vec::new());
-    if NEW_ITEM.is_match(second.text) {
+    if NEW_ITEM.is_match(&second.text) {
         return Together::Doubts(in_first, in_second);
     }
-    let continues = CONTINUES.is_match(second.text);
-    for space in spaces_between(first.text, second.text) {
+    let continues = CONTINUES.is_match(&second.text);
+    for space in spaces_between(&first.text, &second.text) {
         let joined = format!("{}{space}{}", first.text, second.text);
         let (end, start) = (first.text.len(), first.text.len() + space.len());
         // The comma in "on 03/16/2026," and "10:00 AM" ends a phrase. It is not in a number.
@@ -246,10 +320,13 @@ fn compare(first: &Cell, second: &Cell, dates: Option<DateOrder>) -> Together {
         for value in find_in(&joined, dates) {
             let range = value.range.clone();
             if range.start < end && range.end > start {
-                if is_result_and_unit(&value, &joined, second.text) {
+                if is_result_and_unit(&value, &joined, &second.text) {
                     // In a column of its own, "L" is the flag for a low result.
-                    if first.line == second.line && second.text != "L" {
-                        let in_line = first.start + range.start..second.start + range.end - start;
+                    let (last, next) = (first.last_part(), &second.parts[0]);
+                    let is_in_line = last.line == next.line && last.range.start <= range.start;
+                    if is_in_line && second.text != "L" {
+                        let from = last.start + range.start - last.range.start;
+                        let in_line = from..next.start + range.end - start;
                         return Together::ResultAndUnit(FoundValue {
                             range: in_line,
                             ..value

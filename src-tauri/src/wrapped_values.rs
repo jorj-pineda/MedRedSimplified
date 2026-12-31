@@ -1,6 +1,117 @@
 //! Tells whether a text goes on at the start of the next line, as a paragraph or a cell of a table
 //! does when it has no room left.
 
+use extraction::{Bounds, Line, Page, Token, UNKNOWN_CHARACTER};
+
+use crate::page_view::{is_next_word, is_on_page};
+use crate::segments::starts_item;
+
+/// The distance between two lines of a paragraph, compared with the height of the text.
+const LINE_DISTANCES: std::ops::Range<f32> = 0.8..1.6;
+
+/// The width of a space, compared with the height of the text.
+const SPACE: f32 = 0.25;
+
+/// How far apart the left edges of two lines of a paragraph can be, compared with the height of the
+/// text.
+const LEFT_EDGES: f32 = 0.15;
+
+/// Fewer lines do not show how wide a paragraph or a column is.
+const LEAST_LINES: usize = 3;
+
+/// The words of a line without a column between them.
+struct Cell<'a> {
+    tokens: &'a [Token],
+    /// Where its other lines can start: at a bullet or a number such as "1.", or at the text after it.
+    lefts: Vec<f32>,
+}
+
+/// Returns for each line whether its last column goes on at the start of the next line. The next word
+/// must have had no room, because an author can also put two texts below each other.
+pub fn find(page: &Page) -> Vec<bool> {
+    let cells: Vec<Vec<Cell>> = page.lines.iter().map(|line| cells(page, line)).collect();
+    let goes_on = |line: usize| {
+        let below = cells.get(line + 1).and_then(|cells| cells.first());
+        let (Some(above), Some(below)) = (cells[line].last(), below) else {
+            return false;
+        };
+        is_same_text(above, below) && !has_room(page, &cells, above, below)
+    };
+    (0..cells.len()).map(goes_on).collect()
+}
+
+/// Returns nothing for a line that does not run from left to right.
+fn cells<'a>(page: &Page, line: &'a Line) -> Vec<Cell<'a>> {
+    if line.quarter_turns != 0 || !line.tokens.iter().all(|token| is_on_page(page, token)) {
+        return Vec::new();
+    }
+    let columns = line
+        .tokens
+        .chunk_by(|before, next| is_next_word(line, &before.bounds, &next.bounds));
+    let cell = |(index, tokens): (usize, &'a [Token])| {
+        let texts = if index == 0 && starts_item(line) {
+            2
+        } else {
+            1
+        };
+        let starts = tokens.iter().take(texts);
+        Cell {
+            tokens,
+            lefts: starts.map(|token| token.bounds.left).collect(),
+        }
+    };
+    columns.enumerate().map(cell).collect()
+}
+
+fn is_same_text(above: &Cell, below: &Cell) -> bool {
+    let mut tokens = above.tokens.iter().chain(below.tokens);
+    if tokens.any(|token| token.may_be_apart || token.text.contains(UNKNOWN_CHARACTER)) {
+        return false;
+    }
+    let (last, first) = (end(above), &below.tokens[0]);
+    let size = height(&first.bounds);
+    let distance = (last.bounds.bottom - first.bounds.bottom) / size;
+    // A capital letter or a number can start another item.
+    first.text.starts_with(char::is_lowercase)
+        && (height(&last.bounds) / size - 1.0).abs() < 0.05
+        && LINE_DISTANCES.contains(&distance)
+        && starts_at(above, first.bounds.left, size)
+}
+
+/// Whether the first word below had room after the last one above. The next column on the right ends
+/// the room, and so does the longest line that starts at the same place.
+fn has_room(page: &Page, cells: &[Vec<Cell>], above: &Cell, below: &Cell) -> bool {
+    let (last, first) = (end(above).bounds, below.tokens[0].bounds);
+    let size = height(&first);
+    let needed = last.right + SPACE * size + first.right - first.left;
+    let is_beside = |other: &Bounds| {
+        other.left > last.right && other.bottom < last.top && last.bottom < other.top
+    };
+    let mut tokens = page.lines.iter().flat_map(|line| &line.tokens);
+    if tokens.any(|token| is_beside(&token.bounds) && token.bounds.left < needed) {
+        return false;
+    }
+    let same_start = cells.iter().flatten().filter(|cell| {
+        let mut lefts = cell.lefts.iter();
+        lefts.any(|left| starts_at(above, *left, size))
+    });
+    let ends: Vec<f32> = same_start.map(|cell| end(cell).bounds.right).collect();
+    ends.len() < LEAST_LINES || ends.iter().any(|end| *end >= needed)
+}
+
+fn starts_at(cell: &Cell, left: f32, size: f32) -> bool {
+    let mut lefts = cell.lefts.iter();
+    lefts.any(|other| (other - left).abs() < LEFT_EDGES * size)
+}
+
+fn end<'a>(cell: &Cell<'a>) -> &'a Token {
+    &cell.tokens[cell.tokens.len() - 1]
+}
+
+fn height(bounds: &Bounds) -> f32 {
+    bounds.top - bounds.bottom
+}
+
 #[cfg(test)]
 mod tests {
     use extraction::{Bounds, Line, Page, Token};
@@ -85,7 +196,12 @@ mod tests {
         for (first, second, parts, explanation) in [
             ("Take ½ tablet (5", "mg) at night", ["5", "mg"], ""),
             ("Take metformin 1,000", "mg tablet", ["1,000", "mg"], ""),
-            ("Your sugar over 3", "months.", ["3", "months"], ""),
+            (
+                "Take 1 tablet every",
+                "other day",
+                ["every", "other day"],
+                "un día sí y un día no",
+            ),
             (
                 "Before, you took 1 tablet once a",
                 "day.",
@@ -102,7 +218,7 @@ mod tests {
                 "Take 1 tablet by mouth 2 (two)",
                 "times daily with meals",
                 ["2 (two)", "times daily"],
-                "dos veces al día",
+                "2 veces al día",
             ),
         ] {
             let expected = parts.map(|part| (part.to_string(), explanation.to_string()));
@@ -123,6 +239,17 @@ mod tests {
         ]));
         assert_eq!(found[1].last().unwrap(), &("5".into(), String::new()));
         assert_eq!(found[2], [("mg".to_string(), String::new())]);
+    }
+
+    #[test]
+    fn a_value_can_wrap_twice() {
+        let found = values(page(&[
+            (100.0, 0.0, "Kidneys 58"),
+            (100.0, 1.0, "mL/min/1.73"),
+            (100.0, 2.0, "m² today"),
+        ]));
+        let expected = ["58", "mL/min/1.73", "m²"].map(|part| (part.to_string(), String::new()));
+        assert_eq!(found.concat(), expected);
     }
 
     /// Only a line without room for the next word shows why the text goes on below.
