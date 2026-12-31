@@ -218,10 +218,10 @@ mod tests {
                 "una vez al día",
             ),
             (
-                "Take 1 tablet twice",
-                "a day with food",
-                ["twice", "a day"],
-                "dos veces al día",
+                "Take 1 tablet every 6 hours as",
+                "needed for pain",
+                ["every 6 hours as", "needed"],
+                "cada 6 horas, solo si lo necesita",
             ),
             (
                 "Take 1 tablet by mouth 2 (two)",
@@ -261,18 +261,32 @@ mod tests {
         assert_eq!(found.concat(), expected);
     }
 
-    /// "Daily weights" can be the next order, and "once" is already a whole one.
+    /// The first line can be a whole order, so the next one can be another order.
     #[test]
-    fn a_frequency_can_start_another_order() {
-        for second in ["daily weights", "weekly labs", "nightly checks"] {
-            let found = in_paragraph("give aspirin 325 mg once", second);
+    fn a_whole_order_does_not_go_on() {
+        for (first, second) in [
+            ("give aspirin 325 mg once", "daily weights"),
+            ("give aspirin 325 mg once", "weekly labs"),
+            ("give aspirin 325 mg once", "a week later repeat CBC"),
+            ("give aspirin 325 mg once", "a day later check BP"),
+            ("call the clinic twice", "a day later rest"),
+        ] {
+            let found = in_paragraph(first, second);
             assert!(are_unclear(&found), "{found:?}");
+        }
+        for (second, explanation) in [
+            ("as needed oxygen", "solo si lo necesita"),
+            ("every 4 hours vitals", "cada 4 horas"),
+        ] {
+            let found = in_paragraph("take 1 tablet daily", second);
+            let explanations = found.map(|value| value.1);
+            assert_eq!(explanations, ["todos los días", explanation]);
         }
         // The other lines are far shorter, so they do not show where the text ends.
         let found = values(page(&[
             (100.0, 0.0, "Plan"),
-            (100.0, 1.0, "Take 1 tablet twice"),
-            (100.0, 2.0, "a day"),
+            (100.0, 1.0, "Take 1 tablet once a"),
+            (100.0, 2.0, "day"),
         ]));
         assert!(
             are_unclear(&found[1][1..]) && are_unclear(&found[2]),
@@ -313,8 +327,8 @@ mod tests {
     fn a_short_line_does_not_go_on() {
         let found = values(page(&[
             (100.0, 0.0, "This line shows how wide the paragraph is"),
-            (100.0, 1.0, "Take 1 tablet twice"),
-            (100.0, 2.0, "a day"),
+            (100.0, 1.0, "Take 1 tablet once a"),
+            (100.0, 2.0, "day"),
         ]));
         assert!(
             are_unclear(&found[1][1..]) && are_unclear(&found[2]),
@@ -322,8 +336,8 @@ mod tests {
         );
         // Two lines alone do not show how wide the paragraph is.
         let found = values(page(&[
-            (100.0, 1.0, "Take 1 tablet twice"),
-            (100.0, 2.0, "a day"),
+            (100.0, 1.0, "Take 1 tablet once a"),
+            (100.0, 2.0, "day"),
         ]));
         assert!(
             are_unclear(&found[0][1..]) && are_unclear(&found[1]),
@@ -335,7 +349,7 @@ mod tests {
     fn a_line_in_another_place_does_not_go_on() {
         let above = [
             (100.0, 0.0, "xxxxxxxxxxxxxxxxxxx"),
-            (100.0, 1.0, "Take 1 tablet twice"),
+            (100.0, 1.0, "Take 1 tablet once a"),
         ];
         // Another column, a wider space, the same line, and a line above.
         for (left, row) in [
@@ -345,7 +359,7 @@ mod tests {
             (100.0, 0.5),
             (300.0, 1.0),
         ] {
-            let found = values(page(&[above[0], above[1], (left, row, "a day")]));
+            let found = values(page(&[above[0], above[1], (left, row, "day")]));
             assert!(
                 are_unclear(&found[1][1..]) && are_unclear(&found[2]),
                 "{left} {row}: {found:?}"
@@ -357,13 +371,13 @@ mod tests {
     fn text_with_a_mark_or_another_size_does_not_go_on() {
         let lines = [
             (100.0, 0.0, "xxxxxxxxxxxxxxxxxxx"),
-            (100.0, 1.0, "Take 1 tablet twice"),
-            (100.0, 2.0, "a day"),
+            (100.0, 1.0, "Take 1 tablet once a"),
+            (100.0, 2.0, "day with food"),
         ];
         let change: [fn(&mut Page); 6] = [
-            |page| page.unread = vec![page.lines[1].tokens[3].bounds],
+            |page| page.unread = vec![page.lines[1].tokens[4].bounds],
             |page| page.unread = vec![page.lines[2].tokens[1].bounds],
-            |page| page.lines[1].tokens[3].may_be_apart = true,
+            |page| page.lines[1].tokens[4].may_be_apart = true,
             |page| page.lines[2].tokens[0].may_be_apart = true,
             |page| page.lines[2].tokens[0].bounds.top += 2.0,
             |page| page.lines[2].quarter_turns = 1,

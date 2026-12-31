@@ -347,6 +347,14 @@ fn keeps_a_mixed_number_with_a_smaller_fraction() {
             "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf ( tablets daily) Tj ET"
         ));
         assert_eq!(text_of(&read(&pdf)), ["Take 1 1/2 tablets daily"], "{size}");
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+        ));
+        assert_eq!(
+            text_of(&read(&pdf)),
+            ["Take 1 1/2", "tablets daily"],
+            "{size}"
+        );
     }
 }
 
