@@ -46,6 +46,20 @@ const REACH: f32 = 2.0;
 /// A piece of a line is visible if more than this part of it is. Its dashes can be far apart.
 const SHOWN: f32 = 0.1;
 
+/// A plain round shape can be a logo from this height or width. A smaller one can be a filled
+/// circle of a form. In points.
+const LOGO_SIZE: f32 = 20.0;
+const MOST_LOGO_SIZE: f32 = 100.0;
+
+/// A logo is at least this many times as high as the text beside it. A mark for one line is smaller.
+const LOGO_RATIO: f32 = 2.5;
+
+/// This part of the way from the middle of a round shape to its sides has no other color.
+const ALWAYS_FILLED: f32 = 0.75;
+
+/// The edge of a shape can be this many pixels wide.
+const EDGE: usize = 3;
+
 /// A page with more areas counts as one unread area.
 pub const MOST_AREAS: usize = 100;
 
@@ -181,6 +195,80 @@ impl Drawing {
         let is_on_page =
             (0.0..self.width as f32).contains(&column) && (0.0..self.height as f32).contains(&row);
         is_on_page.then(|| row as usize * self.width + column as usize)
+    }
+
+    /// Whether an area shows only one filled shape without corners, in one color. No letter looks like
+    /// that: a letter has a corner, a gap, or a hole. A black box does not count, because it can
+    /// cover something.
+    fn is_plain_round_shape(&self, area: Bounds) -> bool {
+        let (width, height) = (area.right - area.left, area.top - area.bottom);
+        let (short, long) = (width.min(height), width.max(height));
+        // A very large page has fewer pixels, so small words can be missing in them.
+        if self.scale < SCALE {
+            return false;
+        }
+        if short < LOGO_SIZE || long > MOST_LOGO_SIZE || short < 0.6 * long {
+            return false;
+        }
+        let [columns, rows] = self.pixels(area, 1.0);
+        let color = |x: usize, y: usize| self.colors[y * self.width + x];
+        let paper = color(columns.start, rows.start);
+        let Some(filled) = self.color_at(center(area)) else {
+            return false;
+        };
+        if difference(paper, filled) <= INK {
+            return false;
+        }
+        let (wide, high) = (columns.len(), rows.len());
+        let at = |x: usize, y: usize| color(columns.start + x, rows.start + y);
+        // Where the shape starts and ends in each row and each column.
+        let ends = |count: usize, is_ink: &dyn Fn(usize) -> bool| {
+            let first = (0..count).find(|at| is_ink(*at))?;
+            let last = (0..count).rfind(|at| is_ink(*at))?;
+            Some((first, last))
+        };
+        // Where two shapes of the same color meet, the drawn color can be off by one.
+        let is_paper = |x: usize, y: usize| difference(at(x, y), paper) <= 1;
+        let of_rows: Vec<_> = (0..high)
+            .map(|y| ends(wide, &|x| !is_paper(x, y)))
+            .collect();
+        let of_columns: Vec<_> = (0..wide)
+            .map(|x| ends(high, &|y| !is_paper(x, y)))
+            .collect();
+        let is_inside = |ends: Option<(usize, usize)>, at: usize| {
+            ends.is_some_and(|(first, last)| (first..=last).contains(&at))
+        };
+        let is_edge = |ends: Option<(usize, usize)>, at: usize| {
+            is_inside(ends, at)
+                && ends.is_some_and(|(first, last)| at < first + EDGE || at + EDGE > last)
+        };
+        // Two circles that overlap leave a notch. It can cut into the rows or into the columns.
+        let (mut are_rows_filled, mut are_columns_filled) = (true, true);
+        let mut filled_pixels = 0;
+        for y in 0..high {
+            for x in 0..wide {
+                if difference(at(x, y), filled) <= 1 {
+                    filled_pixels += 1;
+                    continue;
+                }
+                let part = |at: usize, count: usize| (2 * at + 1) as f32 / count as f32 - 1.0;
+                if part(x, wide).hypot(part(y, high)) < ALWAYS_FILLED {
+                    return false;
+                }
+                let (row, column) = (of_rows[y], of_columns[x]);
+                if !is_edge(row, x) && !is_edge(column, y) {
+                    are_rows_filled &= !is_inside(row, x);
+                    are_columns_filled &= !is_inside(column, y);
+                }
+            }
+        }
+        let corner = (short * self.scale / 10.0) as usize;
+        let has_corner = [corner, high - 1 - corner]
+            .into_iter()
+            .any(|y| !is_paper(corner, y) || !is_paper(wide - 1 - corner, y));
+        // A circle fills 79% of the box around it, and a box with round corners fills more.
+        let is_round = !has_corner && (filled_pixels as f32) < 0.9 * (wide * high) as f32;
+        is_round && (are_rows_filled || are_columns_filled)
     }
 
     /// Whether a person can see this line. It is visible if the page looks different without it. The
@@ -527,7 +615,7 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
     for token in tokens() {
         drawing.erase(token.bounds, 1.5);
     }
-    let unexplained = drawing.areas();
+    let mut unexplained = drawing.areas();
     // Without any text that a person can read, the whole page is unread.
     let is_readable = |(token, is_missing): (&Token, &bool)| {
         let is_known = |value| value != UNKNOWN_CHARACTER;
@@ -541,8 +629,35 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
     if shows_something && !all.any(is_readable) {
         return None;
     }
+    if let Some(logo) = find_logo(&drawing, &unexplained, tokens()) {
+        unexplained.remove(logo);
+    }
     areas.extend(unexplained);
     (areas.len() <= MOST_AREAS).then_some(areas)
+}
+
+/// The logo of a page, if it cannot say anything: one plain round shape at the top of the page. It
+/// reaches above all text, and it is much larger than the text beside it. Any other drawing can be a
+/// word or a mark, and two such shapes can be marks too.
+fn find_logo<'a>(
+    drawing: &Drawing,
+    areas: &[Bounds],
+    tokens: impl Iterator<Item = &'a Token>,
+) -> Option<usize> {
+    let is_plain = |(_, area): &(usize, &Bounds)| drawing.is_plain_round_shape(**area);
+    let mut plain = areas.iter().enumerate().filter(is_plain);
+    let (at, logo) = plain.next()?;
+    let is_at_top = logo.bottom > 0.8 * drawing.page.top;
+    if plain.next().is_some() || !is_at_top {
+        return None;
+    }
+    let mut words = tokens.map(|token| token.bounds);
+    let is_above = words.all(|word| {
+        let is_beside = word.top > logo.bottom;
+        let height = word.top - word.bottom;
+        word.top < logo.top && !(is_beside && LOGO_RATIO * height > logo.top - logo.bottom)
+    });
+    is_above.then_some(at)
 }
 
 /// The borders of boxes and tables, and lines to write on. They run along the text, which can be
