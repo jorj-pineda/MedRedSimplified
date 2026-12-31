@@ -1160,3 +1160,30 @@ fn a_name_is_not_part_of_the_dose_or_the_frequency() {
         ("Walk 10 1/2 minutes", &[("10 1/2", "")]),
     ]);
 }
+
+#[test]
+fn keeps_the_numbers_of_two_columns_apart() {
+    for (row, numbers) in [
+        ("1 | ½", ["1", "½"]),
+        ("Trazodone | 1 | ½", ["1", "½"]),
+        ("½ | -2", ["½", "-2"]),
+        ("1 | ¼ mg", ["1", "¼ mg"]),
+        ("5 | – 3", ["5", "– 3"]),
+    ] {
+        let found = table(&[row]).concat();
+        for number in numbers {
+            assert!(
+                found.contains(&(number.to_string(), true)),
+                "{row}: {found:?}"
+            );
+        }
+    }
+    for (row, result) in [
+        ("4.21 | 10^6/uL", "4.21 10^6/uL"),
+        ("104 | mg/dL", "104 mg/dL"),
+        ("5 | %", "5 %"),
+        ("5 | /uL", "5 /uL"),
+    ] {
+        assert_eq!(table(&[row]).concat(), [(result.to_string(), false)]);
+    }
+}
