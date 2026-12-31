@@ -1187,7 +1187,8 @@ endstream endobj
         assert_eq!(error("letter", &pdf), None);
         let not_a_pdf = Some(OpenError::NotAPdf);
         assert_eq!(error("text.pdf", b"Take 5 mg daily"), not_a_pdf);
-        assert_eq!(error("picture.pdf", b"\x89PNG\r\n\x1a\n"), not_a_pdf);
+        let picture = std::fs::read(fixture("scans/lab-report-1-noisy.png")).unwrap();
+        assert_eq!(error("picture.pdf", &picture), not_a_pdf);
         assert_eq!(error("empty.pdf", b""), not_a_pdf);
         assert_eq!(error("half.pdf", &pdf[..pdf.len() / 2]), not_a_pdf);
     }
