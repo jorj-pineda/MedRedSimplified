@@ -94,6 +94,9 @@ pub static UNIT_AFTER_VALUE: Pattern = LazyLock::new(|| {
     )
 });
 
+/// A number below zero, such as "−2.5".
+pub static NEGATIVE_NUMBER: Pattern = LazyLock::new(|| pattern(r"(?:^|[ (])[-‐‑–—−]\.?[\d½¼¾⅓⅔]"));
+
 /// "Units/hr" and "U/kg/hr" are how often, in English words. The glossary does not explain them.
 pub static UNITS_PER_TIME: Pattern = LazyLock::new(|| {
     pattern(r"(?:\b|\d)(?:units?|U)(?: ?/ ?[a-z]+)? ?/ ?(?:\d+ ?)?(?:min(?:ute)?|hr|h|hour)s?\b")
