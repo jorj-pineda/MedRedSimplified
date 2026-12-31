@@ -355,6 +355,14 @@ fn keeps_a_mixed_number_with_a_smaller_fraction() {
             ["Take 1 1/2", "tablets daily"],
             "{size}"
         );
+        // Nothing else on the line, or a smaller name beside it.
+        for (name, expected) in [("", "1 1/2"), ("Warfarin ", "Warfarin 1 1/2")] {
+            let pdf = small_pdf(&format!(
+                "BT /F1 10 Tf 54 700 Td ({name}) Tj /F1 12 Tf (1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+            ));
+            let lines = text_of(&read(&pdf));
+            assert_eq!(lines, [expected, "tablets daily"], "{size}");
+        }
     }
 }
 

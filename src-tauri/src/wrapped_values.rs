@@ -270,6 +270,9 @@ mod tests {
             ("give aspirin 325 mg once", "a week later repeat CBC"),
             ("give aspirin 325 mg once", "a day later check BP"),
             ("call the clinic twice", "a day later rest"),
+            ("take 1 tablet of each", "morning labs at 8 AM"),
+            ("apply 1 drop to each", "night shield required"),
+            ("repeat 10 times each", "day 2: add stairs"),
         ] {
             let found = in_paragraph(first, second);
             assert!(are_unclear(&found), "{found:?}");
