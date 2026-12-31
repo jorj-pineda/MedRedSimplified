@@ -1685,6 +1685,7 @@ fn leaves_negative_numbers_in_the_original() {
         "Your base excess was –5 mmol/L.",
         "Your T-score was −2.5 (−3.1 before).",
         "−½ point",
+        "Your base excess was − 5 mmol/L.",
         "The change was (-.5).",
     ] {
         assert_eq!(
