@@ -297,6 +297,166 @@ fn keeps_digits_raised_if_pdfium_ends_the_line_before_them() {
     assert_eq!(text_of(&read(&pdf)), ["1", "1 mg"]);
 }
 
+/// A large number, and smaller text beside it.
+fn beside_a_large_number(text: &str, unit: &str, gap: f32, rise: f32) -> String {
+    // A digit of Helvetica is 0.556 of its size wide, and a slash 0.278.
+    let width = |c: char| if c == '/' { 0.278 } else { 0.556 };
+    let start = 54.0 + 0.556 * 14.0 + gap;
+    let end = start + 8.0 * text.chars().map(width).sum::<f32>();
+    let pdf = small_pdf(&format!(
+        "BT /F1 14 Tf 54 700 Td (1) Tj ET BT /F1 8 Tf {start} {0} Td ({text}) Tj ET BT /F1 8 Tf {end} {0} Td ({unit}) Tj ET",
+        700.0 + rise
+    ));
+    text_of(&read(&pdf)).join("|")
+}
+
+#[test]
+fn keeps_the_number_of_a_step_apart_from_the_dose_beside_it() {
+    for rise in [0.0, 1.0, 3.0, 4.0, 6.0] {
+        for gap in [0.0, 1.0, 3.0, 8.0] {
+            // Without a gap, the page can also show 12 with a smaller 2.
+            let is_unknown = rise < 2.0 && gap < 2.0;
+            for text in ["1", "2", "12"] {
+                let read = beside_a_large_number(text, " mg daily", gap, rise);
+                let expected = [format!("1 {text} mg daily"), format!("1|{text} mg daily")];
+                let is_right = if is_unknown {
+                    read == "\u{FFFD} mg daily"
+                } else {
+                    expected.contains(&read)
+                };
+                assert!(is_right, "{read}, {gap} apart, {rise} up");
+            }
+            // "1 1/2 tablet" would be three times the dose.
+            let read = beside_a_large_number("1/2", " tablet", gap, rise);
+            let expected = if is_unknown {
+                "\u{FFFD}/2 tablet"
+            } else {
+                "1|1/2 tablet"
+            };
+            assert_eq!(read, expected, "{gap} apart, {rise} up");
+        }
+    }
+    // The number of a footnote stays with its word.
+    assert_eq!(beside_a_large_number("2", "", 0.0, 3.0), "1²");
+}
+
+#[test]
+fn keeps_a_mixed_number_with_a_smaller_fraction() {
+    for size in [8, 9, 10] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf ( tablets daily) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), ["Take 1 1/2 tablets daily"], "{size}");
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+        ));
+        assert_eq!(
+            text_of(&read(&pdf)),
+            ["Take 1 1/2", "tablets daily"],
+            "{size}"
+        );
+        // Nothing else on the line, or a smaller name beside it.
+        for (name, expected) in [("", "1 1/2"), ("Warfarin ", "Warfarin 1 1/2")] {
+            let pdf = small_pdf(&format!(
+                "BT /F1 10 Tf 54 700 Td ({name}) Tj /F1 12 Tf (1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+            ));
+            let lines = text_of(&read(&pdf));
+            assert_eq!(lines, [expected, "tablets daily"], "{size}");
+        }
+    }
+}
+
+#[test]
+fn keeps_a_range_that_starts_with_a_smaller_fraction() {
+    for (small, rest) in [
+        ("1/2-", "2 tablets daily"),
+        ("1/2,", " then 2 tablets daily"),
+    ] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 9 Tf ({small}) Tj /F1 12 Tf ({rest}) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), [format!("Take 1 {small}{rest}")]);
+    }
+}
+
+/// A step number starts its line or its column.
+#[test]
+fn a_number_after_words_does_not_count_a_step() {
+    for (before, small, expected) in [
+        ("WBC 5 x 10", "9", "WBC 5 x 10\u{2079} cells"),
+        ("Take 1", "2", "Take 1\u{00B2} cells"),
+    ] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td ({before}) Tj /F1 8 Tf 4 Ts ({small}) Tj /F1 12 Tf 3 Ts ( cells) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), [expected]);
+    }
+    let pdf = small_pdf(
+        "BT /F1 12 Tf 54 700 Td (Plan) Tj ET BT /F1 14 Tf 154 700 Td (1) Tj ET BT /F1 8 Tf 162 704 Td (2 mg) Tj ET",
+    );
+    let text = text_of(&read(&pdf)).join("|");
+    assert!(
+        text.ends_with("1 2 mg") || text.ends_with("1|2 mg"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_value_in_a_column_is_not_a_step() {
+    for (cell, expected) in [
+        (
+            "(1 ) Tj /F1 9 Tf (1/2) Tj ET BT /F1 10 Tf 314 700 Td (daily) Tj",
+            "Warfarin 1 1/2 daily",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 10 Tf 2 Ts ( cells/uL) Tj",
+            "Warfarin 10\u{00B3} cells/uL",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 10 Tf 3 Ts ( cells/uL) Tj",
+            "Warfarin 10\u{00B3} cells/uL",
+        ),
+        (
+            "(1 ) Tj /F1 9 Tf (1/2) Tj /F1 10 Tf ( tablets) Tj",
+            "Warfarin 1 1/2 tablets",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj ET BT /F1 8 Tf 314 702 Td (High) Tj",
+            "Warfarin 10\u{00B3} High",
+        ),
+        (
+            "(10) Tj /F1 8 Tf 4 Ts (3) Tj /F1 9 Tf 3 Ts ( cells/uL) Tj",
+            "Warfarin 10\u{00B3} cells/uL",
+        ),
+    ] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 10 Tf 54 700 Td (Warfarin) Tj ET BT /F1 12 Tf 154 700 Td {cell} ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), [expected]);
+    }
+}
+
+#[test]
+fn a_small_number_does_not_count_a_step() {
+    let pdf = small_pdf(
+        "BT /F1 9 Tf 54 700 Td (1 ) Tj /F1 12 Tf (1/2 tablets) Tj ET BT /F1 9 Tf 54 600 Td (1) Tj /F1 12 Tf (2 mg) Tj ET",
+    );
+    assert_eq!(text_of(&read(&pdf)), ["1 1/2 tablets", "12 mg"]);
+}
+
+#[test]
+fn keeps_an_exponent_before_a_raised_unit() {
+    for rise in ["0", "1.5", "2", "3"] {
+        for unit in ["/L", "/uL", "/mm"] {
+            let pdf = small_pdf(&format!(
+                "BT /F1 12 Tf 54 700 Td (WBC 5 x 10) Tj /F1 8 Tf 4 Ts (9) Tj /F1 12 Tf {rise} Ts ({unit}) Tj ET"
+            ));
+            let lines = text_of(&read(&pdf));
+            assert_eq!(lines, [format!("WBC 5 x 10\u{2079}{unit}")], "{rise} up");
+        }
+    }
+}
+
 #[test]
 fn reads_the_symbols_of_office_fonts() {
     let read_with = |font: &str, symbols: [u32; 3]| {
