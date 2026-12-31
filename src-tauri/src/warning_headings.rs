@@ -47,6 +47,10 @@ const WARNINGS: [&str; 8] = [
 const OTHER_LISTS: &str = "take taking keep continue start stop avoid change do eat drink call ask allowed safe ok yes \
     current active new";
 
+/// A cell with these words is the title of a column of dates, such as "Stop date" in a table of
+/// medicines.
+const DATE_WORDS: &str = "date dates";
+
 /// What a line at the top or the bottom of the page can say.
 const PAGE_WORDS: &str = "page printed";
 
@@ -115,7 +119,7 @@ pub fn find(page: &Page) -> Vec<Bounds> {
 
 /// Whether a few words have a warning, and can be a heading.
 fn has_warning(cell: &Cell) -> bool {
-    if !is_short(cell) {
+    if !is_short(cell) || has_word(&cell.text, DATE_WORDS) {
         return false;
     }
     let text = plain(&cell.text);
@@ -759,6 +763,28 @@ Walk every day",
             let heading = &mut page.lines[0].tokens[0].bounds;
             (heading.bottom, heading.top) = (height, height + 9.0);
             assert_eq!(marked(&page), [""; 0], "{lines}");
+        }
+    }
+
+    #[test]
+    fn does_not_mark_a_column_of_dates() {
+        for drawing in [
+            "\
+Medicine            Dose       When to take      Stop date
+Amoxicillin         500 mg     3 times a day     June 10
+Metformin           500 mg     2 times a day     Keep taking",
+            "\
+Medicine            Take          Start date     Stop date
+Amoxicillin         3 times       June 1         June 10",
+            "\
+Medicine            How to take       Date stopped
+Ibuprofen           As needed         June 1",
+        ] {
+            let mut page = page(drawing);
+            assert_eq!(marked(&page), [""; 0], "{drawing}");
+            let words = page.lines[0].tokens.iter_mut();
+            words.for_each(|word| word.is_bold = true);
+            assert_eq!(marked(&page), [""; 0], "bold: {drawing}");
         }
     }
 
