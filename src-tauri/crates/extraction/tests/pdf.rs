@@ -437,6 +437,14 @@ fn a_value_in_a_column_is_not_a_step() {
 }
 
 #[test]
+fn a_small_number_does_not_count_a_step() {
+    let pdf = small_pdf(
+        "BT /F1 9 Tf 54 700 Td (1 ) Tj /F1 12 Tf (1/2 tablets) Tj ET BT /F1 9 Tf 54 600 Td (1) Tj /F1 12 Tf (2 mg) Tj ET",
+    );
+    assert_eq!(text_of(&read(&pdf)), ["1 1/2 tablets", "12 mg"]);
+}
+
+#[test]
 fn keeps_an_exponent_before_a_raised_unit() {
     for rise in ["0", "1.5", "2", "3"] {
         for unit in ["/L", "/uL", "/mm"] {
