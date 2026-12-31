@@ -142,9 +142,12 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         None => cell.area.right < first,
     };
 
-    // A column of instructions stands between the names and the times. Without one, close lines are
-    // the text below the table.
-    let has_instructions = starts().filter(|start| *start < first).count() > 1;
+    // A column of instructions can stand between the names and the times. A close line that has nothing
+    // in it is the text below the table.
+    let first_name = starts().fold(f32::MAX, f32::min);
+    let is_instruction = |cell: &Cell| {
+        names.is_some_and(|start| start > first_name && cell.area.left > (first_name + start) / 2.0)
+    };
 
     let mut table = Table {
         end: heading + 1,
@@ -169,10 +172,11 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         let is_row = has_dose(&doses) && (has_name || is_name_above);
 
         let gap = bottom(&rows[index - 1]) - top(row);
-        // The name and the instructions can have many lines, with the dose beside one of them. All of
-        // them end before the first time, and stand closer together than the rows.
-        let is_beside_times =
-            has_instructions && doses.is_empty() && row.iter().all(|cell| cell.area.right < first);
+        // The instructions can have many lines, with the dose beside one of them. All of them end before
+        // the first time, and stand closer together than the rows.
+        let is_beside_times = doses.is_empty()
+            && row.iter().all(|cell| cell.area.right < first)
+            && row.iter().any(is_instruction);
         let size = height(&row[0].area);
         let is_same_cell =
             is_beside_times && gap < WIDEST_LINE_GAP * size && 1.5 * gap < widest_gap;
@@ -463,6 +467,34 @@ Pharmacy        555-0100";
             }
         }
         assert_eq!(marked(page), first_words);
+    }
+
+    #[test]
+    fn leaves_text_below_a_table_with_instructions_alone() {
+        let table = "\
+Medicine      Instructions     Morning     Night
+Metformin     With meals       1           1
+Take with food.
+Do not crush.
+Vital signs
+Pulse                          74
+Temperature                    98.6
+Breaths                        16";
+        for section_gap in 0..=12 {
+            let mut page = page(table);
+            for line in &mut page.lines {
+                for token in &mut line.tokens {
+                    let up = match token.bounds.top {
+                        top if top > 705.0 => 5.0,
+                        top if top < 670.0 => 3.0 - section_gap as f32,
+                        _ => 0.0,
+                    };
+                    token.bounds.top += up;
+                    token.bounds.bottom += up;
+                }
+            }
+            assert!(marked(page).is_empty(), "{section_gap}");
+        }
     }
 
     #[test]
