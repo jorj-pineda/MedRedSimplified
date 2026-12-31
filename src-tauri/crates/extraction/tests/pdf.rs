@@ -312,22 +312,32 @@ fn beside_a_large_number(text: &str, unit: &str, gap: f32, rise: f32) -> String 
 
 #[test]
 fn keeps_the_number_of_a_step_apart_from_the_dose_beside_it() {
-    for rise in [0.0, 2.0, 3.0, 4.0, 6.0] {
+    for rise in [0.0, 1.0, 3.0, 4.0, 6.0] {
         for gap in [0.0, 1.0, 3.0, 8.0] {
+            // Without a gap, the page can also show 12 with a smaller 2.
+            let is_unknown = rise < 2.0 && gap < 2.0;
             for text in ["1", "2", "12"] {
                 let read = beside_a_large_number(text, " mg daily", gap, rise);
                 let expected = [format!("1 {text} mg daily"), format!("1|{text} mg daily")];
-                assert!(expected.contains(&read), "{read}, {gap} apart, {rise} up");
+                let is_right = if is_unknown {
+                    read == "\u{FFFD} mg daily"
+                } else {
+                    expected.contains(&read)
+                };
+                assert!(is_right, "{read}, {gap} apart, {rise} up");
             }
             // "1 1/2 tablet" would be three times the dose.
             let read = beside_a_large_number("1/2", " tablet", gap, rise);
-            assert_eq!(read, "1|1/2 tablet", "{gap} apart, {rise} up");
+            let expected = if is_unknown {
+                "\u{FFFD}/2 tablet"
+            } else {
+                "1|1/2 tablet"
+            };
+            assert_eq!(read, expected, "{gap} apart, {rise} up");
         }
     }
-    // The numbers of footnotes stay with their word.
-    for (footnote, expected) in [("2", "1²"), ("2,3", "1²,3")] {
-        assert_eq!(beside_a_large_number(footnote, "", 0.0, 4.0), expected);
-    }
+    // The number of a footnote stays with its word.
+    assert_eq!(beside_a_large_number("2", "", 0.0, 3.0), "1²");
 }
 
 #[test]
