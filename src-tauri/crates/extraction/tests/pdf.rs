@@ -341,6 +341,16 @@ fn keeps_the_number_of_a_step_apart_from_the_dose_beside_it() {
 }
 
 #[test]
+fn keeps_a_mixed_number_with_a_smaller_fraction() {
+    for size in [8, 9, 10] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf ( tablets daily) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), ["Take 1 1/2 tablets daily"], "{size}");
+    }
+}
+
+#[test]
 fn reads_the_symbols_of_office_fonts() {
     let read_with = |font: &str, symbols: [u32; 3]| {
         let codes: String = (65..)

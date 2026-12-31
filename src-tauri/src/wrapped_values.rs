@@ -256,6 +256,53 @@ mod tests {
         assert_eq!(found.concat(), expected);
     }
 
+    /// "Daily weights" can be the next order, and "once" is already a whole one.
+    #[test]
+    fn a_frequency_can_start_another_order() {
+        for second in ["daily weights", "weekly labs", "nightly checks"] {
+            let found = in_paragraph("give aspirin 325 mg once", second);
+            assert!(are_unclear(&found), "{found:?}");
+        }
+        // The other lines are far shorter, so they do not show where the text ends.
+        let found = values(page(&[
+            (100.0, 0.0, "Plan"),
+            (100.0, 1.0, "Take 1 tablet twice"),
+            (100.0, 2.0, "a day"),
+        ]));
+        assert!(
+            are_unclear(&found[1][1..]) && are_unclear(&found[2]),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_wrapped_unit_beside_a_result_stays_in_its_line() {
+        for (unit, rest) in [("mL/min/1.73", "m2"), ("ng/mL", "feu")] {
+            let found = values(page(&[
+                (300.0, 0.0, "Units"),
+                (300.0, 1.0, "mL/min/1.73"),
+                (54.0, 2.0, "eGFR"),
+                (130.0, 2.0, "58"),
+                (300.0, 2.0, unit),
+                (300.0, 3.0, rest),
+            ]));
+            assert!(found.concat().iter().any(|value| value.0.starts_with("58")));
+        }
+        let mut row = page(&[
+            (54.0, 1.0, "eGFR"),
+            (200.0, 0.0, "Test-units"),
+            (200.0, 1.0, "mL/min/1.73"),
+            (200.0, 2.0, "m2"),
+        ]);
+        let result = page(&[(130.0, 1.0, "58")]).lines.remove(0);
+        let unit = row.lines.remove(2);
+        row.lines[0].tokens.extend(result.tokens);
+        row.lines[0].tokens.extend(unit.tokens);
+        row.lines.swap(0, 1);
+        let found = values(row);
+        assert_eq!(found[1], [("58 mL/min/1.73".to_string(), String::new())]);
+    }
+
     /// Only a line without room for the next word shows why the text goes on below.
     #[test]
     fn a_short_line_does_not_go_on() {
