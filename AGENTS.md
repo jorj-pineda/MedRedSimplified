@@ -125,6 +125,8 @@ Items marked "planned" do not exist yet.
 │   ├── development/      Invented whole documents with expected answers, to find problems in the reader
 │   └── fixtures/         Synthetic discharge summary and lab report, with expected values and fake scans
 ├── scripts/              CI checks, the PDFium and OCR downloads, and the generators of the test and development documents
+├── .agents/skills/       Skills for coding agents: verify-medred-simplified drives the real app on a Mac
+├── .claude/skills/       Links to the same skills, because Claude Code looks only here
 ├── .github/workflows/    CI workflow
 ├── index.html            Frontend entry page
 ├── package.json          Frontend dependencies and npm scripts
@@ -238,6 +240,8 @@ To see what the reader gets right and wrong in the [development documents](tests
 ```bash
 cargo test --locked --bin medred-simplified development -- --nocapture
 ```
+
+To prove a change in the real app on a Mac, use the [verification skill](.agents/skills/verify-medred-simplified/SKILL.md). It starts a separate copy of the app, drives it, and captures evidence. When a change adds, moves or renames something that a reader uses, update its [feature map](.agents/skills/verify-medred-simplified/features/README.md) too.
 
 Mark a command as working only after the pull request that makes it work lands.
 
