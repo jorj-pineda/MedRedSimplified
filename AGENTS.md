@@ -96,7 +96,7 @@ Items marked "planned" do not exist yet.
 │   │                     say if the reader still takes it, model.rs, which runs the language model in a separate process, translation.rs, which sends each verified
 │   │                     translation, closing.rs, which asks before the window closes, time_tables.rs, which marks tables that
 │   │                     lose their times as text, wrapped_cells.rs, which marks lab rows where a name or unit goes on after
-│   │                     the row, side_by_side.rs, which marks two lab tables that share their lines, and development.rs, a test that reports what the reader finds in the development documents
+│   │                     the row, wrapped_values.rs, which finds the lines that go on with the text of the line above, side_by_side.rs, which marks two lab tables that share their lines, and development.rs, a test that reports what the reader finds in the development documents
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
