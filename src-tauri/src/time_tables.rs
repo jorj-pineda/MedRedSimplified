@@ -31,6 +31,12 @@ const MOST_HEADING_WORDS: usize = 4;
 /// A name can have three lines, with the dose beside the last one.
 const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 
+/// Lines of one cell stand this close together, compared with the height of the text.
+const WIDEST_LINE_GAP: f32 = 0.6;
+
+/// The gap between two rows with a border and some space around the text.
+const WIDEST_BORDER_GAP: f32 = 1.2;
+
 /// A wider gap between two rows, compared with the height of the text, ends every table.
 pub const WIDEST_ROW_GAP: f32 = 3.0;
 
@@ -147,6 +153,9 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
     let mut is_name_above = false;
     let mut rows_without_dose = 0;
     let mut sentences = 0;
+    // Lines since the last dose that only a tall cell can have.
+    let mut tall_lines = 0;
+    let mut is_tall = false;
     for (index, row) in rows.iter().enumerate().skip(heading + 1) {
         let has_name = row.iter().any(is_name);
         let is_below = |cell: &&Cell| cell.area.right > first && cell.area.left < end;
@@ -159,19 +168,29 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         let is_row = has_dose(&doses) && (has_name || is_name_above);
 
         let gap = bottom(&rows[index - 1]) - top(row);
+        // The name and the instructions can have many lines, with the dose beside one of them. All of
+        // them end before the first time, and stand closer together than the rows.
+        let is_beside_times = doses.is_empty() && row.iter().all(|cell| cell.area.right < first);
+        let size = height(&row[0].area);
+        let is_same_cell =
+            is_beside_times && gap < WIDEST_LINE_GAP * size && 1.5 * gap < widest_gap;
         // The next part stands farther away than the rows from each other. But a row can be taller.
-        let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
+        let is_apart = index > heading + 1
+            && gap > 1.5 * widest_gap.max(1.0)
+            && !(is_beside_times && gap < WIDEST_BORDER_GAP * size);
         // A note, such as "Take with food.", can stand between two rows. Two sentences end the table.
         if is_row {
-            (rows_without_dose, sentences) = (0, 0);
+            is_tall |= tall_lines > MOST_ROWS_WITHOUT_DOSE;
+            (rows_without_dose, sentences, tall_lines) = (0, 0, 0);
         } else {
-            rows_without_dose += 1;
+            tall_lines += usize::from(is_same_cell);
+            rows_without_dose += usize::from(!is_same_cell);
             sentences += usize::from(row.iter().any(|cell| cell.text.ends_with('.')));
         }
-        if gap > WIDEST_ROW_GAP * height(&row[0].area)
+        if gap > WIDEST_ROW_GAP * size
             || is_apart && !is_row
             || rows_without_dose > MOST_ROWS_WITHOUT_DOSE
-            || sentences > 1
+            || sentences > 1 && !is_beside_times
             || self::columns(row).is_some()
         {
             break;
@@ -179,6 +198,9 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         if is_row {
             table.end = index + 1;
             table.has_empty_cell |= doses.len() < columns.len();
+        } else if is_same_cell && is_tall && table.end == index {
+            // The rest of the cell beside the last dose.
+            table.end = index + 1;
         }
         widest_gap = widest_gap.max(gap);
         is_name_above = doses.is_empty();
@@ -398,6 +420,49 @@ Date              Time        Who
         for table in tables {
             assert!(!marked(page(table)).is_empty(), "{table}");
         }
+    }
+
+    #[test]
+    fn marks_a_table_with_tall_rows() {
+        let table = "\
+Name            Instructions                Morning     Noon     Night
+Metformin       Take 1 tablet in the        1                    1/2
+1,000 mg        morning. Take half a
+Also known as   tablet at bedtime. Take
+Glucophage      it with food.
+
+Lisinopril      Take 1 tablet each day.
+20 mg           Call us if you feel
+Also known as   dizzy. Do not stop it
+Zestril         without a call.             1
+
+Visits
+Pharmacy        555-0100";
+        let first_words = [
+            "Name",
+            "Metformin",
+            "1,000",
+            "Also",
+            "Glucophage",
+            "Lisinopril",
+            "20",
+            "Also",
+            "Zestril",
+        ];
+        // The gap between two rows is wider than between two lines of a cell.
+        let mut page = page(table);
+        for line in &mut page.lines {
+            for token in &mut line.tokens {
+                let up = match token.bounds.top {
+                    top if top > 705.0 => 5.0,
+                    top if top < 645.0 => 7.0,
+                    _ => 0.0,
+                };
+                token.bounds.top += up;
+                token.bounds.bottom += up;
+            }
+        }
+        assert_eq!(marked(page), first_words);
     }
 
     #[test]
