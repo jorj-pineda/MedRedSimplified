@@ -23,11 +23,11 @@ pub use find::{Explanation, FoundValue, TextLine, ValueKind, find_values};
 use patterns::{
     AMOUNT_PART, AS_REQUIRED, AS_REQUIRED_NEXT, BLEEDING, DATE_ORDER, DOSE_BEFORE, ENDS_WITH_DIGIT,
     FRACTION_OF_NEXT, HOLD, HOLD_AFTER_NOT, HOW_OFTEN_NEXT, IN_PLACE, LIMIT_ELSEWHERE,
-    MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, MONTH_DATE, NOT_AN_AMOUNT_NEXT, NOT_BLEEDING,
-    NOT_ONE_AMOUNT, ORDINAL, OTHER_FLUIDS, PLACEHOLDER, POSITION, REWORDINGS, SAFE_HOLD,
-    SOAKED_PAD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH, UNITS_PER_TIME,
-    UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, compares_with_the_past, is_amount_before,
-    is_clear_month, is_limit_changed_by, is_part_of_number, is_reading, is_word,
+    MONTH_AFTER_VALUE, MONTH_BEFORE_VALUE, MONTH_DATE, NEGATIVE_NUMBER, NOT_AN_AMOUNT_NEXT,
+    NOT_BLEEDING, NOT_ONE_AMOUNT, ORDINAL, OTHER_FLUIDS, PLACEHOLDER, POSITION, REWORDINGS,
+    SAFE_HOLD, SOAKED_PAD, STARTS_WITH_DIGIT, TERM_IN_RUN, TERMS, UNCLEAR, UNCLEAR_SLASH,
+    UNITS_PER_TIME, UNKNOWN_AMOUNT, UNKNOWN_FREQUENCY, VALUE, compares_with_the_past,
+    is_amount_before, is_clear_month, is_limit_changed_by, is_part_of_number, is_reading, is_word,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,6 +49,8 @@ pub enum LeaveOriginal {
     UnknownNumber,
     /// The text has a frequency that the glossary does not explain.
     UnknownFrequency,
+    /// The text has a number below zero, and a rewrite could lose its sign.
+    NegativeNumber,
 }
 
 /// The order of the numbers in dates such as 03/04/2026.
@@ -176,6 +178,9 @@ pub fn lock(source: &str, dates: Option<DateOrder>) -> Result<LockedSegment, Lea
     let reworded = reword(&source)?;
     if UNITS_PER_TIME.is_match(&reworded) {
         return Err(LeaveOriginal::UnknownFrequency);
+    }
+    if NEGATIVE_NUMBER.is_match(&reworded) {
+        return Err(LeaveOriginal::NegativeNumber);
     }
 
     let mut values: Vec<Value> = Vec::new();
