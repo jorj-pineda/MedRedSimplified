@@ -983,9 +983,10 @@ fn reports_what_the_reader_finds_in_the_development_documents() {
             !report.findings.iter().any(is_silent),
             "{name} loses a column"
         );
-        // The "½" above one date makes it unclear, so it has no note.
-        let without_note = if name == "portal-summary" { 1 } else { 0 };
-        assert_eq!(report.wrong_dates.len(), without_note, "{name}: date order");
+        // The "½" above this date makes it unclear, so it has no note.
+        let known = r#"page 2: 7/22/2026 says None, expected "mes/día/año""#;
+        let is_new = |date: &String| name != "portal-summary" || date != known;
+        assert!(!report.wrong_dates.iter().any(is_new), "{name}: date order");
         for area in &report.unread {
             assert!(area.marked == Marked::Yes && area.is_shown, "{name}");
         }

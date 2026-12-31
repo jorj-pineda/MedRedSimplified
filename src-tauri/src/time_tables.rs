@@ -34,9 +34,6 @@ const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 /// Lines of one cell stand this close together, compared with the height of the text.
 const WIDEST_LINE_GAP: f32 = 0.6;
 
-/// The gap between two rows with a border and some space around the text.
-const WIDEST_BORDER_GAP: f32 = 1.2;
-
 /// A wider gap between two rows, compared with the height of the text, ends every table.
 pub const WIDEST_ROW_GAP: f32 = 3.0;
 
@@ -145,6 +142,10 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         None => cell.area.right < first,
     };
 
+    // A column of instructions stands between the names and the times. Without one, close lines are
+    // the text below the table.
+    let has_instructions = starts().filter(|start| *start < first).count() > 1;
+
     let mut table = Table {
         end: heading + 1,
         has_empty_cell: false,
@@ -170,14 +171,13 @@ fn table(rows: &[Vec<Cell>], heading: usize) -> Option<Table> {
         let gap = bottom(&rows[index - 1]) - top(row);
         // The name and the instructions can have many lines, with the dose beside one of them. All of
         // them end before the first time, and stand closer together than the rows.
-        let is_beside_times = doses.is_empty() && row.iter().all(|cell| cell.area.right < first);
+        let is_beside_times =
+            has_instructions && doses.is_empty() && row.iter().all(|cell| cell.area.right < first);
         let size = height(&row[0].area);
         let is_same_cell =
             is_beside_times && gap < WIDEST_LINE_GAP * size && 1.5 * gap < widest_gap;
         // The next part stands farther away than the rows from each other. But a row can be taller.
-        let is_apart = index > heading + 1
-            && gap > 1.5 * widest_gap.max(1.0)
-            && !(is_beside_times && gap < WIDEST_BORDER_GAP * size);
+        let is_apart = index > heading + 1 && gap > 1.5 * widest_gap.max(1.0);
         // A note, such as "Take with food.", can stand between two rows. Two sentences end the table.
         if is_row {
             is_tall |= tall_lines > MOST_ROWS_WITHOUT_DOSE;
@@ -574,6 +574,7 @@ Pharmacy        555-0100";
             "Clinic     9:00 AM     9:15 AM\nBring your card.\nCome early.\nRoom       204",
             "Medicine     AM     PM\nAspirin      1      1\nAllergies\nPenicillin   Rash\nStopped\nIbuprofen    200 mg",
             "Medicine     AM     PM\nAspirin      1      1\nStop these.\nUntil your visit.\nMedicine     Dose\nIbuprofen    200 mg",
+            "Medicine      AM     PM\nMetformin     1      1\nTake with food.\nDo not crush.\n\nVital signs\nPulse         74\nTemperature   98.6\nOxygen        99%",
             "Medicine     AM         PM\nAspirin         1 tab      1 tab",
             "Patient: Jane     Collected: 8 AM     Received: 9 AM\nIron, whole          45 mg",
             "Doctor         Arrival     Visit\nDr. Sample     9:00 AM     9:15 AM\nDr. Example    Call us",
