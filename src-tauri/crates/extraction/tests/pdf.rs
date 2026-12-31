@@ -3705,6 +3705,161 @@ fn finds_a_plus_sign_drawn_as_an_outline() {
     check_unread("a plus sign", page, &[[300.0, 596.0, 312.0, 608.0]]);
 }
 
+/// A filled circle in the color that is set.
+fn dot(x: f32, y: f32, radius: f32) -> String {
+    let (side, bend) = (radius, 0.5523 * radius);
+    format!(
+        "{} {y} m {} {} {} {} {x} {} c {} {} {} {} {} {y} c {} {} {} {} {x} {} c {} {} {} {} {} {y} c f ",
+        x + side,
+        x + side,
+        y + bend,
+        x + bend,
+        y + side,
+        y + side,
+        x - bend,
+        y + side,
+        x - side,
+        y + bend,
+        x - side,
+        x - side,
+        y - bend,
+        x - bend,
+        y - side,
+        y - side,
+        x + bend,
+        y - side,
+        x + side,
+        y - bend,
+        x + side,
+    )
+}
+
+#[test]
+fn does_not_mark_a_plain_round_logo_above_the_text() {
+    let one = dot(520.0, 740.0, 14.0);
+    let two = format!("{one}{}", dot(534.0, 740.0, 14.0));
+    let left = dot(70.0, 733.0, 20.0);
+    for color in [".4 g", "0 g", ".1 .3 .7 rg", ".8 g"] {
+        for logo in [&one, &two, &left] {
+            let page = format!("{DIRECTIONS}{color} {logo}");
+            check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+        }
+    }
+    let heading =
+        format!("{DIRECTIONS}BT /F1 12 Tf 100 726 Td (Harbor Example Clinic) Tj ET .4 g {left}");
+    check_unread("a heading", &read(&small_pdf(&heading))[0], &[]);
+    // The edge falls on other parts of the pixels.
+    for step in 0..40 {
+        let (radius, shift) = (11.0 + 0.37 * step as f32, 0.13 * step as f32);
+        let logo = dot(400.0 + shift, 742.0 + shift, radius);
+        let page = format!("{DIRECTIONS}.1 .3 .7 rg {logo}");
+        check_unread(&page, &read(&small_pdf(&page))[0], &[]);
+    }
+    // Its large title starts a little above the foot of the logo.
+    let report = include_bytes!("../../../../tests/development/lab-panels.pdf");
+    check_unread("a lab report", &read(report)[0], &[]);
+}
+
+#[test]
+fn still_marks_a_drawing_that_can_say_something() {
+    let logo = dot(520.0, 740.0, 14.0);
+    let line = "1 w 514 740 m 526 740 l S";
+    for (name, commands) in [
+        ("a line inside", format!(".4 g {logo} 1 G {line}")),
+        ("a pale line inside", format!(".4 g {logo} .42 G {line}")),
+        (
+            "a small dot inside",
+            format!(".4 g {logo} 1 g {}", dot(520.0, 740.0, 1.5)),
+        ),
+        (
+            "a line of another color at the rim",
+            format!(
+                ".1 .3 .7 rg {} 1 0 0 RG 1 w 516 779 m 524 779 l S",
+                dot(520.0, 740.0, 40.0)
+            ),
+        ),
+        (
+            "a ring",
+            format!(".4 g {logo} 1 g {}", dot(520.0, 740.0, 8.0)),
+        ),
+        (
+            "a drawn word beside it",
+            format!(".4 g {logo} 0 G 1 w 540 734 m 540 746 l 546 734 l 546 746 l S"),
+        ),
+        ("a black box", "0 g 500 726 23 23 re f".to_owned()),
+        (
+            "a plus sign",
+            ".4 g 500 734 24 8 re f 508 726 8 24 re f".to_owned(),
+        ),
+        (
+            "a triangle",
+            ".4 g 500 726 m 523 726 l 511 749 l h f".to_owned(),
+        ),
+        (
+            "a letter T",
+            ".4 g 500 740 23 9 re f 507 726 9 15 re f".to_owned(),
+        ),
+        (
+            "a digit 1",
+            ".4 g 508 726 m 523 726 l 523 749 l 513 749 l 508 742 l h f".to_owned(),
+        ),
+        ("a small mark", format!(".4 g {}", dot(520.0, 740.0, 7.0))),
+        (
+            "a mark below the text",
+            format!(".4 g {}", dot(520.0, 600.0, 14.0)),
+        ),
+        (
+            "a mark beside the first line",
+            format!(".4 g {}", dot(520.0, 704.0, 12.0)),
+        ),
+        (
+            "two marks",
+            format!(".4 g {logo}{}", dot(420.0, 740.0, 14.0)),
+        ),
+        (
+            "a circle that is not filled",
+            format!("0 G {}", logo.replace(" f ", " S ")),
+        ),
+        (
+            "a mark as large as the text beside it",
+            format!("BT 0 g /F1 24 Tf 54 734 Td (Take now) Tj ET .4 g {logo}"),
+        ),
+    ] {
+        let page = format!("{DIRECTIONS}{commands}");
+        assert!(!read(&small_pdf(&page))[0].unread.is_empty(), "{name}");
+    }
+    // Thin lines at the rim, also in a color between those of the circle and the paper.
+    let circle = dot(520.0, 740.0, 40.0);
+    for (fill, line) in [
+        (".1 g", ".6 G"),
+        ("1 0 0 rg", "1 .6 .6 RG"),
+        (".1 .3 .7 rg", ".6 .7 .9 RG"),
+        (".1 .3 .7 rg", "1 0 0 RG"),
+        (".1 g", "1 G"),
+    ] {
+        for place in [
+            "516 779 m 524 779 l",
+            "516 778 m 524 778 l",
+            "559 736 m 559 744 l",
+            "545 769 m 549 765 l",
+        ] {
+            let page = format!("{DIRECTIONS} {fill} {circle} {line} 1 w {place} S");
+            assert!(!read(&small_pdf(&page))[0].unread.is_empty(), "{page}");
+        }
+    }
+    // The app draws a very large page with fewer pixels, so it can miss small words in a shape.
+    let large = String::from_utf8(small_pdf(&format!("{DIRECTIONS} .4 g {logo}"))).unwrap();
+    let large = large.replace("612 792]", "3000 792]");
+    assert!(large.contains("3000 792]"));
+    assert_eq!(read(large.as_bytes())[0].unread.len(), 1);
+    // A page without text is unread, also if a logo is all that it shows.
+    check_unread(
+        "only a logo",
+        &read(&small_pdf(&format!(".4 g {logo}")))[0],
+        &[WHOLE_PAGE],
+    );
+}
+
 #[test]
 fn does_not_take_empty_squared_paper_for_check_boxes() {
     let squares: String = (0..15_000)
