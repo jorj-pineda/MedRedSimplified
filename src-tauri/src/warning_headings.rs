@@ -584,8 +584,16 @@ Metformin 500 mg
 Do not take:
 
 Ibuprofen 400 mg";
+        let mut page = stored_as(drawing, &[0, 1, 3, 2]);
         let expected = ["Do", "Ibuprofen"];
-        assert_eq!(marked(&stored_as(drawing, &[0, 1, 3, 2])), expected);
+        assert_eq!(marked(&page), expected);
+        // The headings are larger than the medicines.
+        for line in [0, 3] {
+            for word in &mut page.lines[line].tokens {
+                word.bounds.top += 2.0;
+            }
+        }
+        assert_eq!(marked(&page), expected);
     }
 
     #[test]
@@ -606,6 +614,8 @@ Ibuprofen 400 mg";
             "1. Do not take:",
             "Do NOT take for 7 days:",
             "2) STOP taking",
+            "• Do not take:",
+            "* STOP:",
             "HOLD:",
             "Discontinue:",
             "Stopped medicines:",
@@ -630,6 +640,12 @@ Iron                                Aspirin",
 Take                     Do not take
 Metformin 500 mg at noon Ibuprofen 400 mg
 Iron                     Aspirin",
+            "\
+Continue            Discontinued
+Metformin 500 mg    Ibuprofen 400 mg",
+            "\
+Still taking        No longer taking
+Metformin 500 mg    Ibuprofen 400 mg",
             // The second heading stands lower.
             "\
 Keep taking:
@@ -744,6 +760,9 @@ Do not drive        for 2 weeks
 Do not lift         for 6 weeks",
             "\
 Do not drive        Until cleared
+Walking             As tolerated",
+            "\
+Do not drive        Ask your doctor before driving
 Walking             As tolerated",
             "\
 Do not take         Why
