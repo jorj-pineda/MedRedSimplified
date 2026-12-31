@@ -369,7 +369,7 @@ pub fn close_document(_app: AppHandle, documents: State<Documents>) {
 pub mod tests {
     use super::*;
     use crate::page_view::{ImageBox, Value};
-    use extraction::PdfReader;
+    use extraction::{PdfReader, UNKNOWN_CHARACTER};
     use std::sync::LazyLock;
 
     pub static DOCUMENTS: LazyLock<Mutex<Documents>> = LazyLock::new(|| {
@@ -1101,6 +1101,95 @@ trailer <</Root 1 0 R>>
         let result = error(large.clone());
         std::fs::remove_file(large).unwrap();
         assert_eq!(result, Some(OpenError::FileTooLarge));
+    }
+
+    /// A PDF with one page for each of these drawing commands. The font `F2` does not say which
+    /// letters it draws.
+    fn pdf_with_pages(pages: &[&str]) -> Vec<u8> {
+        let kids: Vec<String> = (0..pages.len())
+            .map(|page| format!("{} 0 R", 10 + 2 * page))
+            .collect();
+        let mut pdf = format!(
+            "%PDF-1.4
+1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+2 0 obj <</Type/Pages/Kids[{}]/Count {}>> endobj
+3 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj
+4 0 obj <</Type/Font/Subtype/Type3/FontBBox[0 0 1000 1000]/FontMatrix[.001 0 0 .001 0 0]
+/FirstChar 65/LastChar 65/Widths[600]/Encoding<</Type/Encoding/Differences[65/odd]>>
+/CharProcs<</odd 5 0 R>>>> endobj
+5 0 obj <</Length 37>> stream
+600 0 0 0 600 700 d1 0 0 500 700 re f
+endstream endobj
+",
+            kids.join(" "),
+            pages.len()
+        );
+        for (page, commands) in pages.iter().enumerate() {
+            let (id, contents, length) = (10 + 2 * page, 11 + 2 * page, commands.len());
+            pdf += &format!(
+                "{id} 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents {contents} 0 R
+/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>>> endobj
+{contents} 0 obj <</Length {length}>> stream
+{commands}
+endstream endobj
+"
+            );
+        }
+        pdf += "trailer <</Root 1 0 R>>\n";
+        pdf.into_bytes()
+    }
+
+    #[test]
+    fn tells_what_it_could_not_read_on_each_page_of_a_mixed_document() {
+        const TEXT: &str = "BT /F1 12 Tf 54 700 Td (Zorvexa 5 mg daily) Tj ET";
+        const PICTURE: &str = "BI /W 4 /H 4 /CS /G /BPC 8 /F /AHx ID
+            00FF00FF FF00FF00 00FF00FF FF00FF00 > EI Q";
+        let picture = |x: u32, y: u32| format!("q 40 0 0 40 {x} {y} cm {PICTURE} ");
+        let scan: String = (1..10).map(|row| picture(100, 70 * row)).collect();
+        let with_picture = format!("{TEXT} {}", picture(300, 300));
+        let with_unknown =
+            "BT /F1 12 Tf 54 700 Td (Take ) Tj /F2 12 Tf (A) Tj /F1 12 Tf ( tablet) Tj ET";
+        let pdf = pdf_with_pages(&[TEXT, &scan, &with_picture, with_unknown, ""]);
+        let pages = page_views(DIRECT.read(&pdf).unwrap());
+        let found: Vec<(bool, bool, bool)> = pages
+            .iter()
+            .map(|page| {
+                let mut parts = page.lines.iter().flatten();
+                let has_unknown = parts.any(|part| part.text.contains(UNKNOWN_CHARACTER));
+                (page.is_unread, !page.unread.is_empty(), has_unknown)
+            })
+            .collect();
+        let expected = [
+            (false, false, false),
+            (true, true, false),
+            (false, true, false),
+            // No outline: only the character tells that a word is missing.
+            (false, false, true),
+            (false, false, false),
+        ];
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn tells_a_pdf_by_its_content_and_not_by_its_name() {
+        let documents = DOCUMENTS.lock().unwrap();
+        let error = |name: &str, content: &[u8]| {
+            let name = format!("medred-{}-{name}", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            std::fs::write(&path, content).unwrap();
+            let result = documents.open_now(&path).err();
+            std::fs::remove_file(path).unwrap();
+            result
+        };
+        let pdf = pdf_with_pages(&["BT /F1 12 Tf 54 700 Td (Rest.) Tj ET"]);
+        assert_eq!(error("letter.pdf", &pdf), None);
+        assert_eq!(error("letter.txt", &pdf), None);
+        assert_eq!(error("letter", &pdf), None);
+        let not_a_pdf = Some(OpenError::NotAPdf);
+        assert_eq!(error("text.pdf", b"Take 5 mg daily"), not_a_pdf);
+        assert_eq!(error("picture.pdf", b"\x89PNG\r\n\x1a\n"), not_a_pdf);
+        assert_eq!(error("empty.pdf", b""), not_a_pdf);
+        assert_eq!(error("half.pdf", &pdf[..pdf.len() / 2]), not_a_pdf);
     }
 
     #[test]
