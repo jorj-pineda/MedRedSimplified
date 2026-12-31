@@ -79,7 +79,8 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     pages.iter_mut().for_each(add_outlines);
 
     // All lines go together, because a value can go on at the top of the next page.
-    let goes_on = pages.iter().flat_map(wrapped_values::find);
+    let goes_on = pages.iter().zip(&touched);
+    let goes_on = goes_on.flat_map(|(page, touched)| wrapped_values::find(page, touched));
     let lines = pages.iter().flat_map(|page| &page.lines).zip(goes_on);
     let texts: Vec<TextLine> = lines
         .map(|(line, goes_on)| text_line(line, goes_on))

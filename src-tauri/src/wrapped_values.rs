@@ -27,15 +27,19 @@ struct Cell<'a> {
 }
 
 /// Returns for each line whether its last column goes on at the start of the next line. The next word
-/// must have had no room, because an author can also put two texts below each other.
-pub fn find(page: &Page) -> Vec<bool> {
+/// must have had no room, because an author can also put two texts below each other. `touched` are the
+/// lines that an unread area covers. It can hide a part of the value, so they stand alone.
+pub fn find(page: &Page, touched: &[bool]) -> Vec<bool> {
     let cells: Vec<Vec<Cell>> = page.lines.iter().map(|line| cells(page, line)).collect();
     let goes_on = |line: usize| {
         let below = cells.get(line + 1).and_then(|cells| cells.first());
         let (Some(above), Some(below)) = (cells[line].last(), below) else {
             return false;
         };
-        is_same_text(above, below) && !has_room(page, &cells, above, below)
+        !touched[line]
+            && !touched[line + 1]
+            && is_same_text(above, below)
+            && !has_room(page, &cells, above, below)
     };
     (0..cells.len()).map(goes_on).collect()
 }
@@ -304,7 +308,9 @@ mod tests {
             (100.0, 1.0, "Take 1 tablet twice"),
             (100.0, 2.0, "a day"),
         ];
-        let change: [fn(&mut Page); 4] = [
+        let change: [fn(&mut Page); 6] = [
+            |page| page.unread = vec![page.lines[1].tokens[3].bounds],
+            |page| page.unread = vec![page.lines[2].tokens[1].bounds],
             |page| page.lines[1].tokens[3].may_be_apart = true,
             |page| page.lines[2].tokens[0].may_be_apart = true,
             |page| page.lines[2].tokens[0].bounds.top += 2.0,
