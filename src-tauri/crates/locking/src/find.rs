@@ -20,9 +20,9 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, KIDNEY_RESULT, LIMIT_NEEDS_MORE, NEEDS_MORE,
-    NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER, STARTS_WITH_PERIOD,
-    STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, ENDS_OPEN, ENDS_WITH_NUMBER, HAS_PERIOD, KIDNEY_RESULT,
+    LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER,
+    STARTS_WITH_POWER, STARTS_WITH_UNIT, UNIT_AFTER_FLAG, YEAR_LAST,
 };
 
 /// A line of original text.
@@ -190,18 +190,13 @@ fn cells(lines: &[TextLine]) -> Vec<Cell> {
     cells
 }
 
-/// After "mL/" and "twice-", nothing shows if the text had a space there. "Daily" below "once" can
-/// start another order, such as "daily weights".
+/// The first line must need more, because the next one can also be another order: "a day later check
+/// BP" below "aspirin 325 mg once".
 fn goes_on(line: &TextLine, next: &TextLine) -> bool {
     let is_unsafe = |line: &TextLine| line.text.contains(is_unsafe_character);
-    line.goes_on
-        && !line
-            .text
-            .trim_end()
-            .ends_with(['-', '‐', '‑', '–', '—', '/'])
-        && !STARTS_WITH_PERIOD.is_match(&next.text)
-        && !is_unsafe(line)
-        && !is_unsafe(next)
+    let needs_next = ENDS_OPEN.is_match(&line.text)
+        || ENDS_WITH_NUMBER.is_match(&line.text) && STARTS_WITH_UNIT.is_match(&next.text);
+    line.goes_on && needs_next && !is_unsafe(line) && !is_unsafe(next)
 }
 
 /// The cells of each line. A cell that goes on is in more than one.

@@ -171,12 +171,21 @@ pub static DAYS_A_WEEK_NEXT: Pattern = LazyLock::new(|| {
     ))
 });
 
-/// A word that can say how often on its own, or start another item, such as "daily weights".
-pub static STARTS_WITH_PERIOD: Pattern = LazyLock::new(|| {
-    pattern(
-        r"^(?:hourly|daily|nightly|(?:bi|semi)?-?(?:weekly|monthly)|quarterly|yearly|annual(?:ly)?)\b",
-    )
+/// No sentence and no order ends with one of these words. The "A" of a vitamin can.
+pub static ENDS_OPEN: Pattern =
+    LazyLock::new(|| pattern(r"\b(?-i:a|an|the|as|at|every|every other|each|per)$"));
+
+/// "1,000", "(5", and "2 (two)", which can need a unit.
+pub static ENDS_WITH_NUMBER: Pattern = LazyLock::new(|| {
+    pattern(&format!(
+        r"(?:\d|[½¼¾⅓⅔]|\b(?:{0})|\((?:{0})\))$",
+        number_words()
+    ))
 });
+
+/// "mg)", "times daily", and the "m²" of a kidney result.
+pub static STARTS_WITH_UNIT: Pattern =
+    LazyLock::new(|| pattern(&format!(r"^(?:m(?:2\b|²|\^2)|{})", unit_next())));
 
 /// The end of a column that needs more, such as "twice", "every 12", and "3 times".
 pub static NEEDS_MORE: Pattern = LazyLock::new(|| {

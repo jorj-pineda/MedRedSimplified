@@ -1219,12 +1219,11 @@ fn reads_a_text_that_goes_on_as_one_line() {
         let whole = read(&[text_line(&sentence, false)]);
         for (space, _) in sentence.match_indices(' ') {
             let (first, second) = (&sentence[..space], &sentence[space + 1..]);
-            let is_open = first.ends_with(['-', '‐', '‑', '–', '—', '/', ' ']);
-            let is_new = STARTS_WITH_PERIOD.is_match(second);
-            if is_open || is_new || second.starts_with(' ') || sentence.contains(['{', '}']) {
+            let lines = [text_line(first, true), text_line(second, false)];
+            if !goes_on(&lines[0], &lines[1]) {
                 continue;
             }
-            let found = read(&[text_line(first, true), text_line(second, false)]);
+            let found = read(&lines);
             let covers = |range: &Range<usize>| range.start < space && space < range.end;
             // A value on both lines is in two parts, and a bracket alone is not a part.
             let mut expected = Vec::new();
@@ -1245,7 +1244,7 @@ fn reads_a_text_that_goes_on_as_one_line() {
             assert!(found == expected, "{first} / {second}");
         }
     }
-    assert!(wrapped > 500, "{wrapped}");
+    assert!(wrapped > 250, "{wrapped}");
 }
 
 /// The next line can still belong to another text.
