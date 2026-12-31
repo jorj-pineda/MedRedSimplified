@@ -6,6 +6,7 @@
 
 Run from the repository root: uv run scripts/make-development-documents.py
 Two documents need a browser. Get it once: uvx playwright@1.62.0 install chromium-headless-shell
+Two others come from Google Docs. See tests/development/README.md.
 
 Each document is written once, below, as parts in reading order: a heading, a paragraph, or a table
 row. The PDF and the expected answers both come from that source, and never from what the reader
@@ -22,6 +23,7 @@ import html
 import io
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1198,6 +1200,135 @@ def portal_results():
     doc.save("month_first")
 
 
+# Papers that a person writes in Google Docs or Word
+
+
+class OfficePage:
+    """Writes HTML that Google Docs and Word can open. A person or a tool saves it there as a PDF.
+
+    So this script cannot make the PDF. It only stops if the PDF has another number of pages. After a
+    change, look at the PDF: the program decides where a page ends, and `next_page` must say the same.
+    The marks of a list are text in these PDFs, so they are in the answers."""
+
+    BULLETS = ["\u25cf", "\u25cb"]
+
+    def __init__(self, name):
+        self.name = name
+        self.answers = Answers()
+        self.answers.page()
+        self.source = []
+
+    def html(self, markup):
+        text = html.escape(plain(markup)).replace("\n", "<br>")
+        return re.sub("([\u00b2\u00b3\u2076\u2079])", lambda raised: f"<sup>{unicodedata.normalize('NFKC', raised[1])}</sup>", text)
+
+    def add(self, markup, tag="p", **options):
+        self.answers.add(Part([Cell(markup)], **options))
+        self.source.append(f"<{tag}>{self.html(markup)}</{tag}>")
+
+    def items(self, *items, numbered=False, warning=False):
+        """A list. An item can be a tuple: its text, and the items below it."""
+
+        def write(items, level):
+            rows = []
+            for number, item in enumerate(items, 1):
+                text, below = item if isinstance(item, tuple) else (item, [])
+                mark = f"{number}." if numbered else self.BULLETS[level]
+                self.answers.add(Part([Cell(f"{{list_mark|{mark}}} {text}" if numbered else f"{mark} {text}")], warning=warning))
+                rows.append(f"<li>{self.html(text)}{write(below, level + 1) if below else ''}</li>")
+            tag = "ol" if numbered else "ul"
+            return f"<{tag}>{''.join(rows)}</{tag}>"
+
+        self.source.append(write(items, 0))
+
+    def table(self, widths, *rows):
+        lines = []
+        for row in rows:
+            cells = [cell if isinstance(cell, Cell) else Cell(cell) for cell in row]
+            self.answers.add(Part(cells))
+            lines.append("".join(f'<td width="{width}">{self.html(cell.markup)}</td>' for width, cell in zip(widths, cells, strict=True)))
+        self.source.append(f'<table border="1">{"".join(f"<tr>{line}</tr>" for line in lines)}</table>')
+
+    def next_page(self):
+        self.answers.page()
+
+    def save(self, date_order):
+        page = f"<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>{self.name}</title></head><body>\n" + "\n".join(self.source) + "\n</body></html>\n"
+        (OUTPUT / f"{self.name}.html").write_text(page, encoding="utf-8", newline="\n")
+        self.answers.write(self.name, date_order)
+        count = len(re.findall(rb"/Type /Page\n", (OUTPUT / f"{self.name}.pdf").read_bytes()))
+        if count != len(self.answers.pages):
+            raise SystemExit(f"{self.name}: save the HTML as a PDF again. It has {count} pages, not {len(self.answers.pages)}")
+
+
+# Discharge instructions that a nurse typed
+
+
+def typed_summary():
+    doc = OfficePage("typed-summary")
+    doc.add(INVENTED)
+    doc.add("Going Home After Your Pneumonia", tag="h1")
+    doc.add("{label|Patient:} Jane Doe\n{label|Date of birth:} {date|March 9, 1951}\n{label|Went home:} {date|11/18/2026}")
+    doc.add("What you need to know", tag="h2")
+    doc.add("You had an infection in your left lung. Your {label|oxygen level} is now {vital_sign|94%} {negation|without} extra oxygen. Your {test|white blood cells} went down from {result|16.2 x 10\u00b3/\u00b5L} to {result|9.1 x 10\u00b3/\u00b5L}.")
+    doc.add("Medicines", tag="h2")
+    doc.table(
+        [130, 90, 160, 110],
+        ["Medicine", "How much", "When", "Why"],
+        ["{status|NEW}\n{medicine|Amoxicillin-clavulanate} {dose|875 mg/125 mg}", "{dose|1 tablet}", "{frequency|Every 12 hours} for {duration|5 more days}. Last dose: {date|11/23/2026}", "Lung infection"],
+        ["{status|NEW}\n{medicine|Albuterol} inhaler {dose|90 mcg}", "{dose|1\u20132 puffs}", "{frequency|Every 4\u20136 hours as needed}", "Wheezing or trouble breathing"],
+        ["{status|CHANGED}\n{medicine|Lisinopril} {dose|10 mg}", "{dose|\u00bd tablet} ({dose|5 mg})", "{frequency|Once a day}, in the morning", "Blood pressure"],
+        ["{status|STOP}\n{medicine|Ibuprofen} {dose|600 mg}", "", "", "It can hurt your kidneys"],
+    )
+    doc.add("What to do at home", tag="h2")
+    doc.items(
+        "Drink {limit|6 to 8 glasses} of water a day.",
+        ("Use the breathing device:", ["{dose|10 slow breaths}, {frequency|every hour while awake}", "{negation|Do not} blow into it. Breathe in."]),
+        "{negation|Do not} smoke, and {negation|do not} let others smoke near you.",
+    )
+    doc.add("If you feel short of breath", tag="h2")
+    doc.items("Sit up and rest for {duration|5 minutes}.", "Take {dose|2 puffs} of {medicine|albuterol}.", "Call us at {phone|555-0184} if it does {negation|not} help.", numbered=True)
+    doc.add("{heading|Call 911 if:}", tag="h2")
+    doc.items("Your lips look blue or gray", "Your oxygen level is {limit|\u2264 88%}", "You {negation|cannot} say a full sentence", warning=True)
+    doc.next_page()
+    doc.add("{heading|Call your clinic if:}", tag="h2")
+    doc.items("You have a fever of {limit|\u2265 100.4 \u00b0F}", "You cough up blood", warning=True)
+    doc.add("{label|Next visit:} Dr. Alex Sample, {date|11/25/2026} at {time|1:30 PM}. {label|Chest X-ray:} in {relative_date|6 weeks}.")
+    doc.save("month_first")
+
+
+# A letter with results that a clinic typed
+
+
+def typed_results():
+    doc = OfficePage("typed-results")
+    doc.add(INVENTED)
+    doc.add("Example Valley Clinic\nPhone: {phone|555-0190}")
+    doc.add("{date|October 6, 2026}")
+    doc.add("Dear John Doe,")
+    doc.add("Here are the results of the blood test from {date|October 1, 2026}. Please bring this letter to your next visit.")
+    doc.table(
+        [150, 90, 100, 120],
+        ["Test", "Your result", "Normal range", "What it means"],
+        ["{test|White blood cells}", "{result|11.8 x 10\u00b3/\u00b5L} {flag|(high)}", "{range|4.0\u201311.0}", "These cells fight infection."],
+        ["{test|Red blood cells}", "{result|4.6 x 10\u2076/\u00b5L}", "{range|4.2\u20135.9}", "These cells carry oxygen."],
+        ["{test|Platelets}", "{result|148 x 10\u2079/L} {flag|(low)}", "{range|150\u2013400}", "These cells help blood to clot."],
+        ["{test|Hemoglobin A1C}", "{result|7.4%} {flag|(high)}", "{range|less than 5.7%}", "Your average sugar over {duration|3 months}."],
+        ["{test|Kidney function (eGFR)}", "{result|58 mL/min/1.73 m\u00b2} {flag|(low)}", "{range|\u2265 60}", "How well your kidneys clean the blood."],
+        ["{test|Vitamin D}", "{result|22 ng/mL} {flag|(low)}", "{range|30\u2013100}", "It keeps your bones strong."],
+    )
+    doc.add("What to change", tag="h2")
+    doc.items(
+        "Take {medicine|metformin} {dose|500 mg}: {dose|1 tablet} {frequency|twice a day} with food. Before, you took {previous_dose|1 tablet} {previous_frequency|once a day}.",
+        "Take {medicine|vitamin D3} {dose|2,000 units} {frequency|once a day}.",
+        "{negation|Do not} take {medicine|naproxen} or {medicine|ibuprofen}.",
+        numbered=True,
+    )
+    doc.add("We will repeat the kidney test in {duration|3 months}. You do {negation|not} need to fast.")
+    doc.add("Sincerely,\nDr. Robin Example")
+    doc.save("none")
+
+
 OUTPUT.mkdir(exist_ok=True)
 summary_prose()
 summary_table()
@@ -1210,3 +1341,5 @@ mixed_pages()
 locked()
 portal_summary()
 portal_results()
+typed_summary()
+typed_results()
