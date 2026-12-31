@@ -15,7 +15,7 @@ use crate::segments::{has_word, words};
 use crate::time_tables::{Cell, WIDEST_ROW_GAP, height, rows, union};
 
 /// How an instruction starts if its list is dangerous without it, or below another heading.
-const STARTS: [&str; 11] = [
+const STARTS: [&str; 12] = [
     "do not",
     "don't",
     "don’t",
@@ -23,6 +23,7 @@ const STARTS: [&str; 11] = [
     "stop",
     "avoid",
     "hold",
+    "held",
     "discontinue",
     "discontinued",
     "stopped",
@@ -44,8 +45,9 @@ const WARNINGS: [&str; 8] = [
 
 /// What the heading beside such a list can say. Beside "Do not drive", "Until cleared" is a part of the
 /// same instruction.
-const OTHER_LISTS: &str = "take taking keep continue start stop avoid change do eat drink call ask allowed safe ok yes \
-    current active new";
+const OTHER_LISTS: &str = "take taking keep continue continued start started stop stopped avoid \
+    change changed unchanged resume resumed hold held discontinued do eat drink call ask allowed \
+    safe ok yes current active new home";
 
 /// A cell with these words is the title of a column of dates, such as "Stop date" in a table of
 /// medicines.
@@ -91,19 +93,31 @@ pub fn find(page: &Page) -> Vec<Bounds> {
     for quarter_turns in 0..4 {
         let rows = rows(page, quarter_turns);
         for (index, row) in rows.iter().enumerate() {
-            for heading in row.iter().filter(|cell| has_warning(cell)) {
+            for cell in row {
+                let (heading_end, wrapped);
+                let heading = if has_warning(cell) {
+                    heading_end = index;
+                    cell
+                } else if let Some(combined) = wrapped_heading(page, &rows, index, cell) {
+                    heading_end = index + 1;
+                    wrapped = combined;
+                    &wrapped
+                } else {
+                    continue;
+                };
                 count += 1;
                 if count > MOST_HEADINGS {
                     let words = page.lines.iter().flat_map(|line| &line.tokens);
                     let all = words.map(|word| word.bounds).reduce(union);
                     return all.into_iter().collect();
                 }
-                if !is_heading(page, &rows, index, heading) {
+                let line_height = height(&cell.area);
+                if !is_heading(page, &rows, heading_end, heading, line_height) {
                     continue;
                 }
                 let areas = [
-                    stored_apart(&rows, index, heading),
-                    beside_another(page, &rows, index, heading),
+                    stored_apart(&rows, index, heading_end, heading),
+                    beside_another(page, &rows, index, heading_end, heading, line_height),
                     sideways(page, quarter_turns, heading),
                 ];
                 for area in areas.into_iter().flatten() {
@@ -139,22 +153,60 @@ fn is_short(cell: &Cell) -> bool {
         && !text.contains(". ")
 }
 
+/// A heading whose warning words land on the second line, such as "Do" above "not take".
+fn wrapped_heading(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> Option<Cell> {
+    let text = without_marker(&cell.text);
+    if !text.starts_with(char::is_uppercase)
+        || text.ends_with(['.', '?', ',', ':', '!'])
+        || text.contains(". ")
+    {
+        return None;
+    }
+    let next = rows.get(index + 1)?;
+    let below = next.iter().find(|other| {
+        shares_a_column(&cell.area, &other.area)
+            && gap(&cell.area, &other.area) <= WIDEST_LIST_GAP
+            && is_bold(page, cell) == is_bold(page, other)
+            && (height(&cell.area) - height(&other.area)).abs() <= 0.1 * height(&cell.area)
+            && (other.line == cell.line || other.line == cell.line + 1)
+    })?;
+    let combined = Cell {
+        text: format!("{} {}", cell.text, below.text),
+        area: union(cell.area, below.area),
+        on_page: union(cell.on_page, below.on_page),
+        line: cell.line,
+        tokens: cell.tokens.clone(),
+    };
+    has_warning(&combined).then_some(combined)
+}
+
 /// Whether the words are a heading, and not a line of a paragraph.
-fn is_heading(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> bool {
+fn is_heading(
+    page: &Page,
+    rows: &[Vec<Cell>],
+    index: usize,
+    cell: &Cell,
+    line_height: f32,
+) -> bool {
     let is_plain = starts_with_warning(&cell.text)
         && without_marker(&cell.text).split(' ').count() <= MOST_PLAIN_WORDS
         && !has_digit(&cell.text);
     let text = plain(without_marker(&cell.text));
     let is_about_medicines = ABOUT_MEDICINES.iter().any(|start| text.starts_with(start));
-    is_plain || is_about_medicines || stands_out(page, rows, index, cell)
+    is_plain || is_about_medicines || stands_out(page, rows, index, cell, line_height)
 }
 
 /// The cell ends with a colon, or it does not look like the text below it.
-fn stands_out(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -> bool {
+fn stands_out(
+    page: &Page,
+    rows: &[Vec<Cell>],
+    index: usize,
+    cell: &Cell,
+    line_height: f32,
+) -> bool {
     let below = column(rows[index + 1..].iter(), cell, cell.area);
     let looks_different = |other: &Cell| {
-        is_bold(page, cell) && !is_bold(page, other)
-            || height(&cell.area) > 1.1 * height(&other.area)
+        is_bold(page, cell) && !is_bold(page, other) || line_height > 1.1 * height(&other.area)
     };
     // The heading can have two lines.
     let mut next = below[1..].iter().take(2);
@@ -257,9 +309,11 @@ fn body(rows: &[Vec<Cell>]) -> Range<usize> {
         .map(|row| height(&row[0].area))
         .fold(f32::INFINITY, f32::min);
     let is_outside = |edge: usize, next: usize| {
-        let (edge, next) = (&rows[edge][0], &rows[next][0]);
+        let (edge_row, next) = (&rows[edge], &rows[next][0]);
+        let edge = &edge_row[0];
         gap(&edge.area, &next.area) > WIDEST_LIST_GAP
-            && (height(&edge.area) < 0.9 * smallest || has_word(&edge.text, PAGE_WORDS))
+            && (height(&edge.area) < 0.9 * smallest
+                || edge_row.iter().any(|cell| has_word(&cell.text, PAGE_WORDS)))
     };
     let count = rows.len();
     if count < 3 {
@@ -269,7 +323,12 @@ fn body(rows: &[Vec<Cell>]) -> Range<usize> {
 }
 
 /// The heading and the text below it, if the PDF stores them in another order than the page.
-fn stored_apart(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Bounds> {
+fn stored_apart(
+    rows: &[Vec<Cell>],
+    index: usize,
+    heading_end: usize,
+    heading: &Cell,
+) -> Option<Bounds> {
     let body = body(rows);
     let area = list_area(rows, index, heading);
     let above = column(
@@ -278,7 +337,7 @@ fn stored_apart(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Boun
         area,
     );
     let below = column(
-        rows[index + 1..body.end.max(index + 1)].iter(),
+        rows[heading_end + 1..body.end.max(heading_end + 1)].iter(),
         heading,
         area,
     );
@@ -304,7 +363,14 @@ fn stored_apart(rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Boun
 
 /// The heading and another one beside it, with the lists below them, if the text does not tell which
 /// list belongs to which heading.
-fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell) -> Option<Bounds> {
+fn beside_another(
+    page: &Page,
+    rows: &[Vec<Cell>],
+    index: usize,
+    heading_end: usize,
+    heading: &Cell,
+    line_height: f32,
+) -> Option<Bounds> {
     // One of the headings can stand a little lower.
     let near = index.saturating_sub(1)..(index + 2).min(rows.len());
     let is_other = |cell: &Cell| {
@@ -324,7 +390,10 @@ fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell)
     let (row, other) = others
         .filter(|(_, cell)| is_other(cell))
         .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?;
-    let (start, last) = (index.min(near.start + row), index.max(near.start + row));
+    let (start, last) = (
+        index.min(near.start + row),
+        heading_end.max(near.start + row),
+    );
 
     // The lists do not have to start below their headings: those can stand in the middle.
     let (left, right) = if other.area.left < heading.area.left {
@@ -346,9 +415,13 @@ fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell)
         // A new heading.
         let is_different = is_bold(page, &next[0]) && !is_bold(page, &first[0])
             || height(&next[0].area) > 1.1 * height(&first[0].area);
+        let is_new_heading = next.len() == 1
+            && next[0].area.left < split
+            && !has_digit(&next[0].text)
+            && is_different;
         let is_end = gap(&rows[end][0].area, &next[0].area) > WIDEST_ROW_GAP
             || !is_narrow && next.iter().any(is_wide)
-            || next.len() == 1 && is_different;
+            || is_new_heading;
         if is_end {
             break;
         }
@@ -358,11 +431,14 @@ fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell)
         shares_a_line |= right_side.iter().any(|cell| lines.contains(&cell.line));
         end += 1;
     }
-    // Each list can also follow its own heading.
-    let is_clear = left.line.abs_diff(right.line) > 1 && !shares_a_line;
+    // Each list can also follow its own heading, unless another column holds the medicine names.
+    let has_extra_column = rows[start..=end].iter().flatten().any(|cell| {
+        !shares_a_column(&cell.area, &left.area) && !shares_a_column(&cell.area, &right.area)
+    });
+    let is_clear = left.line.abs_diff(right.line) > 1 && !shares_a_line && !has_extra_column;
     // Not a list of instructions, such as "Do not drive" above "Do not lift".
-    let is_instruction = !stands_out(page, rows, index, heading)
-        && column(rows[index + 1..].iter(), heading, heading.area)
+    let is_instruction = !stands_out(page, rows, heading_end, heading, line_height)
+        && column(rows[heading_end + 1..].iter(), heading, heading.area)
             .get(1)
             .is_some_and(|cell| starts_with_warning(&cell.text));
     if end == last || is_clear || is_instruction {
@@ -375,6 +451,9 @@ fn beside_another(page: &Page, rows: &[Vec<Cell>], index: usize, heading: &Cell)
 /// The heading and the text beside it, if the two have different directions. The app shows the text
 /// of each direction on its own.
 fn sideways(page: &Page, quarter_turns: usize, heading: &Cell) -> Option<Bounds> {
+    if quarter_turns == 0 {
+        return None;
+    }
     let lines = page.lines.iter();
     let mut other: Vec<Bounds> = lines
         .filter(|line| line.quarter_turns != quarter_turns)
@@ -665,6 +744,30 @@ Iron                     Aspirin",
 Continue            Discontinued
 Metformin 500 mg    Ibuprofen 400 mg",
             "\
+Continued           Discontinued
+Metformin 500 mg    Ibuprofen 400 mg",
+            "\
+Started             Stopped
+Lisinopril 10 mg    Ibuprofen 400 mg",
+            "\
+Changed             Stopped
+Metformin 1000 mg   Ibuprofen 400 mg",
+            "\
+Unchanged           Discontinued
+Metformin 500 mg    Ibuprofen 400 mg",
+            "\
+Resume              Hold
+Metformin 500 mg    Warfarin 5 mg",
+            "\
+Resumed             Held
+Metformin 500 mg    Warfarin 5 mg",
+            "\
+Home medications    Stopped medications
+Metformin 500 mg    Ibuprofen 400 mg",
+            "\
+Hold                Discontinued
+Warfarin 5 mg       Ibuprofen 400 mg",
+            "\
 Still taking        No longer taking
 Metformin 500 mg    Ibuprofen 400 mg",
             // The second heading stands lower.
@@ -681,6 +784,116 @@ Metformin 500 mg          Ibuprofen 400 mg",
                 .collect();
             assert_eq!(marked(&page), all, "{drawing}");
         }
+    }
+
+    #[test]
+    fn marks_a_wrapped_warning_heading_with_the_warning_on_the_second_line() {
+        let mut table = page(
+            "\
+Continue            Do
+                    not take
+Metformin 500 mg    Ibuprofen 400 mg",
+        );
+        for line in &mut table.lines[..2] {
+            line.tokens.iter_mut().for_each(|word| word.is_bold = true);
+        }
+        assert_eq!(marked(&table), ["Continue", "not", "Metformin"]);
+
+        let mut two_lines = page(
+            "\
+Keep taking         Medications to
+                    stop taking
+Metformin 500 mg    Ibuprofen 400 mg",
+        );
+        for line in &mut two_lines.lines[..2] {
+            line.tokens.iter_mut().for_each(|word| word.is_bold = true);
+        }
+        assert_eq!(marked(&two_lines), ["Keep", "stop", "Metformin"]);
+
+        let mut apart = stored_as(
+            "\
+Medications
+not to take:
+Ibuprofen 400 mg
+
+Keep taking:
+Metformin 500 mg",
+            &[2, 0, 1, 3, 4],
+        );
+        for line in [1, 2, 3] {
+            apart.lines[line]
+                .tokens
+                .iter_mut()
+                .for_each(|word| word.is_bold = true);
+        }
+        assert_eq!(marked(&apart), ["Medications", "not", "Ibuprofen"]);
+    }
+
+    #[test]
+    fn keeps_outlining_past_a_bold_medicine_row() {
+        let mut page = page(
+            "\
+Continue            Do not take:
+Metformin 500 mg    Ibuprofen 400 mg
+Lisinopril 10 mg
+Atorvastatin 20 mg  Naproxen 250 mg",
+        );
+        for line in [0, 2] {
+            page.lines[line]
+                .tokens
+                .iter_mut()
+                .for_each(|word| word.is_bold = true);
+        }
+        assert_eq!(
+            marked(&page),
+            ["Continue", "Metformin", "Lisinopril", "Atorvastatin"]
+        );
+    }
+
+    #[test]
+    fn marks_a_three_column_x_table_stored_by_column() {
+        let mut page = page(
+            "\
+Medication          Take      Do not take
+Metformin 500 mg    X
+Ibuprofen 400 mg              X",
+        );
+        // Store each column as its own sequence of lines.
+        let mut col1 = Vec::new();
+        let mut col2 = Vec::new();
+        let mut col3 = Vec::new();
+        for line in page.lines {
+            let (mut a, mut b, mut c) = (Vec::new(), Vec::new(), Vec::new());
+            for word in line.tokens {
+                if word.bounds.left < 90.0 {
+                    a.push(word);
+                } else if word.bounds.left < 140.0 {
+                    b.push(word);
+                } else {
+                    c.push(word);
+                }
+            }
+            if !a.is_empty() {
+                col1.push(extraction::Line {
+                    tokens: a,
+                    quarter_turns: 0,
+                });
+            }
+            if !b.is_empty() {
+                col2.push(extraction::Line {
+                    tokens: b,
+                    quarter_turns: 0,
+                });
+            }
+            if !c.is_empty() {
+                col3.push(extraction::Line {
+                    tokens: c,
+                    quarter_turns: 0,
+                });
+            }
+        }
+        page.lines = col1.into_iter().chain(col2).chain(col3).collect();
+        assert_eq!(find(&page).len(), 1);
     }
 
     #[test]
@@ -831,9 +1044,27 @@ Take it with food.            We are open every day.",
         let results = "Hepatitis B    Not detected    Not detected\nHepatitis C    Detected        Not detected";
         assert_eq!(marked(&page(results)), [""; 0]);
         // The top and the bottom of the page can be stored first or last.
-        let whole = "Printed June 1\n\nYour medicines\nDo not take:\nIbuprofen\nNaproxen\n\nPage 1";
+        let whole = "Printed June 1\n\nYour medicines\nDo not take:\nIbuprofen\nNaproxen\n\nJane Doe            Page 1";
         for order in [[0, 1, 2, 3, 4, 5], [5, 0, 1, 2, 3, 4], [1, 2, 3, 4, 5, 0]] {
             assert_eq!(marked(&stored_as(whole, &order)), [""; 0], "{order:?}");
         }
+        // A rotated stamp elsewhere on the page does not make an upright heading sideways.
+        let mut stamped = page(LISTS);
+        stamped.lines.push(extraction::Line {
+            tokens: vec![extraction::Token {
+                text: "CONFIDENTIAL".into(),
+                bounds: Bounds {
+                    left: 10.0,
+                    bottom: 100.0,
+                    right: 19.0,
+                    top: 180.0,
+                },
+                hidden: false,
+                is_bold: false,
+                may_be_apart: false,
+            }],
+            quarter_turns: 1,
+        });
+        assert!(find(&stamped).is_empty());
     }
 }
