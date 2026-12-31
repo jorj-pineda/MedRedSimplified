@@ -750,6 +750,11 @@ fn refuses_a_file_that_names_fewer_pages_than_it_has() {
         objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 2>>".to_string();
         objects.push("<</Type/Pages/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 1>>".to_string());
         assert_eq!(read(&objects).err(), Some(PdfError::Unreadable), "{name}");
+        // The inner list says that it is a page.
+        objects[9] = "<</Type/Page/Parent 2 0 R/Kids[4 0 R 5 0 R]/Count 2>>".to_string();
+        assert_eq!(read(&objects).err(), Some(PdfError::Unreadable), "{name}");
+        objects[1] = "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 3>>".to_string();
+        assert_eq!(read(&objects).map(|text| text.len()), Ok(3), "{name}");
     }
 }
 
