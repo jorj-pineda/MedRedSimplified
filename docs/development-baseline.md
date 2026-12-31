@@ -62,7 +62,7 @@ Of the 46 values that are mixed, lost, split, or missing, the app marks 45 for t
 - **An instruction in a picture was left out without a word** (`mixed-pages`, page 4). The label says `Do not crush or chew.` The app cannot read it, but now a note says that it could not read some parts of the page, and the picture has a dashed outline on the page image.
 
 - **Two doses in neighboring columns were shown as one** (`portal-summary`, page 2). `1` under Morning and `½` under Bedtime became one highlighted dose, `1 ½`. The app now shows each number on its own and calls both not clear. The same happened with a number and a negative one, such as `5` and `-2`.
-- **A table of times with long instructions had no mark** (`portal-summary`, page 2). The app took the lines of a tall cell for text below the table. Now it puts the same dashed outline around such a table, if it has a column of instructions and its rows stand farther apart than the lines inside a cell.
+- **A table of times with long instructions had a mark on its first rows only** (`portal-summary`, page 2). The app took the lines of a tall cell for text below the table, so the `2` of lisinopril stood outside the outline without a word. Other tables of this kind had no outline at all. Now the outline goes around the whole table, if it has a column of instructions and its rows stand farther apart than the lines inside a cell. As with short rows, a list right below the table, such as `Pulse 74`, can get inside the outline if its numbers stand under a time.
 
 ## Problems, worst first
 
