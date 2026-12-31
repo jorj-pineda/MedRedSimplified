@@ -473,15 +473,13 @@ fn starts_fraction(items: &[Item], digits: &Digits) -> bool {
         .is_some_and(|(_, next)| matches!(next.value, '/' | '\u{2044}' | '\u{2215}'))
 }
 
-/// Whether the line has a clearly larger or smaller digit right before these digits.
-fn has_digits_of_another_size(kept: &[Item], digits: &Digits) -> bool {
+/// Whether the line has a clearly larger digit right before these digits.
+fn has_larger_digit_before(kept: &[Item], digits: &Digits) -> bool {
     let before = match kept {
         [.., Item::Glyph(before)] | [.., Item::Glyph(before), Item::Space] => before,
         _ => return false,
     };
-    before.value.is_ascii_digit()
-        && !before.hidden
-        && !(0.85..1.18).contains(&(digits.first.size / before.size))
+    before.value.is_ascii_digit() && !before.hidden && digits.first.size < 0.85 * before.size
 }
 
 /// Writes these digits and the ones that they touch as one unknown character. A large 1 and a small
@@ -619,7 +617,7 @@ pub fn keep_raised_digits(items: &[Item]) -> Vec<Item> {
         let digits = digits_at(items, at);
         let end = digits.as_ref().map_or(at + 1, |digits| digits.end);
         if let Some(digits) = &digits
-            && has_digits_of_another_size(&kept, digits)
+            && has_larger_digit_before(&kept, digits)
             && is_step_before_dose(&kept, items, digits)
         {
             if matches!(kept.last(), Some(Item::Glyph(_))) {
