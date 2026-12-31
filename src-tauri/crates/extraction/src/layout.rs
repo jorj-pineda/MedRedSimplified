@@ -431,7 +431,11 @@ fn ends_with_step_number(kept: &[Item]) -> bool {
 fn starts_raised_text(items: &[Item], digits: &Digits, before: Glyph) -> bool {
     // Text that stands nearer to the number than to these digits belongs to the number.
     let lowest = (digits.first.height_above(&before) / 2.0).max(0.1 * before.size);
-    let is_raised = |glyph: &Glyph| (lowest..before.size).contains(&glyph.height_above(&before));
+    // The unit of a small dose is as small as its number.
+    let is_raised = |glyph: &Glyph| {
+        let height = glyph.height_above(&before);
+        (lowest..before.size).contains(&height) && is_same_size(glyph, &digits.first)
+    };
     if let Some((slash, next)) = next_glyph(items, digits.end)
         && next.value == '/'
     {
@@ -471,14 +475,24 @@ fn starts_raised_text(items: &[Item], digits: &Digits, before: Glyph) -> bool {
 fn starts_other_fraction(items: &[Item], digits: &Digits) -> bool {
     let is_slash = |c: char| matches!(c, '/' | '\u{2044}' | '\u{2215}');
     let is_fraction = next_glyph(items, digits.end).is_some_and(|(_, next)| is_slash(next.value));
-    let mut after = items[digits.end..]
+    let on_line = items[digits.end..]
         .iter()
-        .take_while(|item| !matches!(item, Item::LineEnd))
-        .filter_map(|item| match item {
-            Item::Glyph(glyph) => Some(glyph),
-            _ => None,
-        });
-    let word = after.find(|glyph| glyph.value.is_alphabetic());
+        .take_while(|item| !matches!(item, Item::LineEnd));
+    let mut end = digits.area.right;
+    let mut word = None;
+    for item in on_line {
+        if let Item::Glyph(glyph) = item {
+            // The next column says nothing about this one.
+            if glyph.area.left - end > glyph.size {
+                break;
+            }
+            if glyph.value.is_alphabetic() {
+                word = Some(glyph);
+                break;
+            }
+            end = glyph.area.right;
+        }
+    }
     is_fraction && word.is_some_and(|word| is_same_size(word, &digits.first))
 }
 
