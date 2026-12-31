@@ -17,6 +17,7 @@ import type { Strings } from "../strings";
 import { CloseDialog } from "./CloseDialog";
 import { Licenses } from "./Licenses";
 import { PageView } from "./PageView";
+import { hasUnknownCharacter } from "./unknownCharacter";
 
 type Request = () => Promise<OpenDocument | "closed" | "canceled">;
 
@@ -256,7 +257,8 @@ function UnreadPages({ pages, text }: { pages: Page[]; text: Strings }) {
   const whole = pageNumbers(pages, (page) => page.isUnread);
   const partly = pageNumbers(
     pages,
-    (page) => !page.isUnread && page.unread.length > 0,
+    (page) =>
+      !page.isUnread && (page.unread.length > 0 || hasUnknownCharacter(page)),
   );
   if (!whole && !partly) return null;
   return (
