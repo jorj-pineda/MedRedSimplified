@@ -12,6 +12,7 @@ fn text_lines(lines: &[String]) -> Vec<TextLine> {
     let line = |text: &String| TextLine {
         text: text.clone(),
         columns: Vec::new(),
+        goes_on: false,
     };
     lines.iter().map(line).collect()
 }
@@ -637,6 +638,7 @@ fn reads_short_years_ranges_and_years_first() {
     let line = |text: &str| TextLine {
         text: text.to_string(),
         columns: Vec::new(),
+        goes_on: false,
     };
     let found = find_values(&[line("Due 03/2026")]).remove(0);
     assert_eq!(found[0].range, 4..11);
@@ -775,7 +777,11 @@ fn table(rows: &[&str]) -> Vec<Vec<(String, bool)>> {
             }
             text.push_str(cell);
         }
-        TextLine { text, columns }
+        TextLine {
+            text,
+            columns,
+            goes_on: false,
+        }
     };
     let lines: Vec<TextLine> = rows.iter().map(line).collect();
     let of_line = |(line, values): (&TextLine, Vec<FoundValue>)| {
@@ -1186,4 +1192,90 @@ fn keeps_the_numbers_of_two_columns_apart() {
     ] {
         assert_eq!(table(&[row]).concat(), [(result.to_string(), false)]);
     }
+}
+
+/// If the layout shows that two lines belong together, each value is as clear as on one line.
+#[test]
+fn reads_a_text_that_goes_on_as_one_line() {
+    let read = |lines: &[TextLine]| {
+        let mut start = 0;
+        let mut found = Vec::new();
+        for (line, values) in lines.iter().zip(find_values(lines)) {
+            for value in values {
+                let range = value.range.start + start..value.range.end + start;
+                found.push((range, value.kind, value.explanation));
+            }
+            start += line.text.len() + 1;
+        }
+        found
+    };
+    let text_line = |text: &str, goes_on: bool| TextLine {
+        text: text.to_string(),
+        columns: Vec::new(),
+        goes_on,
+    };
+    let mut wrapped = 0;
+    for sentence in sentences() {
+        let whole = read(&[text_line(&sentence, false)]);
+        for (space, _) in sentence.match_indices(' ') {
+            let (first, second) = (&sentence[..space], &sentence[space + 1..]);
+            let lines = [text_line(first, true), text_line(second, false)];
+            if !goes_on(&lines[0], &lines[1]) {
+                continue;
+            }
+            let found = read(&lines);
+            let covers = |range: &Range<usize>| range.start < space && space < range.end;
+            // A value on both lines is in two parts, and a bracket alone is not a part.
+            let mut expected = Vec::new();
+            for (range, kind, explanation) in &whole {
+                let parts = if covers(range) {
+                    wrapped += 1;
+                    vec![range.start..space, space + 1..range.end]
+                } else {
+                    vec![range.clone()]
+                };
+                let parts = parts.into_iter();
+                expected.extend(
+                    parts
+                        .filter(|part| sentence[part.clone()].contains(char::is_alphanumeric))
+                        .map(|part| (part, *kind, explanation.clone())),
+                );
+            }
+            assert!(found == expected, "{first} / {second}");
+        }
+    }
+    assert!(wrapped > 250, "{wrapped}");
+}
+
+/// The next line can still belong to another text.
+#[test]
+fn a_text_that_goes_on_can_leave_a_doubt_after_it() {
+    let line = |text: &str, columns: &[usize], goes_on: bool| TextLine {
+        text: text.to_string(),
+        columns: columns.to_vec(),
+        goes_on,
+    };
+    let is_unclear = |values: &[FoundValue]| {
+        let mut values = values.iter();
+        values.all(|value| value.explanation == Explanation::Unclear)
+    };
+    // "Twice" ends the text, and nothing shows that "daily" belongs to it.
+    let found = find_values(&[
+        line("Aspirin take 1 tablet by", &[8], true),
+        line("mouth twice", &[], false),
+        line("daily", &[], false),
+    ]);
+    assert!(is_unclear(&found[1]) && is_unclear(&found[2]));
+    // After a slash, the text may have no space.
+    let found = find_values(&[
+        line("Infuse 5 mL/", &[], true),
+        line("hr of saline", &[], false),
+    ]);
+    assert!(is_unclear(&found[0]) && is_unclear(&found[1]));
+    // The text below is under both columns.
+    let found = find_values(&[
+        line("Take 1 tablet twice with food", &[20], true),
+        line("daily", &[], false),
+    ]);
+    assert!(is_unclear(&found[1]));
 }

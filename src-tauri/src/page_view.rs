@@ -10,7 +10,7 @@ use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 use crate::segments::{self, Segment};
-use crate::{side_by_side, time_tables, wrapped_cells};
+use crate::{side_by_side, time_tables, wrapped_cells, wrapped_values};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,8 +79,12 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     pages.iter_mut().for_each(add_outlines);
 
     // All lines go together, because a value can go on at the top of the next page.
-    let lines = pages.iter().flat_map(|page| &page.lines);
-    let texts: Vec<TextLine> = lines.map(text_line).collect();
+    let goes_on = pages.iter().zip(&touched);
+    let goes_on = goes_on.flat_map(|(page, touched)| wrapped_values::find(page, touched));
+    let lines = pages.iter().flat_map(|page| &page.lines).zip(goes_on);
+    let texts: Vec<TextLine> = lines
+        .map(|(line, goes_on)| text_line(line, goes_on))
+        .collect();
     let mut found = texts.iter().zip(find_values(&texts));
 
     let mut views = Vec::new();
@@ -160,7 +164,7 @@ fn remove_explanations(parts: &mut [Part]) {
 
 /// PDFium joins columns that share a row into one line, so "once" in one column can come before
 /// "weekly" in the next one. The tokens show where the columns are.
-fn text_line(line: &Line) -> TextLine {
+fn text_line(line: &Line, goes_on: bool) -> TextLine {
     let mut columns = Vec::new();
     let mut start = 0;
     for (index, token) in line.tokens.iter().enumerate() {
@@ -173,6 +177,7 @@ fn text_line(line: &Line) -> TextLine {
     TextLine {
         text: line.text(),
         columns,
+        goes_on,
     }
 }
 

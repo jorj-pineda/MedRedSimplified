@@ -297,6 +297,75 @@ fn keeps_digits_raised_if_pdfium_ends_the_line_before_them() {
     assert_eq!(text_of(&read(&pdf)), ["1", "1 mg"]);
 }
 
+/// A large number, and smaller text beside it.
+fn beside_a_large_number(text: &str, unit: &str, gap: f32, rise: f32) -> String {
+    // A digit of Helvetica is 0.556 of its size wide, and a slash 0.278.
+    let width = |c: char| if c == '/' { 0.278 } else { 0.556 };
+    let start = 54.0 + 0.556 * 14.0 + gap;
+    let end = start + 8.0 * text.chars().map(width).sum::<f32>();
+    let pdf = small_pdf(&format!(
+        "BT /F1 14 Tf 54 700 Td (1) Tj ET BT /F1 8 Tf {start} {0} Td ({text}) Tj ET BT /F1 8 Tf {end} {0} Td ({unit}) Tj ET",
+        700.0 + rise
+    ));
+    text_of(&read(&pdf)).join("|")
+}
+
+#[test]
+fn keeps_the_number_of_a_step_apart_from_the_dose_beside_it() {
+    for rise in [0.0, 1.0, 3.0, 4.0, 6.0] {
+        for gap in [0.0, 1.0, 3.0, 8.0] {
+            // Without a gap, the page can also show 12 with a smaller 2.
+            let is_unknown = rise < 2.0 && gap < 2.0;
+            for text in ["1", "2", "12"] {
+                let read = beside_a_large_number(text, " mg daily", gap, rise);
+                let expected = [format!("1 {text} mg daily"), format!("1|{text} mg daily")];
+                let is_right = if is_unknown {
+                    read == "\u{FFFD} mg daily"
+                } else {
+                    expected.contains(&read)
+                };
+                assert!(is_right, "{read}, {gap} apart, {rise} up");
+            }
+            // "1 1/2 tablet" would be three times the dose.
+            let read = beside_a_large_number("1/2", " tablet", gap, rise);
+            let expected = if is_unknown {
+                "\u{FFFD}/2 tablet"
+            } else {
+                "1|1/2 tablet"
+            };
+            assert_eq!(read, expected, "{gap} apart, {rise} up");
+        }
+    }
+    // The number of a footnote stays with its word.
+    assert_eq!(beside_a_large_number("2", "", 0.0, 3.0), "1²");
+}
+
+#[test]
+fn keeps_a_mixed_number_with_a_smaller_fraction() {
+    for size in [8, 9, 10] {
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf ( tablets daily) Tj ET"
+        ));
+        assert_eq!(text_of(&read(&pdf)), ["Take 1 1/2 tablets daily"], "{size}");
+        let pdf = small_pdf(&format!(
+            "BT /F1 12 Tf 54 700 Td (Take 1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+        ));
+        assert_eq!(
+            text_of(&read(&pdf)),
+            ["Take 1 1/2", "tablets daily"],
+            "{size}"
+        );
+        // Nothing else on the line, or a smaller name beside it.
+        for (name, expected) in [("", "1 1/2"), ("Warfarin ", "Warfarin 1 1/2")] {
+            let pdf = small_pdf(&format!(
+                "BT /F1 10 Tf 54 700 Td ({name}) Tj /F1 12 Tf (1 ) Tj /F1 {size} Tf (1/2) Tj /F1 12 Tf 0 -15 Td (tablets daily) Tj ET"
+            ));
+            let lines = text_of(&read(&pdf));
+            assert_eq!(lines, [expected, "tablets daily"], "{size}");
+        }
+    }
+}
+
 #[test]
 fn reads_the_symbols_of_office_fonts() {
     let read_with = |font: &str, symbols: [u32; 3]| {

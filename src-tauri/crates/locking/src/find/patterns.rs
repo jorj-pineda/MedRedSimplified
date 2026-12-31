@@ -171,6 +171,27 @@ pub static DAYS_A_WEEK_NEXT: Pattern = LazyLock::new(|| {
     ))
 });
 
+/// No order ends with one of these. "Each" is not here, because "1 tablet of each" is a whole order.
+/// Neither is "a" after other words, because a vitamin can have that name.
+pub static ENDS_OPEN: Pattern = LazyLock::new(|| {
+    pattern(r"\b(?-i:(?:once|twice|thrice|times?) an?|the|as|at|every|every other|per)$")
+});
+
+/// "1,000", "(5", and "2 (two)", which can need a unit.
+pub static ENDS_WITH_NUMBER: Pattern = LazyLock::new(|| {
+    pattern(&format!(
+        r"(?:\d|[½¼¾⅓⅔]|\b(?:{0})|\((?:{0})\))$",
+        number_words()
+    ))
+});
+
+/// "3 sets x 3" is whole.
+pub static ENDS_WITH_COUNT: Pattern = LazyLock::new(|| pattern(r"\bx ?\d+$"));
+
+/// "mg)", "times daily", and the "m²" of a kidney result.
+pub static STARTS_WITH_UNIT: Pattern =
+    LazyLock::new(|| pattern(&format!(r"^(?:m(?:2\b|²|\^2)|{})", unit_next())));
+
 /// The end of a column that needs more, such as "twice", "every 12", and "3 times".
 pub static NEEDS_MORE: Pattern = LazyLock::new(|| {
     pattern(r"\b(?:once|twice|thrice|times?|each|per|q|every(?: \w+)?(?: ?\(\w+\))?)$|\d ?x$")
