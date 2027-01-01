@@ -213,6 +213,7 @@ fn footer_line(page: &Page) -> Option<usize> {
         .map(|t| t.bounds.top)
         .fold(bottom, f32::max);
     if line.quarter_turns != 0
+        || touches_unread_area(page, line)
         || top > page.height / 10.0
         || top <= bottom
         || !line.tokens.iter().all(|t| is_on_page(page, t))
@@ -651,6 +652,28 @@ mod tests {
         let views = page_views(vec![first, second]);
         assert!(views[1].is_unread);
         assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_partly_unread_footer_proves_no_page_number() {
+        let first = page(vec![footer("https://visit.example.org 1/2")]);
+        let mut second = page(vec![footer("https://visit.example.org 2/2")]);
+        second.unread = vec![area(52.0, 22.0, 90.0, 28.0)];
+        let views = page_views(vec![first, second]);
+        assert!(!views[1].is_unread);
+        assert_eq!(views[1].unread_lines, [0]);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_mark_beside_the_footer_does_not_hide_it() {
+        let first = page(vec![footer("Page 1/2")]);
+        let mut second = page(vec![footer("Page 2/2")]);
+        second.unread = vec![area(110.0, 22.0, 150.0, 28.0)];
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), []);
+        assert_eq!(values(&views[1].lines[0]), []);
     }
 
     #[test]
