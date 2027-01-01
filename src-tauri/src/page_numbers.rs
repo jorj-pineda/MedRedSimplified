@@ -12,7 +12,8 @@ use locking::TextLine;
 const ADDRESSES: [&str; 4] = ["http://", "https://", "file://", "about:"];
 
 /// Puts letters in place of the page numbers. Only the search for values sees this text. With
-/// spaces, the end of a web address could seem to go on in a date on the next page.
+/// spaces, the end of a web address could seem to go on in a date on the next page. The spaces in
+/// "1 of 2" stay, because the search counts the words of a line.
 pub fn hide(pages: &mut [Vec<TextLine>]) {
     if pages.len() < 2 {
         return;
@@ -27,10 +28,9 @@ pub fn hide(pages: &mut [Vec<TextLine>]) {
         for number in on_page {
             let is_on_page = |page: &Vec<PageNumber>| page.iter().any(|n| n.start == number.start);
             if numbers.iter().all(is_on_page) {
-                let letters = "n".repeat(number.range.len());
-                lines[number.line]
-                    .text
-                    .replace_range(number.range.clone(), &letters);
+                let text = &mut lines[number.line].text;
+                let letters = text[number.range.clone()].replace(|c| c != ' ', "n");
+                text.replace_range(number.range.clone(), &letters);
             }
         }
     }
@@ -76,11 +76,12 @@ fn number_at_end(text: &str, page: usize, count: usize) -> Option<Range<usize>> 
 mod tests {
     use super::*;
 
-    /// The text of each page after `hide`. Each page has one line.
+    /// The text of each page after `hide`. Each page has one line. A "|" starts a
+    /// new column.
     fn hidden(pages: &[&str]) -> Vec<String> {
         let line = |text: &&str| TextLine {
-            text: text.to_string(),
-            columns: Vec::new(),
+            text: text.replace('|', " "),
+            columns: text.match_indices('|').map(|(at, _)| at + 1).collect(),
         };
         let mut lines: Vec<Vec<TextLine>> = pages.iter().map(|text| vec![line(text)]).collect();
         hide(&mut lines);
@@ -91,17 +92,17 @@ mod tests {
     fn hides_a_page_number_that_every_page_has() {
         for (pages, expected) in [
             (["Page 1/2", "Page 2/2"], ["Page nnn", "Page nnn"]),
-            (["PAGE 1 / 2", "PAGE 2 / 2"], ["PAGE nnnnn", "PAGE nnnnn"]),
+            (["PAGE 1 / 2", "PAGE 2 / 2"], ["PAGE n n n", "PAGE n n n"]),
             (
                 ["Page: 1 of 2.", "Page: 2 of 2."],
-                ["Page: nnnnnn.", "Page: nnnnnn."],
+                ["Page: n nn n.", "Page: n nn n."],
             ),
             (
                 ["José ½ Page 1/2", "José ½ Page 2/2"],
                 ["José ½ Page nnn", "José ½ Page nnn"],
             ),
             (
-                ["file:///tmp/visit.html 1/2", "file:///tmp/visit.html 2/2"],
+                ["file:///tmp/visit.html|1/2", "file:///tmp/visit.html|2/2"],
                 ["file:///tmp/visit.html nnn", "file:///tmp/visit.html nnn"],
             ),
         ] {
@@ -123,10 +124,12 @@ mod tests {
             &["Page 1/1"],
             // Something comes after it.
             &["Page 1/2 tablet", "Page 2/2 tablet"],
+            &["Dr. Page|1/2|9:00 AM", "Dr. Page|2/2|9:00 AM"],
             &[
-                "https://a.example 1/2 9:00 AM",
-                "https://a.example 2/2 9:00 AM",
+                "https://a.example|1/2|9:00 AM",
+                "https://a.example|2/2|9:00 AM",
             ],
+            &["https://a.example|1/2|tablet BID", "Rest"],
             // Nothing says that it is a page number. "pg" is also the picogram.
             &["1/2", "2/2"],
             &["Take 1/2", "Take 2/2"],
@@ -134,7 +137,8 @@ mod tests {
             &["Homepage 1/2", "Homepage 2/2"],
             &["See https://a.example 1/2", "See https://a.example 2/2"],
         ] {
-            assert_eq!(hidden(pages), pages);
+            let same: Vec<String> = pages.iter().map(|text| text.replace('|', " ")).collect();
+            assert_eq!(hidden(pages), same);
         }
     }
 }

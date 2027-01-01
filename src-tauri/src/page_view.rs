@@ -83,7 +83,9 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
     let texts: Vec<TextLine> = lines.map(text_line).collect();
-    let mut found = texts.iter().zip(find_values(&without_page_numbers(&pages)));
+    let mut found = texts
+        .iter()
+        .zip(find_values(&without_page_numbers(&pages, &is_unread)));
 
     let mut views = Vec::new();
     let pages = pages.iter().zip(segments).zip(has_hidden_text);
@@ -178,11 +180,14 @@ fn text_line(line: &Line) -> TextLine {
     }
 }
 
-/// The same lines, without the page numbers.
-fn without_page_numbers(pages: &[Page]) -> Vec<TextLine> {
+/// The same lines, without the page numbers. The text of an unread page is not reliable, so it
+/// cannot prove a page number, and then no page can.
+fn without_page_numbers(pages: &[Page], is_unread: &[bool]) -> Vec<TextLine> {
     let lines = |page: &Page| page.lines.iter().map(text_line).collect();
     let mut texts: Vec<Vec<TextLine>> = pages.iter().map(lines).collect();
-    page_numbers::hide(&mut texts);
+    if !is_unread.contains(&true) {
+        page_numbers::hide(&mut texts);
+    }
     texts.into_iter().flatten().collect()
 }
 
@@ -506,6 +511,27 @@ mod tests {
             let views = page_views(vec![first, page(vec![line("Rest")])]);
             assert_eq!(values(&views[0].lines[1]), [("1/2", "unclear")], "{start}");
         }
+    }
+
+    #[test]
+    fn a_page_number_keeps_a_frequency_away_from_the_next_page() {
+        for (number, last) in [("Page 1 of 2", "Page 2 of 2"), ("Page 1 / 2", "Page 2 / 2")] {
+            let first = page(vec![line("Take 1 tablet once"), line(number)]);
+            let second = page(vec![line("Daily blood pressure log"), line(last)]);
+            let views = page_views(vec![first, second]);
+            assert_eq!(values(&views[0].lines[1]), []);
+            assert_eq!(values(&views[1].lines[0]), [("Daily", "todos los días")]);
+        }
+    }
+
+    #[test]
+    fn an_unread_page_proves_no_page_number() {
+        let first = page(vec![line("Page 1/2")]);
+        let mut second = page(vec![line("Page 2/2")]);
+        second.unread = vec![area(0.0, 0.0, second.width, second.height)];
+        let views = page_views(vec![first, second]);
+        assert!(views[1].is_unread);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
     }
 
     #[test]
