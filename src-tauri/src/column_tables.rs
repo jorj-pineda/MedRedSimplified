@@ -6,6 +6,8 @@
 //! two lists can stand beside each other by chance. It marks the table, and the person must read it on
 //! the page itself.
 
+use std::ops::RangeInclusive;
+
 use extraction::{Bounds, Page};
 
 use crate::segments::has_word;
@@ -35,6 +37,8 @@ pub fn find(page: &Page) -> Vec<Bounds> {
     let mut found = Vec::new();
     for quarter_turns in 0..4 {
         let rows = rows(page, quarter_turns);
+        let mut stored: Vec<&Cell> = rows.iter().flatten().collect();
+        stored.sort_by_key(|cell| place(cell));
         let mut start = 0;
         while start < rows.len() {
             let mut end = start;
@@ -57,42 +61,91 @@ pub fn find(page: &Page) -> Vec<Bounds> {
             let has_headings = is_heading(&rows[start])
                 || has_headings_above && stands_apart && is_heading(&rows[start - 1]);
             if has_values || has_headings {
-                // The rest of a name can stand below the last row.
-                let lines = || rows[start..=end].iter().flatten().map(|cell| cell.line);
-                let lines = lines().min().unwrap_or(0)..lines().max().unwrap_or(0);
-                let is_rest = |row: &usize| {
-                    gap(&rows[row - 1], &rows[*row]) <= WIDEST_LINE_GAP
-                        && rows[*row]
-                            .iter()
-                            .all(|cell| lines.contains(&cell.line) || goes_on(&rows[row - 1], cell))
-                };
-                let rest = (end + 1..rows.len()).take(MOST_LINES_BETWEEN);
-                let rest = rest.take_while(is_rest).count();
-                let cells = rows[first..=end + rest].iter().flatten();
-                found.extend(cells.map(|cell| cell.on_page).reduce(union));
+                let places = || rows[start..=end].iter().flatten().map(place);
+                let between =
+                    places().min().unwrap_or_default()..=places().max().unwrap_or_default();
+                let cells: Vec<&Cell> = rows[first..=end].iter().flatten().collect();
+                let has_headings = has_headings_above || has_headings;
+                found.extend(whole_table(&stored, between, &cells, has_headings));
             }
             start = end + 1;
         }
-        let mut stored: Vec<&Cell> = rows.iter().flatten().collect();
-        stored.sort_by_key(|cell| (cell.line, cell.tokens.start));
         let headings = rows.iter().filter(|row| is_heading(row));
-        found.extend(headings.filter_map(|headings| below_headings(&stored, headings)));
+        found.extend(headings.filter_map(|headings| {
+            let between = below_headings(&stored, headings)?;
+            let headings: Vec<&Cell> = headings.iter().collect();
+            whole_table(&stored, between, &headings, true)
+        }));
     }
     joined(found)
 }
 
-/// The cell is the next line of the page, and it stands below a cell of this row.
-fn goes_on(row: &[Cell], cell: &Cell) -> bool {
-    let is_above = |above: &&Cell| {
-        above.line + 1 == cell.line && (above.area.left - cell.area.left).abs() < height(&cell.area)
+/// Where the PDF stores the cell.
+fn place(cell: &Cell) -> (usize, usize) {
+    (cell.line, cell.tokens.start)
+}
+
+/// The area of a table, if the PDF stores these `cells` of it by column.
+///
+/// The other cells can be on other lines and do not have to line up with these. But what the PDF
+/// stores `between` the columns belongs to the table, and so does the text before and after it that
+/// stands beside the table.
+fn whole_table(
+    stored: &[&Cell],
+    between: RangeInclusive<(usize, usize)>,
+    cells: &[&Cell],
+    has_headings: bool,
+) -> Option<Bounds> {
+    let mut table = cells.iter().map(|cell| cell.area).reduce(union)?;
+    let mut on_page = cells.iter().map(|cell| cell.on_page).reduce(union)?;
+    let mut add = |table: &mut Bounds, cell: &Cell| {
+        *table = union(*table, cell.area);
+        on_page = union(on_page, cell.on_page);
     };
-    row.iter().any(|above| is_above(&above))
+    let start = stored.partition_point(|cell| place(cell) < *between.start());
+    let end = stored.partition_point(|cell| place(cell) <= *between.end());
+    for cell in &stored[start..end] {
+        let gap = (table.bottom - cell.area.top).max(cell.area.bottom - table.top);
+        if gap <= WIDEST_CELL_GAP * height(&cell.area) {
+            add(&mut table, cell);
+        }
+    }
+    let is_beside =
+        |table: &Bounds, cell: &Cell| table.bottom < cell.area.top && cell.area.bottom < table.top;
+    // The last column can end below the other ones.
+    let mut lines_below = 0;
+    for cell in &stored[end..] {
+        if !is_beside(&table, cell) {
+            let gap = table.bottom - cell.area.top;
+            let is_below = (0.0..=WIDEST_LINE_GAP * height(&cell.area)).contains(&gap);
+            if !is_below || lines_below == MOST_LINES_BETWEEN {
+                break;
+            }
+            lines_below += 1;
+        }
+        add(&mut table, cell);
+    }
+    // The headings can have more than one line, or stand between two lines of each other.
+    let mut lines_above = 0;
+    for cell in stored[..start].iter().rev() {
+        if !is_beside(&table, cell) {
+            let gap = cell.area.bottom - table.top;
+            let is_above = (0.0..=WIDEST_ROW_GAP * height(&cell.area)).contains(&gap);
+            if has_headings || !is_above || !is_short(cell) || lines_above == MOST_LINES_BETWEEN {
+                break;
+            }
+            lines_above += 1;
+        }
+        add(&mut table, cell);
+    }
+    Some(on_page)
 }
 
 /// The table with these headings, if the PDF stores it by column. The cells of a row can have
 /// different heights, so this needs no cells beside each other. It follows the cells in the order
-/// that the PDF stores them, down one column and then down the next one.
-fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<Bounds> {
+/// that the PDF stores them, down one column and then down the next one. The result is where the PDF
+/// stores the table.
+fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<(usize, usize)>> {
     struct Column<'a> {
         heading: usize,
         last: &'a Cell,
@@ -111,7 +164,7 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<Bounds> {
     let start = stored.iter().position(|cell| is_heading(cell))?;
     let mut columns: Vec<Column> = Vec::new();
     let mut lowest = bottom(headings);
-    let mut area = headings.iter().map(|cell| cell.on_page).reduce(union)?;
+    let mut end = place(stored[start]);
     let mut has_cells_between_headings = false;
     for &cell in &stored[start..] {
         if is_heading(cell) {
@@ -156,7 +209,7 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<Bounds> {
             }
         }
         lowest = lowest.min(cell.area.bottom);
-        area = union(area, cell.on_page);
+        end = place(cell);
     }
     // Cells of one row can also have more than one line. Then the lines stand close together, and
     // the PDF stores the headings together. The names of a table can stand as close, but one name
@@ -166,7 +219,7 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<Bounds> {
         let is_long = has_rows && column.cells > 1 + MOST_LINES_BETWEEN;
         column.cells > 1 && (column.has_rows || is_long || has_cells_between_headings)
     };
-    (columns.iter().filter(is_whole).count() > 1).then_some(area)
+    (columns.iter().filter(is_whole).count() > 1).then_some(place(stored[start])..=end)
 }
 
 /// One area for all areas that share a part of the page.
@@ -368,7 +421,12 @@ Hepatitis C     Positive";
     #[test]
     fn marks_only_the_table() {
         let drawing = format!("Your results are here.\n\n{RESULTS}\n\nCall us with questions.");
-        let page = by_column(&drawing, 2);
+        let mut page = by_column(&drawing, 2);
+        // The PDF stores the last sentence after the table.
+        let is_last = |line: &extraction::Line| line.tokens[0].text == "Call";
+        let last = page.lines.iter().position(is_last).unwrap();
+        let last = page.lines.remove(last);
+        page.lines.push(last);
         let found = marked(&page);
         assert!(
             !found.contains(&"Your") && !found.contains(&"Call"),
@@ -458,6 +516,64 @@ Metformin         2 tablets
 Warfarin          1 tablet
                   at bedtime";
         for (drawing, lines) in [(between, 7), (below, 7), (numbers, 5)] {
+            let page = by_column(drawing, 0);
+            assert_eq!(marked(&page).len(), lines, "{drawing}");
+            assert_eq!(find(&page).len(), 1);
+        }
+    }
+
+    #[test]
+    fn marks_the_whole_table_if_some_cells_do_not_line_up() {
+        // The doses are on the right of their heading, and the last one is between two lines.
+        let right = "\
+Medicine          Dose
+
+Metformin                  1 tablet
+
+Lisinopril                 2 tablets
+
+Warfarin
+                           1 tablet
+5 mg tablet";
+        let wrapped_headings = "\
+Name of
+                  Dose
+medicine
+
+Metformin         1 tablet
+
+Lisinopril        2 tablets
+
+Warfarin
+                  1 tablet
+5 mg tablet";
+        let indented = "\
+Medicine          Dose
+Metformin         500 mg
+Warfarin          5 mg
+                           at bedtime";
+        let last_column = "\
+Medicine          Dose            When
+
+Metformin         500 mg                  noon
+
+Warfarin          5 mg                    bedtime";
+        let first_column = "\
+Name
+                     Daily        30 days
+Metformin
+500 mg tablet
+                     Nightly      60 days
+Lisinopril
+10 mg tablet";
+        let drawings = [
+            (right, 9),
+            (wrapped_headings, 10),
+            (indented, 7),
+            (last_column, 9),
+            (first_column, 9),
+        ];
+        for (drawing, lines) in drawings {
             let page = by_column(drawing, 0);
             assert_eq!(marked(&page).len(), lines, "{drawing}");
             assert_eq!(find(&page).len(), 1);
