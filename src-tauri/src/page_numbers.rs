@@ -1,89 +1,53 @@
-//! Finds page numbers such as "1/2", so that the app does not take them for values.
-//!
-//! "1/2" can also be a date, a score, or half a tablet. So the app calls it not clear, and with it a
-//! date at the top of the next page, because a value can go on there. Here the pages of the document
-//! must prove that it is a page number. Each page must have the same line with its own number, such
-//! as "Page 1/2" and "Page 2/2". A number with a slash must also stand in a footer.
-//! "Dr. Page 1/2" in an appointment list can be a visit.
-
-use std::ops::Range;
+//! A footer such as "Page 1/2" can make the value search doubt a clear date on the
+//! next page. Only ignore it when every footer agrees on the label and number format.
 
 use locking::TextLine;
 
-const ADDRESSES: [&str; 4] = ["http://", "https://", "file://", "about:"];
-
-/// Puts letters in place of the page numbers. Only the search for values sees this text. With
-/// spaces, the end of a web address could seem to go on in a date on the next page. The spaces in
-/// "1 of 2" stay, because the search counts the words of a line.
-pub fn hide(pages: &mut [Vec<TextLine>], footers: impl Iterator<Item = Option<usize>>) {
-    if pages.len() < 2 {
+/// Only the value search sees the letters in place of the numbers. Spaces alone
+/// could join a web address ending in digits to the date on the next page.
+/// Keep the spaces in "1 of 2" because the search counts words.
+pub fn hide(footers: &mut [&mut TextLine]) {
+    let count = footers.len();
+    if count < 2 {
         return;
     }
-    let count = pages.len();
-    let numbers: Vec<Vec<PageNumber>> = pages
-        .iter()
-        .enumerate()
-        .zip(footers)
-        .map(|((index, lines), footer)| page_numbers(lines, index + 1, count, footer))
-        .collect();
-    for (lines, on_page) in pages.iter_mut().zip(&numbers) {
-        for number in on_page {
-            let is_on_page = |page: &Vec<PageNumber>| page.iter().any(|n| n.start == number.start);
-            if numbers.iter().all(is_on_page) {
-                let text = &mut lines[number.line].text;
-                let letters = text[number.range.clone()].replace(|c| c != ' ', "n");
-                text.replace_range(number.range.clone(), &letters);
-            }
-        }
-    }
-}
-
-struct PageNumber {
-    line: usize,
-    range: Range<usize>,
-    /// The text before the number.
-    start: String,
-}
-
-/// The lines that end with the number of their page.
-fn page_numbers(
-    lines: &[TextLine],
-    page: usize,
-    count: usize,
-    footer: Option<usize>,
-) -> Vec<PageNumber> {
-    let mut numbers = Vec::new();
-    for (line, text) in lines.iter().enumerate() {
-        if let Some(range) = number_at_end(&text.text, page, count) {
-            if text.text[range.clone()].contains('/') && Some(line) != footer {
-                continue;
-            }
-            let start = text.text[..range.start].to_string();
-            numbers.push(PageNumber { line, range, start });
-        }
-    }
-    numbers
-}
-
-/// Where the page number is, if the text ends with one.
-fn number_at_end(text: &str, page: usize, count: usize) -> Option<Range<usize>> {
-    let text = text.trim_end();
-    let text = text.strip_suffix('.').unwrap_or(text);
-    let forms = [
-        format!(" {page}/{count}"),
-        format!(" {page} / {count}"),
-        format!(" {page} of {count}"),
-    ];
-    let before = forms.iter().find_map(|form| text.strip_suffix(&**form))?;
-    let label = if text[before.len()..].contains('/') {
-        before
-    } else {
-        before.rsplit(' ').next()?
+    let Some((label, separator)) = format_of(&footers[0].text, 1, count) else {
+        return;
     };
-    // Not "pg", which is also a unit in lab reports.
-    let has_label = label.trim_end_matches(':').eq_ignore_ascii_case("page");
-    let is_address = ADDRESSES.iter().any(|start| before.starts_with(start));
-    (has_label || is_address && !before.contains(' ')).then_some(before.len() + 1..text.len())
+    for (index, line) in footers.iter().enumerate().skip(1) {
+        if format_of(&line.text, index + 1, count) != Some((label, separator)) {
+            return;
+        }
+    }
+    let start = label.len() + 1;
+    for line in footers {
+        let end = without_period(&line.text).len();
+        let letters = line.text[start..end].replace(|c| c != ' ', "n");
+        line.text.replace_range(start..end, &letters);
+    }
+}
+
+fn without_period(text: &str) -> &str {
+    let text = text.trim_end();
+    text.strip_suffix('.').unwrap_or(text)
+}
+
+fn format_of(text: &str, page: usize, count: usize) -> Option<(&str, &'static str)> {
+    let text = without_period(text);
+    for separator in ["/", " / ", " of "] {
+        let Some(label) = text.strip_suffix(&format!(" {page}{separator}{count}")) else {
+            continue;
+        };
+        // "Dr. Page" can be a name and "pg" a lab unit.
+        let page_label = label.trim_end_matches(':').eq_ignore_ascii_case("page");
+        let address = ["http://", "https://", "file://", "about:"]
+            .iter()
+            .any(|start| label.starts_with(start));
+        if page_label || address && !label.contains(' ') {
+            return Some((label, separator));
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -97,9 +61,9 @@ mod tests {
             text: text.replace('|', " "),
             columns: text.match_indices('|').map(|(at, _)| at + 1).collect(),
         };
-        let mut lines: Vec<Vec<TextLine>> = pages.iter().map(|text| vec![line(text)]).collect();
-        hide(&mut lines, std::iter::repeat(Some(0)));
-        lines.iter().map(|page| page[0].text.clone()).collect()
+        let mut lines: Vec<_> = pages.iter().map(line).collect();
+        hide(&mut lines.iter_mut().collect::<Vec<_>>());
+        lines.into_iter().map(|line| line.text).collect()
     }
 
     #[test]
@@ -110,10 +74,6 @@ mod tests {
             (
                 ["Page: 1 of 2.", "Page: 2 of 2."],
                 ["Page: n nn n.", "Page: n nn n."],
-            ),
-            (
-                ["José ½ Page 1 of 2", "José ½ Page 2 of 2"],
-                ["José ½ Page n nn n", "José ½ Page n nn n"],
             ),
             (
                 ["file:///tmp/visit.html|1/2", "file:///tmp/visit.html|2/2"],
@@ -132,6 +92,12 @@ mod tests {
             &["https://visit.example.org 1/2", "Rest"],
             &["Page 1/2", ""],
             &["Page 1/2", "Page 1/2"],
+            &["Page 1/2", "Page 2 of 2"],
+            &["Page 1 / 2", "Page 2/2"],
+            &[
+                "Infusion with Dr. Page 1 of 2",
+                "Infusion with Dr. Page 2 of 2",
+            ],
             &["Page 1/2", "Dr. Page 2/2"],
             &["Page 1/3", "Page 2/3"],
             &["Page 1/3", "Page 2/3", "Rest"],
@@ -147,6 +113,7 @@ mod tests {
             // Nothing says that it is a page number. "pg" is also the picogram.
             &["1/2", "2/2"],
             &["Take 1/2", "Take 2/2"],
+            &["José ½ Page 1 of 2", "José ½ Page 2 of 2"],
             &["José ½ Page 1/2", "José ½ Page 2/2"],
             &["Dr. Page|1 / 2", "Dr. Page|2 / 2"],
             &["Vitamin B12 pg 1/2", "Vitamin B12 pg 2/2"],

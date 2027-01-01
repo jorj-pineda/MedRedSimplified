@@ -183,10 +183,17 @@ fn text_line(line: &Line) -> TextLine {
 /// The same lines, without the page numbers. The text of an unread page is not reliable, so it
 /// cannot prove a page number, and then no page can.
 fn without_page_numbers(pages: &[Page], is_unread: &[bool]) -> Vec<TextLine> {
-    let lines = |page: &Page| page.lines.iter().map(text_line).collect();
+    let lines = |page: &Page| page.lines.iter().map(text_line).collect::<Vec<_>>();
     let mut texts: Vec<Vec<TextLine>> = pages.iter().map(lines).collect();
     if !is_unread.contains(&true) {
-        page_numbers::hide(&mut texts, pages.iter().map(footer_line));
+        let footers: Option<Vec<_>> = pages
+            .iter()
+            .zip(&mut texts)
+            .map(|(page, lines)| lines.get_mut(footer_line(page)?))
+            .collect();
+        if let Some(mut footers) = footers {
+            page_numbers::hide(&mut footers);
+        }
     }
     texts.into_iter().flatten().collect()
 }
@@ -512,6 +519,27 @@ mod tests {
             token.bounds.top = 30.0;
         }
         row
+    }
+
+    #[test]
+    fn a_header_cannot_prove_that_a_visit_date_is_a_page_number() {
+        let first = page(vec![
+            line("Page 1 of 2"),
+            line("Follow up with Dr."),
+            footer("Page 1/2"),
+        ]);
+        let second = page(vec![line("Page 2 of 2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[2]), [("1/2", "unclear")]);
+    }
+
+    #[test]
+    fn keeps_visit_counts_after_a_name_on_every_page() {
+        let first = page(vec![line("Infusion with Dr. Page 1 of 2")]);
+        let second = page(vec![line("Infusion with Dr. Page 2 of 2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), [("1", ""), ("2", "")]);
+        assert_eq!(values(&views[1].lines[0]), [("2", ""), ("2", "")]);
     }
 
     #[test]
