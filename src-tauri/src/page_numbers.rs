@@ -2,8 +2,8 @@
 //!
 //! "1/2" can also be a date, a score, or half a tablet. So the app calls it not clear, and with it a
 //! date at the top of the next page, because a value can go on there. Here the pages of the document
-//! must prove that it is a page number: "1/2" on the first page of two, after "Page" or after the
-//! address that a browser prints.
+//! must prove that it is a page number. Each page must have the same line with its own number, such
+//! as "Page 1/2" and "Page 2/2". One page alone proves nothing: "Dr. Page 1/2" can be a visit.
 
 use std::ops::Range;
 
@@ -11,27 +11,58 @@ use locking::TextLine;
 
 const ADDRESSES: [&str; 4] = ["http://", "https://", "file://", "about:"];
 
-/// Puts spaces in place of a page number. Only the search for values sees this text. `page` counts
-/// from one.
-pub fn hide(line: &mut TextLine, page: usize, pages: usize) {
-    let ends = line.columns.iter().copied().chain([line.text.len()]);
-    let numbers: Vec<Range<usize>> = ends
-        .filter_map(|end| number_at_end(&line.text[..end], page, pages))
+/// Puts letters in place of the page numbers. Only the search for values sees this text. With
+/// spaces, the end of a web address could seem to go on in a date on the next page.
+pub fn hide(pages: &mut [Vec<TextLine>]) {
+    if pages.len() < 2 {
+        return;
+    }
+    let count = pages.len();
+    let numbers: Vec<Vec<PageNumber>> = pages
+        .iter()
+        .enumerate()
+        .map(|(index, lines)| page_numbers(lines, index + 1, count))
         .collect();
-    for number in numbers {
-        let spaces = " ".repeat(number.len());
-        line.text.replace_range(number, &spaces);
+    for (lines, on_page) in pages.iter_mut().zip(&numbers) {
+        for number in on_page {
+            let is_on_page = |page: &Vec<PageNumber>| page.iter().any(|n| n.start == number.start);
+            if numbers.iter().all(is_on_page) {
+                let letters = "n".repeat(number.range.len());
+                lines[number.line]
+                    .text
+                    .replace_range(number.range.clone(), &letters);
+            }
+        }
     }
 }
 
+struct PageNumber {
+    line: usize,
+    range: Range<usize>,
+    /// The text before the number.
+    start: String,
+}
+
+/// The lines that end with the number of their page.
+fn page_numbers(lines: &[TextLine], page: usize, count: usize) -> Vec<PageNumber> {
+    let mut numbers = Vec::new();
+    for (line, text) in lines.iter().enumerate() {
+        if let Some(range) = number_at_end(&text.text, page, count) {
+            let start = text.text[..range.start].to_string();
+            numbers.push(PageNumber { line, range, start });
+        }
+    }
+    numbers
+}
+
 /// Where the page number is, if the text ends with one.
-fn number_at_end(text: &str, page: usize, pages: usize) -> Option<Range<usize>> {
+fn number_at_end(text: &str, page: usize, count: usize) -> Option<Range<usize>> {
     let text = text.trim_end();
     let text = text.strip_suffix('.').unwrap_or(text);
     let forms = [
-        format!(" {page}/{pages}"),
-        format!(" {page} / {pages}"),
-        format!(" {page} of {pages}"),
+        format!(" {page}/{count}"),
+        format!(" {page} / {count}"),
+        format!(" {page} of {count}"),
     ];
     let before = forms.iter().find_map(|form| text.strip_suffix(&**form))?;
     let last_word = before.rsplit(' ').next()?.to_lowercase();
@@ -45,69 +76,65 @@ fn number_at_end(text: &str, page: usize, pages: usize) -> Option<Range<usize>> 
 mod tests {
     use super::*;
 
-    /// The text on the first page of two. A "|" starts a new column.
-    fn hidden(text: &str) -> String {
-        let mut line = TextLine {
-            text: text.replace('|', " "),
-            columns: text.match_indices('|').map(|(at, _)| at + 1).collect(),
+    /// The text of each page after `hide`. Each page has one line.
+    fn hidden(pages: &[&str]) -> Vec<String> {
+        let line = |text: &&str| TextLine {
+            text: text.to_string(),
+            columns: Vec::new(),
         };
-        hide(&mut line, 1, 2);
-        assert_eq!(line.text.len(), text.len());
-        line.text.trim_end().to_string()
+        let mut lines: Vec<Vec<TextLine>> = pages.iter().map(|text| vec![line(text)]).collect();
+        hide(&mut lines);
+        lines.iter().map(|page| page[0].text.clone()).collect()
     }
 
     #[test]
-    fn hides_a_page_number() {
-        for (text, rest) in [
-            ("Page 1/2", "Page"),
-            ("PAGE 1 / 2", "PAGE"),
-            ("Page: 1 of 2.", "Page:             ."),
-            ("Jane Doe Page 1/2", "Jane Doe Page"),
-            ("Jane Doe|Page 1/2", "Jane Doe Page"),
-            ("about:blank 1/2", "about:blank"),
+    fn hides_a_page_number_that_every_page_has() {
+        for (pages, expected) in [
+            (["Page 1/2", "Page 2/2"], ["Page nnn", "Page nnn"]),
+            (["PAGE 1 / 2", "PAGE 2 / 2"], ["PAGE nnnnn", "PAGE nnnnn"]),
             (
-                "https://my.example.org/visit|1/2",
-                "https://my.example.org/visit",
+                ["Page: 1 of 2.", "Page: 2 of 2."],
+                ["Page: nnnnnn.", "Page: nnnnnn."],
             ),
-            ("file:///tmp/visit.html|1/2", "file:///tmp/visit.html"),
+            (
+                ["José ½ Page 1/2", "José ½ Page 2/2"],
+                ["José ½ Page nnn", "José ½ Page nnn"],
+            ),
+            (
+                ["file:///tmp/visit.html 1/2", "file:///tmp/visit.html 2/2"],
+                ["file:///tmp/visit.html nnn", "file:///tmp/visit.html nnn"],
+            ),
         ] {
-            let words = |text: &str| {
-                text.split_whitespace()
-                    .map(String::from)
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(words(&hidden(text)), words(rest), "{text}");
+            assert_eq!(hidden(&pages), expected);
         }
-        assert_eq!(
-            hidden("Page 1/2|Printed 7/22/2026"),
-            "Page     Printed 7/22/2026"
-        );
     }
 
     #[test]
     fn keeps_everything_that_can_be_a_value() {
-        for text in [
-            "1/2",
-            "Take 1/2",
-            "Aspirin|1/2",
-            "Page 1/2 tablet",
-            "Page 1/2 Printed 7/22/2026",
-            "Page 2/2",
-            "Page 1/3",
-            "Page 11/2",
-            "Page 1/22",
-            "Homepage 1/2",
-            "See https://my.example.org 1/2",
-            "Pain 1/2",
-            // Picograms, a unit in lab reports.
-            "pg 1/2",
-            "Vitamin B12 Pg 1/2",
-            "Vitamin B12 pg|1/2",
-            "pg. 1 of 2",
-            "1/2|Page",
-            "1 of 2",
+        for pages in [
+            // Only one page has it, or the pages do not agree.
+            &["Dr. Page 1/2", "Rest"][..],
+            &["https://visit.example.org 1/2", "Rest"],
+            &["Page 1/2", ""],
+            &["Page 1/2", "Page 1/2"],
+            &["Page 1/2", "Dr. Page 2/2"],
+            &["Page 1/3", "Page 2/3"],
+            &["Page 1/3", "Page 2/3", "Rest"],
+            &["Page 1/1"],
+            // Something comes after it.
+            &["Page 1/2 tablet", "Page 2/2 tablet"],
+            &[
+                "https://a.example 1/2 9:00 AM",
+                "https://a.example 2/2 9:00 AM",
+            ],
+            // Nothing says that it is a page number. "pg" is also the picogram.
+            &["1/2", "2/2"],
+            &["Take 1/2", "Take 2/2"],
+            &["Vitamin B12 pg 1/2", "Vitamin B12 pg 2/2"],
+            &["Homepage 1/2", "Homepage 2/2"],
+            &["See https://a.example 1/2", "See https://a.example 2/2"],
         ] {
-            assert_eq!(hidden(text), text.replace('|', " "));
+            assert_eq!(hidden(pages), pages);
         }
     }
 }

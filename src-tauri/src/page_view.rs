@@ -178,16 +178,12 @@ fn text_line(line: &Line) -> TextLine {
     }
 }
 
-/// The same lines, with spaces where a page number was.
+/// The same lines, without the page numbers.
 fn without_page_numbers(pages: &[Page]) -> Vec<TextLine> {
-    let mut texts = Vec::new();
-    for (index, page) in pages.iter().enumerate() {
-        for mut text in page.lines.iter().map(text_line) {
-            page_numbers::hide(&mut text, index + 1, pages.len());
-            texts.push(text);
-        }
-    }
-    texts
+    let lines = |page: &Page| page.lines.iter().map(text_line).collect();
+    let mut texts: Vec<Vec<TextLine>> = pages.iter().map(lines).collect();
+    page_numbers::hide(&mut texts);
+    texts.into_iter().flatten().collect()
 }
 
 /// Removes lines that the page does not show, and marks hidden text in the others.
@@ -478,12 +474,21 @@ mod tests {
 
     #[test]
     fn does_not_take_a_page_number_for_a_value() {
-        for number in ["Page 1/2", "Page 1 of 2", "about:blank 1/2"] {
+        for (number, last) in [
+            ("Page 1/2", "Page 2/2"),
+            ("Page 1 of 2", "Page 2 of 2"),
+            ("about:blank 1/2", "about:blank 2/2"),
+        ] {
             let first = page(vec![line("Take 1/2 tablet BID"), line(number)]);
-            let second = page(vec![line("7/22/2026, 4:15 PM"), line("Take 5 mg daily")]);
+            let second = page(vec![
+                line("7/22/2026, 4:15 PM"),
+                line("Take 5 mg daily"),
+                line(last),
+            ]);
             let views = page_views(vec![first, second]);
             assert_eq!(text(&views[0].lines[1]), number);
             assert_eq!(values(&views[0].lines[1]), []);
+            assert_eq!(values(&views[1].lines[2]), []);
             // A dose and the next page keep what they say.
             let dose = [("1/2", ""), ("BID", "dos veces al día")];
             assert_eq!(values(&views[0].lines[0]), dose);
@@ -492,10 +497,25 @@ mod tests {
             let daily = [("5 mg", ""), ("daily", "todos los días")];
             assert_eq!(values(&views[1].lines[1]), daily);
         }
-        // Without proof, the app still has a doubt.
-        let first = page(vec![line("Take with food"), line("1/2")]);
-        let views = page_views(vec![first, page(vec![line("Rest")])]);
-        assert_eq!(values(&views[0].lines[1]), [("1/2", "unclear")]);
+    }
+
+    #[test]
+    fn keeps_the_doubt_if_only_one_page_has_the_number() {
+        for start in ["", "Follow up with Dr. Page ", "https://visit.example.org "] {
+            let first = page(vec![line("Take with food"), line(&format!("{start}1/2"))]);
+            let views = page_views(vec![first, page(vec![line("Rest")])]);
+            assert_eq!(values(&views[0].lines[1]), [("1/2", "unclear")], "{start}");
+        }
+    }
+
+    #[test]
+    fn a_web_address_does_not_go_on_in_a_date() {
+        let address = "https://visit.example.org/123";
+        let first = page(vec![line(&format!("{address} 1/2"))]);
+        let second = page(vec![line("7/22/2026"), line(&format!("{address} 2/2"))]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), [("123", "")]);
+        assert_eq!(values(&views[1].lines[0]), [("7/22/2026", "mes/día/año")]);
     }
 
     #[test]
