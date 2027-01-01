@@ -949,7 +949,7 @@ fn compare(name: &str) -> Option<Report> {
         (Err(error), None) => panic!("the app refuses {name}: {error:?}"),
     };
     let mut pages = read_pages(&documents, &pdf);
-    pages.iter_mut().for_each(add_outlines);
+    add_outlines(&mut pages);
     documents.close();
     assert_eq!(pages.len(), answers.pages.len(), "{name}");
     let comparison = Comparison {

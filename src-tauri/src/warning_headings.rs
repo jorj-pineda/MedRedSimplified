@@ -499,6 +499,309 @@ fn sideways(page: &Page, quarter_turns: usize, heading: &Cell) -> Option<Bounds>
     found.then_some(on_page)
 }
 
+/// Lists at the top of a page whose warning heading ended on an earlier page.
+pub fn continued(pages: &[Page]) -> Vec<Vec<Bounds>> {
+    let mut found = vec![Vec::new(); pages.len()];
+    for quarter_turns in 0..4 {
+        let mut open: Option<OpenWarning> = None;
+        for (page_index, page) in pages.iter().enumerate() {
+            let rows = rows(page, quarter_turns);
+            let body = body_rows(&rows);
+            if body.is_empty() {
+                open = None;
+                continue;
+            }
+            let body_slice = &rows[body];
+            let mut count = 0;
+            let mut start = 0;
+            let mut carried_to_bottom = None;
+            if let Some(carried) = open {
+                match continues_until(page, body_slice, carried, &mut count) {
+                    Ok(Some((end, updated))) => {
+                        let cells = body_slice[..=end].iter().flatten();
+                        if let Some(area) = cells.map(|cell| cell.on_page).reduce(union)
+                            && !found[page_index].contains(&area)
+                        {
+                            found[page_index].push(area);
+                        }
+                        start = end + 1;
+                        if start == body_slice.len() {
+                            carried_to_bottom = Some(updated);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(()) => {
+                        if let Some(all) = all_text(page)
+                            && !found[page_index].contains(&all)
+                        {
+                            found[page_index].push(all);
+                        }
+                        open = None;
+                        continue;
+                    }
+                }
+            }
+            if let Some(updated) = carried_to_bottom {
+                open = Some(updated);
+                continue;
+            }
+            open = match open_at_bottom(page, body_slice, start, &mut count) {
+                Ok(active) => active,
+                Err(()) => {
+                    if let Some(all) = all_text(page)
+                        && !found[page_index].contains(&all)
+                    {
+                        found[page_index].push(all);
+                    }
+                    None
+                }
+            };
+        }
+    }
+    found
+}
+
+#[derive(Clone, Copy)]
+struct OpenWarning {
+    item_height: Option<f32>,
+    item_has_marker: bool,
+    column: Bounds,
+}
+
+fn all_text(page: &Page) -> Option<Bounds> {
+    page.lines
+        .iter()
+        .flat_map(|line| &line.tokens)
+        .map(|word| word.bounds)
+        .reduce(union)
+}
+
+fn leftmost(row: &[Cell]) -> &Cell {
+    row.iter()
+        .min_by(|a, b| a.area.left.total_cmp(&b.area.left))
+        .unwrap_or(&row[0])
+}
+
+fn body_rows(rows: &[Vec<Cell>]) -> Range<usize> {
+    let has_page = |edge: usize| {
+        rows[edge]
+            .iter()
+            .any(|cell| has_word(&cell.text, PAGE_WORDS))
+    };
+    if rows.len() >= 3 {
+        let mut range = body(rows);
+        // On a 3-row page whose sole interior row is a larger warning heading, keep row 0 unless
+        // it is an explicit page header so the heading can still compare its size with row 0.
+        if rows.len() == 3 && range.start == 1 && !has_page(0) && rows[1].iter().any(has_warning) {
+            range.start = 0;
+        }
+        return range;
+    }
+    if rows.len() < 2 || gap(&leftmost(&rows[0]).area, &leftmost(&rows[1]).area) <= WIDEST_LIST_GAP
+    {
+        return 0..rows.len();
+    }
+    if has_page(0) {
+        1..2
+    } else if has_page(1) {
+        0..1
+    } else {
+        0..2
+    }
+}
+
+fn has_marker(text: &str) -> bool {
+    without_marker(text).len() < text.trim_start().len()
+}
+
+fn is_column_heading_row(row: &[Cell], heading: &Cell) -> bool {
+    row.iter().any(|other| {
+        !std::ptr::eq(other, heading)
+            && is_short(other)
+            && !has_digit(&other.text)
+            && (other.text.ends_with(':') || has_word(&other.text, OTHER_LISTS))
+    })
+}
+
+fn is_status_badge_row(row: &[Cell], cell: &Cell, heading: &Cell) -> bool {
+    if heading.text.ends_with(':') || is_column_heading_row(row, cell) {
+        return false;
+    }
+    let single_word = without_marker(&heading.text).split(' ').count() <= 1;
+    let sibling_has_digit = row
+        .iter()
+        .any(|other| !std::ptr::eq(other, cell) && has_digit(&other.text));
+    single_word || sibling_has_digit
+}
+
+fn warning_heading_row(
+    page: &Page,
+    body_slice: &[Vec<Cell>],
+    index: usize,
+    count: &mut usize,
+) -> Result<Option<(usize, Bounds)>, ()> {
+    let row = &body_slice[index];
+    for cell in row {
+        let (heading_end, wrapped);
+        let heading = if has_warning(cell) {
+            heading_end = index;
+            cell
+        } else if index + 1 < body_slice.len()
+            && let Some(combined) = wrapped_heading(page, body_slice, index, cell)
+        {
+            heading_end = index + 1;
+            wrapped = combined;
+            &wrapped
+        } else {
+            continue;
+        };
+        *count += 1;
+        if *count > MOST_HEADINGS {
+            return Err(());
+        }
+        // In a multi-cell row, reject row status badges such as "STOP | Aspirin 81 mg",
+        // while keeping genuine headings beside another column (e.g. "Do not take: | Notes").
+        let is_multi_heading = row.len() > 1 && is_column_heading_row(row, cell);
+        if row.len() > 1 && is_status_badge_row(row, cell, heading) {
+            continue;
+        }
+        let line_height = height(&cell.area);
+        let is_widowed = heading_end + 1 == body_slice.len();
+        let stands = if is_widowed {
+            let larger_than_above =
+                index > 0 && line_height > 1.1 * height(&leftmost(&body_slice[index - 1]).area);
+            heading.text.ends_with(':') || is_bold(page, cell) || larger_than_above
+        } else {
+            stands_out(page, body_slice, heading_end, heading, line_height)
+        };
+        let text = plain(without_marker(&heading.text));
+        let is_about_medicines = ABOUT_MEDICINES.iter().any(|start| text.starts_with(start));
+        if has_marker(&heading.text) && !heading.text.ends_with(':') && !stands {
+            continue;
+        }
+        if !stands && !is_about_medicines && !is_multi_heading {
+            continue;
+        }
+        return Ok(Some((heading_end, list_area(body_slice, index, heading))));
+    }
+    Ok(None)
+}
+
+fn cell_is_section_heading(
+    page: &Page,
+    body_slice: &[Vec<Cell>],
+    index: usize,
+    cell: &Cell,
+    open: OpenWarning,
+) -> bool {
+    if !is_short(cell)
+        || has_marker(&cell.text)
+        || has_warning(cell)
+        || (index + 1 < body_slice.len()
+            && wrapped_heading(page, body_slice, index, cell).is_some())
+    {
+        return false;
+    }
+    let cell_height = height(&cell.area);
+    let larger = match open.item_height {
+        Some(item) => cell_height > 1.1 * item,
+        None => {
+            index + 1 < body_slice.len()
+                && cell_height > 1.1 * height(&leftmost(&body_slice[index + 1]).area)
+        }
+    };
+    cell.text.ends_with(':') || larger
+}
+
+fn is_section_heading(
+    page: &Page,
+    body_slice: &[Vec<Cell>],
+    index: usize,
+    open: OpenWarning,
+) -> bool {
+    let row = &body_slice[index];
+    if row.len() == 1 {
+        return cell_is_section_heading(page, body_slice, index, &row[0], open);
+    }
+    // On a two-column page, only a non-warning heading in the same column closes the warning.
+    row.iter().any(|cell| {
+        shares_a_column(&cell.area, &open.column)
+            && cell_is_section_heading(page, body_slice, index, cell, open)
+    })
+}
+
+fn ends_bulleted_list(body_slice: &[Vec<Cell>], r: usize, open: OpenWarning) -> bool {
+    let prev = leftmost(&body_slice[r - 1]);
+    let curr = leftmost(&body_slice[r]);
+    open.item_has_marker && !has_marker(&curr.text) && gap(&prev.area, &curr.area) > WIDEST_LIST_GAP
+}
+
+fn continues_until(
+    page: &Page,
+    body_slice: &[Vec<Cell>],
+    mut open: OpenWarning,
+    count: &mut usize,
+) -> Result<Option<(usize, OpenWarning)>, ()> {
+    if warning_heading_row(page, body_slice, 0, count)?.is_some()
+        || is_section_heading(page, body_slice, 0, open)
+    {
+        return Ok(None);
+    }
+    let first = leftmost(&body_slice[0]);
+    if open.item_height.is_none() {
+        open.item_height = Some(height(&first.area));
+        open.item_has_marker = has_marker(&first.text);
+    }
+    let mut end = 0;
+    for r in 1..body_slice.len() {
+        let prev = leftmost(&body_slice[r - 1]);
+        let curr = leftmost(&body_slice[r]);
+        if gap(&prev.area, &curr.area) > WIDEST_ROW_GAP
+            || ends_bulleted_list(body_slice, r, open)
+            || warning_heading_row(page, body_slice, r, count)?.is_some()
+            || is_section_heading(page, body_slice, r, open)
+        {
+            break;
+        }
+        end = r;
+    }
+    Ok(Some((end, open)))
+}
+
+fn open_at_bottom(
+    page: &Page,
+    body_slice: &[Vec<Cell>],
+    start: usize,
+    count: &mut usize,
+) -> Result<Option<OpenWarning>, ()> {
+    let mut active: Option<OpenWarning> = None;
+    let mut r = start;
+    while r < body_slice.len() {
+        if let Some((heading_end, column)) = warning_heading_row(page, body_slice, r, count)? {
+            let item = body_slice.get(heading_end + 1).map(|row| leftmost(row));
+            active = Some(OpenWarning {
+                item_height: item.map(|cell| height(&cell.area)),
+                item_has_marker: item.is_some_and(|cell| has_marker(&cell.text)),
+                column,
+            });
+            r = heading_end + 1;
+            continue;
+        }
+        if let Some(current) = active {
+            let prev = leftmost(&body_slice[r - 1]);
+            let curr = leftmost(&body_slice[r]);
+            if gap(&prev.area, &curr.area) > WIDEST_ROW_GAP
+                || ends_bulleted_list(body_slice, r, current)
+                || is_section_heading(page, body_slice, r, current)
+            {
+                active = None;
+            }
+        }
+        r += 1;
+    }
+    Ok(active)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1113,5 +1416,332 @@ Take it with food.            We are open every day.",
             quarter_turns: 1,
         });
         assert!(find(&stamped).is_empty());
+    }
+
+    fn marked_continued(pages: &[Page]) -> Vec<Vec<&str>> {
+        let areas = continued(pages);
+        pages
+            .iter()
+            .zip(&areas)
+            .map(|(page, areas)| {
+                let mut lines: Vec<_> = page.lines.iter().collect();
+                let top = |line: &extraction::Line| line.tokens[0].bounds.top;
+                lines.sort_by(|a, b| top(b).total_cmp(&top(a)));
+                let is_in = |word: &Bounds, area: &Bounds| {
+                    area.bottom <= word.bottom
+                        && word.top <= area.top
+                        && area.left <= word.left
+                        && word.right <= area.right
+                };
+                let mut marked = Vec::new();
+                for line in lines {
+                    let is_marked = |word: &extraction::Token| {
+                        areas.iter().any(|area| is_in(&word.bounds, area))
+                    };
+                    let count = line.tokens.iter().filter(|word| is_marked(word)).count();
+                    assert!(count == 0 || count == line.tokens.len(), "part of a line");
+                    if count > 0 {
+                        marked.push(&*line.tokens[0].text);
+                    }
+                }
+                marked
+            })
+            .collect()
+    }
+
+    #[test]
+    fn marks_a_warning_list_that_continues_on_the_next_page() {
+        let pages = vec![
+            page("Your medicines\n\nDo not take:\nIbuprofen 400 mg\nNaproxen 250 mg"),
+            page("Aspirin 325 mg\nWarfarin 5 mg\n\nKeep taking:\nMetformin 500 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&pages),
+            vec![vec![""; 0], vec!["Aspirin", "Warfarin"]]
+        );
+        let views = page_views(pages);
+        assert_eq!(views[0].unread.len(), 0);
+        assert_eq!(views[1].unread.len(), 1);
+        assert!(!views[1].is_unread && views[1].unread_lines.is_empty());
+    }
+
+    #[test]
+    fn marks_a_warning_heading_that_lands_alone_at_the_bottom_of_a_page() {
+        let pages = [
+            page("Your medicines\n\nDo not take:"),
+            page("Ibuprofen 400 mg\nNaproxen 250 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&pages),
+            vec![vec![""; 0], vec!["Ibuprofen", "Naproxen"]]
+        );
+    }
+
+    #[test]
+    fn marks_a_warning_list_that_spans_three_pages() {
+        let pages = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page("Naproxen 250 mg\nAspirin 325 mg"),
+            page("Ketorolac 10 mg\n\nKeep taking:\nMetformin 500 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&pages),
+            vec![vec![""; 0], vec!["Naproxen", "Aspirin"], vec!["Ketorolac"],]
+        );
+    }
+
+    #[test]
+    fn skips_page_headers_and_footers_around_continued_warning_lists() {
+        let pages = [
+            page("Do not take:\nIbuprofen 400 mg\n\n\nPage 1 of 2"),
+            page("Page 2 of 2\n\n\nAspirin 325 mg"),
+        ];
+        assert_eq!(marked_continued(&pages), vec![vec![""; 0], vec!["Aspirin"]]);
+    }
+
+    #[test]
+    fn marks_a_continued_warning_table_with_repeated_column_headers() {
+        let pages = [
+            page("STOP taking these medicines:\nMedicine        Dose\nIbuprofen       400 mg"),
+            page("Medicine        Dose\nAspirin         325 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&pages),
+            vec![vec![""; 0], vec!["Medicine", "Aspirin"]]
+        );
+    }
+
+    #[test]
+    fn does_not_mark_the_next_page_when_the_warning_ends_or_repeats() {
+        // Repeated warning heading on page 2, then continued without heading on page 3.
+        let repeated = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page("Do not take (continued):\nAspirin 325 mg"),
+            page("Ketorolac 10 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&repeated),
+            vec![vec![""; 0], vec![""; 0], vec!["Ketorolac"]]
+        );
+
+        // Non-warning heading on page 2 ends the section.
+        let new_section = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page("Keep taking:\nMetformin 500 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&new_section),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+
+        // Non-warning heading on page 1 already closed the warning.
+        let closed = [
+            page("Do not take:\nIbuprofen 400 mg\n\nKeep taking:\nMetformin 500 mg"),
+            page("Lisinopril 10 mg"),
+        ];
+        assert_eq!(marked_continued(&closed), vec![vec![""; 0], vec![""; 0]]);
+
+        // Bulleted instruction at the bottom of page 1 is not a warning heading.
+        let bullet_item = [
+            page("Activity:\n• Walk 15 minutes a day\n• Do not drive"),
+            page("• Eat a low-salt diet"),
+        ];
+        assert_eq!(
+            marked_continued(&bullet_item),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+
+        // Unbulleted paragraph after a blank line ends a bulleted warning list.
+        let prose_after = [
+            page(
+                "Do not take:\n• Ibuprofen 400 mg\n• Naproxen 250 mg\n\n\nYou were seen in the clinic today for mild back pain.",
+            ),
+            page("Call the office if your pain gets worse."),
+        ];
+        assert_eq!(
+            marked_continued(&prose_after),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+
+        // Unbulleted plain instruction in a list is not a warning heading.
+        let plain_instruction = [
+            page("Activity:\nWalk 15 minutes a day\nDo not drive\nEat a low-salt diet"),
+            page("Rest when tired"),
+        ];
+        assert_eq!(
+            marked_continued(&plain_instruction),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+
+        // Status badge beside a medicine row is not a warning heading.
+        let status_table = [
+            page("STOP        Aspirin 81 mg       Risk of bleeding"),
+            page("CONTINUE    Metformin 500 mg    Twice daily"),
+        ];
+        assert_eq!(
+            marked_continued(&status_table),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+
+        // Non-warning heading in a two-column layout closes the warning.
+        let two_columns = [
+            page(
+                "\
+Do not take:        Your appointment
+Ibuprofen 400 mg    May 5 at 2:00 PM
+Keep taking:        Bring your list",
+            ),
+            page("Call the office if you have questions."),
+        ];
+        assert_eq!(
+            marked_continued(&two_columns),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+
+        // Bulleted instruction above a smaller footer does not open a warning.
+        let mut bullet_above_footer =
+            page("Activity:\n• Walk 15 minutes\n• Do not drive\n\n\nPage 1 of 2");
+        for token in &mut bullet_above_footer.lines[3].tokens {
+            token.bounds.top = token.bounds.bottom + 6.0;
+        }
+        assert_eq!(
+            marked_continued(&[bullet_above_footer, page("• Eat a low-salt diet")]),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+    }
+
+    #[test]
+    fn keeps_outlining_continued_lists_with_bold_medicine_names_and_large_widowed_headings() {
+        // Widowed heading followed by bold medicine name on page 2.
+        let mut page2 = page("Ibuprofen\n400 mg every 6 hours");
+        page2.lines[0]
+            .tokens
+            .iter_mut()
+            .for_each(|token| token.is_bold = true);
+        assert_eq!(
+            marked_continued(&[page("Your medicines\n\nDo not take:"), page2]),
+            vec![vec![""; 0], vec!["Ibuprofen", "400"]]
+        );
+
+        // Plain intro line, then bold medicine name on page 1 and page 2.
+        let mut intro_p1 = page("Do not take:\nThese can harm your kidneys.\nIbuprofen\n400 mg");
+        intro_p1.lines[2]
+            .tokens
+            .iter_mut()
+            .for_each(|token| token.is_bold = true);
+        let mut intro_p2 = page("Naproxen\n250 mg");
+        intro_p2.lines[0]
+            .tokens
+            .iter_mut()
+            .for_each(|token| token.is_bold = true);
+        assert_eq!(
+            marked_continued(&[intro_p1, intro_p2]),
+            vec![vec![""; 0], vec!["Naproxen", "250"]]
+        );
+
+        // Widowed larger-font heading without colon or bold (e.g., "When to call 911").
+        let mut large_widow = page("Your visit\n\nWhen to call 911");
+        for token in &mut large_widow.lines[1].tokens {
+            token.bounds.top = token.bounds.bottom + 14.0;
+        }
+        assert_eq!(
+            marked_continued(&[large_widow, page("Chest pain\nTrouble breathing")]),
+            vec![vec![""; 0], vec!["Chest", "Trouble"]]
+        );
+
+        // 3-row page with a larger widowed heading and a footer.
+        let mut three_row_widow = page("Your visit\n\n\nWhen to call 911\n\n\nPage 1 of 2");
+        for token in &mut three_row_widow.lines[1].tokens {
+            token.bounds.top = token.bounds.bottom + 14.0;
+        }
+        assert_eq!(
+            marked_continued(&[three_row_widow, page("Chest pain\nTrouble breathing")]),
+            vec![vec![""; 0], vec!["Chest", "Trouble"]]
+        );
+    }
+
+    #[test]
+    fn keeps_outlining_two_column_warning_lists_until_a_same_column_heading() {
+        // Two-column warning beside prose opens and continues to page 2 (proving the
+        // `two_columns` closing test actually opened Row 0 and closed on Row 2).
+        let open_two_columns = [
+            page(
+                "\
+Do not take:        Your appointment
+Ibuprofen 400 mg    May 5 at 2:00 PM
+Naproxen 250 mg     Bring your list",
+            ),
+            page("Aspirin 325 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&open_two_columns),
+            vec![vec![""; 0], vec!["Aspirin"]]
+        );
+
+        // Right-column heading on page 1 does not close a left-column warning.
+        let right_heading_p1 = [
+            page(
+                "\
+Do not take:        Your appointment:
+Ibuprofen 400 mg    Follow-up:
+Naproxen 250 mg     May 5 at 2:00 PM",
+            ),
+            page("Aspirin 325 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&right_heading_p1),
+            vec![vec![""; 0], vec!["Aspirin"]]
+        );
+
+        // Right-column heading on page 2 does not close a single-column warning from page 1.
+        let right_heading_p2 = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page(
+                "\
+Aspirin 325 mg      Notes:
+Warfarin 5 mg       Risk of bleeding",
+            ),
+        ];
+        assert_eq!(
+            marked_continued(&right_heading_p2),
+            vec![vec![""; 0], vec!["Aspirin", "Warfarin"]]
+        );
+
+        // Multi-cell heading beside a date or short label opens and continues to page 2.
+        let beside_date = [
+            page("Do not take:        Updated 03/04/2026\nIbuprofen 400 mg"),
+            page("Aspirin 325 mg"),
+        ];
+        assert_eq!(
+            marked_continued(&beside_date),
+            vec![vec![""; 0], vec!["Aspirin"]]
+        );
+
+        let beside_why = [
+            page("Do not take:        Why\nIbuprofen 400 mg    Risk of bleeding"),
+            page("Aspirin 325 mg      Risk of bleeding"),
+        ];
+        assert_eq!(
+            marked_continued(&beside_why),
+            vec![vec![""; 0], vec!["Aspirin"]]
+        );
+
+        // Bold status badge beside a medicine row still does not open a warning.
+        let mut bold_badge = page("STOP        Aspirin 81 mg       Risk of bleeding");
+        bold_badge.lines[0].tokens[0].is_bold = true;
+        assert_eq!(
+            marked_continued(&[bold_badge, page("CONTINUE    Metformin 500 mg")]),
+            vec![vec![""; 0], vec![""; 0]]
+        );
+    }
+
+    #[test]
+    fn fails_safe_when_a_page_has_too_many_warning_headings() {
+        let many = (0..MOST_HEADINGS + 10)
+            .map(|_| "Do not take:")
+            .collect::<Vec<_>>()
+            .join("\n");
+        let areas = continued(&[page(&many), page("Aspirin 325 mg")]);
+        assert_eq!(areas[0].len(), 1);
     }
 }

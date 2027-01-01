@@ -76,7 +76,7 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let touched: Vec<Vec<bool>> = pages.iter().map(touched_lines).collect();
     let is_unread: Vec<bool> = pages.iter().map(is_unread).collect();
     // After `split`, because an unread area also keeps the lines near it in the original.
-    pages.iter_mut().for_each(add_outlines);
+    add_outlines(&mut pages);
 
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
@@ -274,17 +274,27 @@ fn image_box(page: &Page, area: &Bounds) -> ImageBox {
 
 /// Adds places with readable text that a person must still check on the page, because the order of
 /// the lines or the columns is lost.
-pub fn add_outlines(page: &mut Page) {
-    time_tables::mark(page);
-    let wrapped = wrapped_cells::find(page);
-    page.unread.extend(wrapped);
-    let side_by_side = side_by_side::find(page);
-    page.unread.extend(side_by_side);
-    let headings = warning_headings::find(page);
-    page.unread.extend(headings);
-    let by_column = column_tables::find(page);
-    page.unread.extend(by_column);
-    page.unread.append(&mut page.changed_rows);
+pub fn add_outlines(pages: &mut [Page]) {
+    for page in pages.iter_mut() {
+        time_tables::mark(page);
+        let wrapped = wrapped_cells::find(page);
+        page.unread.extend(wrapped);
+        let side_by_side = side_by_side::find(page);
+        page.unread.extend(side_by_side);
+        let headings = warning_headings::find(page);
+        page.unread.extend(headings);
+        let by_column = column_tables::find(page);
+        page.unread.extend(by_column);
+        page.unread.append(&mut page.changed_rows);
+    }
+    let continued = warning_headings::continued(pages);
+    for (page, continued) in pages.iter_mut().zip(continued) {
+        for area in continued {
+            if !page.unread.contains(&area) {
+                page.unread.push(area);
+            }
+        }
+    }
 }
 
 /// The parts of the unread areas that are on the page image.
