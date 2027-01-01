@@ -9,7 +9,6 @@ use std::ops::Range;
 
 use locking::TextLine;
 
-const LABELS: [&str; 3] = ["page", "pg", "pg."];
 const ADDRESSES: [&str; 4] = ["http://", "https://", "file://", "about:"];
 
 /// Puts spaces in place of a page number. Only the search for values sees this text. `page` counts
@@ -36,7 +35,8 @@ fn number_at_end(text: &str, page: usize, pages: usize) -> Option<Range<usize>> 
     ];
     let before = forms.iter().find_map(|form| text.strip_suffix(&**form))?;
     let last_word = before.rsplit(' ').next()?.to_lowercase();
-    let has_label = LABELS.contains(&last_word.trim_end_matches(':'));
+    // Not "pg", which is also a unit in lab reports.
+    let has_label = last_word.trim_end_matches(':') == "page";
     let is_address = ADDRESSES.iter().any(|start| before.starts_with(start));
     (has_label || is_address && !before.contains(' ')).then_some(before.len() + 1..text.len())
 }
@@ -63,7 +63,7 @@ mod tests {
             ("PAGE 1 / 2", "PAGE"),
             ("Page: 1 of 2.", "Page:             ."),
             ("Jane Doe Page 1/2", "Jane Doe Page"),
-            ("Jane Doe|pg. 1/2", "Jane Doe pg."),
+            ("Jane Doe|Page 1/2", "Jane Doe Page"),
             ("about:blank 1/2", "about:blank"),
             (
                 "https://my.example.org/visit|1/2",
@@ -99,6 +99,11 @@ mod tests {
             "Homepage 1/2",
             "See https://my.example.org 1/2",
             "Pain 1/2",
+            // Picograms, a unit in lab reports.
+            "pg 1/2",
+            "Vitamin B12 Pg 1/2",
+            "Vitamin B12 pg|1/2",
+            "pg. 1 of 2",
             "1/2|Page",
             "1 of 2",
         ] {
