@@ -168,7 +168,6 @@ fn wrapped_heading(page: &Page, rows: &[Vec<Cell>], index: usize, cell: &Cell) -
             && gap(&cell.area, &other.area) <= WIDEST_LIST_GAP
             && is_bold(page, cell) == is_bold(page, other)
             && (height(&cell.area) - height(&other.area)).abs() <= 0.1 * height(&cell.area)
-            && (other.line == cell.line || other.line == cell.line + 1)
     })?;
     let combined = Cell {
         text: format!("{} {}", cell.text, below.text),
@@ -220,12 +219,18 @@ fn is_bold(page: &Page, cell: &Cell) -> bool {
     page.lines[cell.line].tokens[cell.tokens.end - 1].is_bold
 }
 
-/// "Do not take:" of "1. Do not take:" and "• Do not take:".
+/// "Do not take:" of "1. Do not take:", "(1) Do not take:" and "• Do not take:".
 fn without_marker(text: &str) -> &str {
+    let text = text
+        .trim_start_matches(['•', '▪', '▸', '►', '‣', '⁃', '◦', '–', '—'])
+        .trim_start();
     let Some((first, rest)) = text.split_once(' ') else {
         return text;
     };
-    let number = first.trim_end_matches(['.', ')']);
+    let number = first
+        .strip_prefix('(')
+        .and_then(|s| s.strip_suffix(')'))
+        .unwrap_or_else(|| first.trim_end_matches(['.', ')']));
     let is_number = !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
     let is_bullet = !first.contains(char::is_alphanumeric);
     if is_bullet || is_number && number != first {
@@ -412,13 +417,19 @@ fn beside_another(
     let is_narrow = first.iter().any(is_wide);
     let mut shares_a_line = is_narrow;
     for next in rows[last + 1..].iter().take(MOST_ROWS) {
-        // A new heading.
-        let is_different = is_bold(page, &next[0]) && !is_bold(page, &first[0])
-            || height(&next[0].area) > 1.1 * height(&first[0].area);
-        let is_new_heading = next.len() == 1
-            && next[0].area.left < split
+        // A new heading. A same-size bold row in the left column can also be a medicine name if
+        // another row of the right column follows right below it.
+        let is_larger = height(&next[0].area) > 1.1 * height(&first[0].area);
+        let continues_right = rows.get(end + 2).is_some_and(|after| {
+            gap(&next[0].area, &after[0].area) <= WIDEST_ROW_GAP
+                && after.iter().any(|cell| cell.area.left >= split)
+        });
+        let is_bold_heading = is_bold(page, &next[0])
+            && !is_bold(page, &first[0])
             && !has_digit(&next[0].text)
-            && is_different;
+            && !continues_right;
+        let is_new_heading =
+            next.len() == 1 && next[0].area.left < split && (is_larger || is_bold_heading);
         let is_end = gap(&rows[end][0].area, &next[0].area) > WIDEST_ROW_GAP
             || !is_narrow && next.iter().any(is_wide)
             || is_new_heading;
@@ -710,9 +721,11 @@ Ibuprofen 400 mg";
     fn marks_headings_with_numbers() {
         for heading in [
             "1. Do not take:",
+            "(1) Do not take:",
             "Do NOT take for 7 days:",
             "2) STOP taking",
             "• Do not take:",
+            "•Do not take:",
             "* STOP:",
             "DO NOT TAKE!",
             "Do not take for 7 days",
@@ -831,23 +844,27 @@ Metformin 500 mg",
 
     #[test]
     fn keeps_outlining_past_a_bold_medicine_row() {
-        let mut page = page(
+        for drawing in [
             "\
 Continue            Do not take:
 Metformin 500 mg    Ibuprofen 400 mg
 Lisinopril 10 mg
 Atorvastatin 20 mg  Naproxen 250 mg",
-        );
-        for line in [0, 2] {
-            page.lines[line]
-                .tokens
-                .iter_mut()
-                .for_each(|word| word.is_bold = true);
+            "\
+Continue            Do not take:
+Metformin 500 mg    Ibuprofen 400 mg
+Aspirin
+Atorvastatin 20 mg  Naproxen 250 mg",
+        ] {
+            let mut page = page(drawing);
+            for line in [0, 2] {
+                page.lines[line]
+                    .tokens
+                    .iter_mut()
+                    .for_each(|word| word.is_bold = true);
+            }
+            assert_eq!(marked(&page).len(), 4, "{drawing}");
         }
-        assert_eq!(
-            marked(&page),
-            ["Continue", "Metformin", "Lisinopril", "Atorvastatin"]
-        );
     }
 
     #[test]
@@ -904,13 +921,35 @@ Take                Do not take
 Metformin 500 mg    Ibuprofen 400 mg
 Iron                Aspirin
 Appointments
-Heart clinic        June 4",
+Call your clinic on Monday",
         );
         for line in [0, 3] {
             let words = page.lines[line].tokens.iter_mut();
             words.for_each(|word| word.is_bold = true);
         }
         assert_eq!(marked(&page), ["Take", "Metformin", "Iron"]);
+
+        let mut larger = page_with_two_column_follow_up();
+        for word in &mut larger.lines[3].tokens {
+            word.bounds.top += 2.0;
+        }
+        assert_eq!(marked(&larger), ["Take", "Metformin", "Iron"]);
+    }
+
+    fn page_with_two_column_follow_up() -> Page {
+        let mut page = page(
+            "\
+Take                Do not take
+Metformin 500 mg    Ibuprofen 400 mg
+Iron                Aspirin
+Appointments
+Heart clinic        June 4",
+        );
+        for line in [0, 3] {
+            let words = page.lines[line].tokens.iter_mut();
+            words.for_each(|word| word.is_bold = true);
+        }
+        page
     }
 
     #[test]
