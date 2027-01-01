@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod closing;
+mod column_tables;
 #[cfg(test)]
 mod development;
 mod document;
