@@ -131,6 +131,19 @@ pub const PERIODS: &[Period] = &[
 /// "X 7 days" becomes "for 7 days".
 pub const FOR_A_TIME: (&str, &str) = ("for", "por");
 
+/// "5 mL/hr" becomes "per hour" / "por hora", and "5 mcg/kg/min" becomes
+/// "per kilogram per minute" / "por kilogramo por minuto".
+pub const PER: (&str, &str) = ("per", "por");
+pub const PER_KILOGRAM: (&str, &str) = ("per kilogram", "por kilogramo");
+pub const RATE_PERIODS: &[Period] = &[
+    period("h|hrs?|hours?", "hour", "hora", "horas"),
+    period("min|mins|minutes?", "minute", "minuto", "minutos"),
+    period("d|days?", "day", "día", "días"),
+    period("nights?", "night", "noche", "noches"),
+    period("w|wks?|weeks?", "week", "semana", "semanas"),
+    period("months?", "month", "mes", "meses"),
+];
+
 /// "3 times a day" and "3x weekly" become "3 veces al día" and "3 veces a la semana".
 pub const TIMES: (&str, &str) = ("vez", "veces");
 pub const TIMES_PER: &[(&str, &str)] = &[

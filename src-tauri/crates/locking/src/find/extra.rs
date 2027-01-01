@@ -8,10 +8,11 @@ use regex::Captures;
 
 use super::patterns::{
     AMOUNT_NEXT, BARE_NUMBER_BEFORE, DATE_BEFORE, DATE_NEXT, DURATION, HOW_OFTEN_AFTER, LOOSE_DATE,
-    NUMBER_BEFORE, NUMBER_NEXT, Q_DAY, SAID_TWICE, YEAR_DATE,
+    NUMBER_BEFORE, NUMBER_NEXT, Q_DAY, RATE_AFTER, RATE_PERIOD_AFTER, RATE_PREFIX, RATE_TAIL,
+    SAID_TWICE, SPLIT_RATE_HEAD, STANDALONE_RATE, YEAR_DATE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
-use crate::glossary::{FOR_A_TIME, PERIODS, Period, UNCLEAR_DATE};
+use crate::glossary::{FOR_A_TIME, PER, PER_KILOGRAM, PERIODS, Period, RATE_PERIODS, UNCLEAR_DATE};
 use crate::patterns::{DATE_ORDER, VALUE};
 use crate::{DateOrder, Kind, explain, is_real_date, kind};
 
@@ -153,6 +154,253 @@ fn q_days(text: &str) -> Vec<FoundValue> {
     whole
         .map(|place| found(place, ValueKind::Term, known(&qd, None)))
         .collect()
+}
+
+/// Adds reviewed explanations to rates such as "5 mL/hr", "2 g/day", "5 mcg/kg/min",
+/// "10 units/hr", "1 tablet/day", and "units/24 hours". Unrecognized rates stay untouched so
+/// `doubts` still marks them as unclear.
+pub fn explain_rates(text: &str, values: &mut Vec<FoundValue>) {
+    let mut absorbed: Vec<Range<usize>> = Vec::new();
+    let existing: Vec<FoundValue> = values.clone();
+
+    for value in values.iter_mut() {
+        if value.kind != ValueKind::Amount {
+            continue;
+        }
+        let Explanation::Known { english, spanish } = &mut value.explanation else {
+            continue;
+        };
+        if !english.is_empty() || text[..value.range.start].trim_end().ends_with('/') {
+            continue;
+        }
+        let value_text = &text[value.range.clone()];
+        if let Some(tail) = RATE_TAIL.captures(value_text) {
+            let tail_match = tail.get_match();
+            let prefix = &value_text[..tail_match.start()];
+            if !text[value.range.end..].trim_start().starts_with('/')
+                && is_rate_prefix(prefix)
+                && !(tail.name("kg").is_some() && ends_with_kg(prefix))
+                && let Some((en, es)) = rate_explanation(&tail)
+            {
+                if let Some(stripped) = spanish.strip_suffix(tail_match.as_str()) {
+                    *spanish = stripped.to_string();
+                }
+                append_rate(english, spanish, &en, &es);
+            }
+            continue;
+        }
+        if let Some(head) = SPLIT_RATE_HEAD.captures(value_text) {
+            let head_match = head.get_match();
+            let prefix = &value_text[..head_match.start()];
+            let rest = &text[value.range.end..];
+            if let Some(after) = RATE_PERIOD_AFTER.captures(rest) {
+                let new_end = value.range.end + after.get_match().end();
+                let tail_range = value.range.end..new_end;
+                let per_kg = head.name("kg").is_some();
+                if !text[new_end..].trim_start().starts_with('/')
+                    && is_rate_prefix(prefix)
+                    && !(per_kg && ends_with_kg(prefix))
+                    && can_absorb(&existing, &tail_range, None)
+                    && let Some((en, es)) =
+                        rate_explanation_parts(per_kg, Some(&head["count"]), &after["period"])
+                {
+                    if let Some(stripped) = spanish.strip_suffix(head_match.as_str()) {
+                        *spanish = stripped.to_string();
+                    }
+                    value.range.end = new_end;
+                    append_rate(english, spanish, &en, &es);
+                }
+                continue;
+            }
+        }
+        if !is_rate_prefix(value_text) {
+            continue;
+        }
+        let rest = &text[value.range.end..];
+        let Some(after) = RATE_AFTER.captures(rest) else {
+            continue;
+        };
+        if after.name("kg").is_some() && ends_with_kg(value_text) {
+            continue;
+        }
+        let new_end = value.range.end + after.get_match().end();
+        if text[new_end..].trim_start().starts_with('/') {
+            continue;
+        }
+        let Some((en, es)) = rate_explanation(&after) else {
+            continue;
+        };
+        let count_range = after
+            .name("count")
+            .map(|c| value.range.end + c.start()..value.range.end + c.end());
+        let tail_range = value.range.end..new_end;
+        if !can_absorb(&existing, &tail_range, count_range.as_ref()) {
+            continue;
+        }
+        if let Some(range) = count_range {
+            absorbed.push(range);
+        }
+        value.range.end = new_end;
+        append_rate(english, spanish, &en, &es);
+    }
+
+    if !absorbed.is_empty() {
+        values.retain(|value| !absorbed.contains(&value.range));
+    }
+
+    let mut added = Vec::new();
+    let mut standalone_absorbed: Vec<Range<usize>> = Vec::new();
+    for found_rate in STANDALONE_RATE.captures_iter(text) {
+        let range = found_rate.get_match().range();
+        if text[..range.start].trim_end().ends_with('/')
+            || text[..range.start].ends_with('-')
+            || text[range.end..].trim_start().starts_with('/')
+            || (found_rate.name("kg").is_some()
+                && ends_with_kg(&text[range.start..found_rate.name("kg").unwrap().start()]))
+        {
+            continue;
+        }
+        let Some((english, spanish)) = rate_explanation(&found_rate) else {
+            continue;
+        };
+        let count_range = found_rate.name("count").map(|c| c.start()..c.end());
+        if !can_absorb(values, &range, count_range.as_ref())
+            || added.iter().any(|v: &FoundValue| overlap(&v.range, &range))
+        {
+            continue;
+        }
+        if let Some(count) = count_range {
+            standalone_absorbed.push(count);
+        }
+        added.push(found(
+            range,
+            ValueKind::Term,
+            Explanation::Known { english, spanish },
+        ));
+    }
+    if !standalone_absorbed.is_empty() {
+        values.retain(|value| !standalone_absorbed.contains(&value.range));
+    }
+    values.extend(added);
+    values.sort_by_key(|value| value.range.start);
+}
+
+fn ends_with_kg(prefix: &str) -> bool {
+    prefix.trim_end().to_lowercase().ends_with("kg")
+}
+
+/// Whether `prefix` ends with a known unit and contains no non-fraction slash (such as "mg/m2" or
+/// "100 mg/5 mL").
+fn is_rate_prefix(prefix: &str) -> bool {
+    if !RATE_PREFIX.is_match(prefix) {
+        return false;
+    }
+    for (index, _) in prefix.match_indices('/') {
+        let before = prefix[..index].trim_end();
+        let after = prefix[index + 1..].trim_start();
+        let is_fraction = before.ends_with(|c: char| c.is_ascii_digit())
+            && after.starts_with(|c: char| c.is_ascii_digit());
+        if !is_fraction {
+            return false;
+        }
+    }
+    true
+}
+
+/// Only a bare positive-integer `count` value inside `range` may be absorbed; any other overlapping
+/// value (such as a range "4-6") leaves the rate unexplained.
+fn can_absorb(values: &[FoundValue], range: &Range<usize>, count: Option<&Range<usize>>) -> bool {
+    values.iter().all(|value| {
+        if !overlap(&value.range, range) {
+            return true;
+        }
+        count.is_some_and(|count| {
+            value.range == *count
+                && value.kind == ValueKind::Amount
+                && matches!(
+                    &value.explanation,
+                    Explanation::Known { english, spanish }
+                        if english.is_empty() && spanish.is_empty()
+                )
+        })
+    })
+}
+
+fn rate_explanation(captures: &Captures) -> Option<(String, String)> {
+    rate_explanation_parts(
+        captures.name("kg").is_some(),
+        captures.name("count").map(|c| c.as_str()),
+        &captures["period"],
+    )
+}
+
+fn rate_explanation_parts(
+    per_kg: bool,
+    count: Option<&str>,
+    period_word: &str,
+) -> Option<(String, String)> {
+    let period = rate_period(period_word)?;
+    let count = match count {
+        Some(text) => {
+            let number: u32 = text.parse().ok()?;
+            if text.starts_with('0') || !(1..=365).contains(&number) {
+                return None;
+            }
+            Some((text, number))
+        }
+        None => None,
+    };
+    let (en_time, es_time) = match count {
+        None => (
+            format!("{} {}", PER.0, period.english),
+            format!("{} {}", PER.1, period.spanish_one),
+        ),
+        Some((text, 1)) => (
+            format!("{} {text} {}", PER.0, period.english),
+            format!("{} {text} {}", PER.1, period.spanish_one),
+        ),
+        Some((text, _)) => (
+            format!("{} {text} {}s", PER.0, period.english),
+            format!("{} {text} {}", PER.1, period.spanish_many),
+        ),
+    };
+    if per_kg {
+        Some((
+            format!("{} {en_time}", PER_KILOGRAM.0),
+            format!("{} {es_time}", PER_KILOGRAM.1),
+        ))
+    } else {
+        Some((en_time, es_time))
+    }
+}
+
+fn rate_period(word: &str) -> Option<&'static Period> {
+    let lower = word.to_lowercase();
+    let name = if lower.starts_with('h') {
+        "hour"
+    } else if lower.starts_with("min") {
+        "minute"
+    } else if lower.starts_with('d') {
+        "day"
+    } else if lower.starts_with('n') {
+        "night"
+    } else if lower.starts_with('w') {
+        "week"
+    } else if lower.starts_with("mo") {
+        "month"
+    } else {
+        return None;
+    };
+    RATE_PERIODS.iter().find(|period| period.english == name)
+}
+
+fn append_rate(english: &mut String, spanish: &mut String, en: &str, es: &str) {
+    *english = en.to_string();
+    if spanish.is_empty() {
+        *spanish = es.to_string();
+    } else {
+        *spanish = format!("{spanish}, {es}");
+    }
 }
 
 /// "D", "wks", and "mo" are a day, a week, and a month.

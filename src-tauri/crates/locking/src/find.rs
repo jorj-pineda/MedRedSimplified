@@ -18,7 +18,7 @@ use crate::patterns::{
 };
 use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
-use extra::{extra_values, plain_dates};
+use extra::{explain_rates, extra_values, plain_dates};
 use patterns::{
     A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, KIDNEY_RESULT, LIMIT_NEEDS_MORE, NEEDS_MORE,
     NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER, STARTS_WITH_POWER,
@@ -365,6 +365,7 @@ fn find_in(text: &str, dates: Option<DateOrder>) -> Vec<FoundValue> {
         ));
     }
     values.sort_by_key(|value| value.range.start);
+    explain_rates(text, &mut values);
 
     let mut masked = MaskedText::default();
     let mut end = 0;
