@@ -272,6 +272,71 @@ Glucose           98         mg/dL";
     }
 
     #[test]
+    fn marks_a_table_with_doses_between_two_lines_of_a_name() {
+        // Each dose stands in the middle of its row, so no dose shares a line with a name.
+        let drawing = "\
+Medicine          Dose
+Metformin
+                  1 tablet
+500 mg tablet
+
+Lisinopril
+                  2 tablets
+10 mg tablet";
+        for whole_rows in [0, 1] {
+            let page = by_column(drawing, whole_rows);
+            assert_eq!(marked(&page).len(), 8, "{whole_rows}");
+        }
+        // The PDF stores each row as a whole.
+        let mut page = by_column(drawing, 1);
+        let lisinopril = page.lines.remove(3);
+        let strength = page.lines.remove(3);
+        page.lines.insert(4, lisinopril);
+        page.lines.insert(5, strength);
+        let words: Vec<&str> = page.lines.iter().map(|l| &*l.tokens[0].text).collect();
+        assert_eq!(
+            words[2..],
+            ["Metformin", "500", "1", "Lisinopril", "10", "2"]
+        );
+        assert_eq!(marked(&page), [""; 0]);
+    }
+
+    #[test]
+    fn marks_all_lines_of_the_last_row() {
+        // The dose of warfarin is above its name.
+        let between = "\
+Medicine          Instructions
+
+Metformin         Twice daily
+
+                  One tablet
+Warfarin
+                  at bedtime";
+        let below = "\
+Medicine          Instructions
+Metformin         Twice daily
+Warfarin          One tablet
+                  at bedtime";
+        let numbers = "\
+Metformin         2 tablets
+Warfarin          1 tablet
+                  at bedtime";
+        for (drawing, lines) in [(between, 7), (below, 7), (numbers, 5)] {
+            let page = by_column(drawing, 0);
+            assert_eq!(marked(&page).len(), lines, "{drawing}");
+            assert_eq!(find(&page).len(), 1);
+        }
+    }
+
+    #[test]
+    fn marks_long_doses_without_headings() {
+        let drawing = "\
+Metformin         1 tablet by mouth daily
+Lisinopril        2 tablets by mouth daily";
+        assert_eq!(marked(&by_column(drawing, 0)).len(), 4);
+    }
+
+    #[test]
     fn does_not_mark_rows_with_cells_of_two_lines() {
         // The PDF stores each cell as a whole, and the rows follow each other.
         let drawing = "\
