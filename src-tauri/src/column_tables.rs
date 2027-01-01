@@ -119,23 +119,36 @@ fn whole_table(
         add(&mut table, cell);
     }
     let is_beside =
-        |table: &Bounds, cell: &Cell| table.bottom < cell.area.top && cell.area.bottom < table.top;
-    // The last column can end below the other ones. Text on the left can also be a new paragraph.
-    let mut lines_below = 0;
+        |table: &Bounds, cell: &Cell| (table.bottom..=table.top).contains(&middle(&cell.area));
+    // The last column can end below the other ones. Text below the names is the next paragraph, or
+    // the rest of the last name if the PDF stores the names last.
+    let first_column = stored[start..end]
+        .iter()
+        .filter(|cell| cell.area.left < table.left + height(&cell.area));
+    let names_end = first_column
+        .map(|cell| cell.area.right)
+        .fold(table.left, f32::max);
+    let ends_with_names = stored[end - 1].area.left < names_end;
+    let most_below_names = if ends_with_names {
+        MOST_LINES_BETWEEN
+    } else {
+        0
+    };
+    let mut lines_below_names = 0;
     for cell in &stored[end..] {
         if !is_beside(&table, cell) {
-            let gap = table.bottom - cell.area.top;
-            let is_on_the_left = cell.area.left < table.left + height(&cell.area);
-            let widest = if is_on_the_left {
+            let is_below_names = cell.area.left < names_end;
+            lines_below_names += usize::from(is_below_names);
+            let widest = if is_below_names {
                 WIDEST_LINE_GAP
             } else {
                 WIDEST_INSTRUCTION_GAP
             };
-            let is_below = (0.0..=widest * height(&cell.area)).contains(&gap);
-            if !is_below || is_on_the_left && lines_below >= MOST_LINES_BETWEEN {
+            let is_below = middle(&cell.area) < table.bottom;
+            let gap = (table.bottom - cell.area.top) / height(&cell.area);
+            if !is_below || gap > widest || lines_below_names > most_below_names {
                 break;
             }
-            lines_below += 1;
         }
         add(&mut table, cell);
     }
@@ -143,8 +156,8 @@ fn whole_table(
     let mut lines_above = 0;
     for cell in stored[..start].iter().rev() {
         if !is_beside(&table, cell) {
-            let gap = cell.area.bottom - table.top;
-            let is_above = (0.0..=WIDEST_ROW_GAP * height(&cell.area)).contains(&gap);
+            let gap = (cell.area.bottom - table.top) / height(&cell.area);
+            let is_above = middle(&cell.area) > table.top && gap <= WIDEST_ROW_GAP;
             if has_headings || !is_above || !is_short(cell) || lines_above == MOST_LINES_BETWEEN {
                 break;
             }
@@ -654,14 +667,32 @@ Ask for a copy.";
         let (below, table): (Vec<_>, Vec<_>) = page.lines.into_iter().partition(is_below);
         assert_eq!((table.len(), below.len()), (9, 4));
         page.lines = table.into_iter().chain(below).collect();
-        // The first two lines below can be the rest of the last name.
-        assert_eq!(marked(&page).len(), 11);
+        assert_eq!(marked(&page).len(), 9);
         // The lines of the instructions stand further apart than other lines.
         for line in &mut page.lines {
             let bounds = &mut line.tokens[0].bounds;
             bounds.top = bounds.bottom + 6.5;
         }
         assert_eq!(marked(&page).len(), 9);
+    }
+
+    #[test]
+    fn does_not_mark_a_paragraph_below_the_table() {
+        // The paragraph can be indented, and its lines can touch each other.
+        for (indent, line_height) in [("", 9.0), ("", 12.5), ("    ", 9.0), ("    ", 12.5)] {
+            let mut lines = page(MEDICINES);
+            let table = by_column(MEDICINES, 0).lines;
+            let sentence = format!("{indent}Keep this page and bring it with you to the clinic.\n");
+            let whole = page(&format!("{MEDICINES}\n{}", sentence.repeat(10)));
+            lines.lines = table
+                .into_iter()
+                .chain(whole.lines.into_iter().skip(4))
+                .collect();
+            for token in lines.lines.iter_mut().flat_map(|line| &mut line.tokens) {
+                token.bounds.top = token.bounds.bottom + line_height;
+            }
+            assert_eq!(marked(&lines).len(), 12, "{indent:?} {line_height}");
+        }
     }
 
     #[test]
