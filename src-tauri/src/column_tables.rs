@@ -122,12 +122,7 @@ fn whole_table(
         |table: &Bounds, cell: &Cell| (table.bottom..=table.top).contains(&middle(&cell.area));
     // The last column can end below the other ones. Text below the names is the next paragraph, or
     // the rest of the last name if the PDF stores the names last.
-    let first_column = stored[start..end]
-        .iter()
-        .filter(|cell| cell.area.left < table.left + height(&cell.area));
-    let names_end = first_column
-        .map(|cell| cell.area.right)
-        .fold(table.left, f32::max);
+    let names_end = names_end(cells.iter().chain(&stored[start..end]).copied());
     let ends_with_names = stored[end - 1].area.left < names_end;
     let most_below_names = if ends_with_names {
         MOST_LINES_BETWEEN
@@ -168,6 +163,17 @@ fn whole_table(
     Some(on_page)
 }
 
+/// Text that starts on the left of this place is below the names, not below the second column. It is
+/// in the middle between the two, because the lines of a centered cell do not start below each other.
+fn names_end<'a>(cells: impl Iterator<Item = &'a Cell> + Clone) -> f32 {
+    let lefts = cells.clone().map(|cell| cell.area.left);
+    let left = lefts.clone().fold(f32::MAX, f32::min);
+    let names = cells.filter(|cell| cell.area.left < left + height(&cell.area));
+    let end = names.map(|cell| cell.area.right).fold(left, f32::max);
+    let next = lefts.filter(|left| *left >= end).reduce(f32::min);
+    next.map_or(end, |next| (end + next) / 2.0)
+}
+
 /// The table with these headings, if the PDF stores it by column. The cells of a row can have
 /// different heights, so this needs no cells beside each other. It follows the cells in the order
 /// that the PDF stores them, down one column and then down the next one. The result is where the PDF
@@ -192,7 +198,8 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<
     let mut lowest = bottom(headings);
     let mut end = place(stored[start]);
     let mut has_cells_between_headings = false;
-    for &cell in &stored[start..] {
+    let mut below_names = None;
+    for (index, &cell) in stored.iter().enumerate().skip(start) {
         if is_heading(cell) {
             has_cells_between_headings |= !columns.is_empty();
             continue;
@@ -202,6 +209,14 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<
         };
         let gap_below = |bottom: f32| (bottom - cell.area.top) / height(&cell.area);
         let is_first_column = columns.len() < 2;
+        // Text below the table can also be a paragraph that starts below the names.
+        if !is_first_column && middle(&cell.area) < lowest {
+            let table = headings.iter().chain(stored[start..index].iter().copied());
+            let names_end = *below_names.get_or_insert_with(|| names_end(table));
+            if cell.area.left < names_end {
+                break;
+            }
+        }
         match columns.last_mut() {
             Some(column) if column.heading == heading => {
                 let last = column.cells[column.cells.len() - 1];
@@ -678,20 +693,25 @@ Ask for a copy.";
 
     #[test]
     fn does_not_mark_a_paragraph_below_the_table() {
+        let short_names = "\
+Test              Result
+Na                138
+K                 4.2
+Cl                101";
         // The paragraph can be indented, and its lines can touch each other.
-        for (indent, line_height) in [("", 9.0), ("", 12.5), ("    ", 9.0), ("    ", 12.5)] {
-            let mut lines = page(MEDICINES);
-            let table = by_column(MEDICINES, 0).lines;
-            let sentence = format!("{indent}Keep this page and bring it with you to the clinic.\n");
-            let whole = page(&format!("{MEDICINES}\n{}", sentence.repeat(10)));
-            lines.lines = table
-                .into_iter()
-                .chain(whole.lines.into_iter().skip(4))
-                .collect();
-            for token in lines.lines.iter_mut().flat_map(|line| &mut line.tokens) {
-                token.bounds.top = token.bounds.bottom + line_height;
+        for (drawing, cells) in [(MEDICINES, 12), (short_names, 8)] {
+            for (indent, line_height) in [(0, 9.0), (0, 12.5), (4, 9.0), (4, 12.5), (8, 9.0)] {
+                let indent = " ".repeat(indent);
+                let sentence = format!("\n{indent}Keep this page and bring it with you.");
+                let whole = page(&format!("{drawing}{}", sentence.repeat(10)));
+                let mut page = by_column(drawing, 0);
+                page.lines.extend(whole.lines.into_iter().skip(4));
+                for token in page.lines.iter_mut().flat_map(|line| &mut line.tokens) {
+                    token.bounds.top = token.bounds.bottom + line_height;
+                }
+                let found = marked(&page);
+                assert_eq!(found.len(), cells, "{indent:?} {line_height} {found:?}");
             }
-            assert_eq!(marked(&lines).len(), 12, "{indent:?} {line_height}");
         }
     }
 
