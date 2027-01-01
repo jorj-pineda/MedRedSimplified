@@ -19,7 +19,7 @@ const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday \
     mon tue tues wed thu thur thurs fri sat sun";
 
 /// What a dose can say.
-const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units u iu puff puffs drop drops \
+pub const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units u iu puff puffs drop drops \
     spray sprays patch patches teaspoon teaspoons tsp mg mcg g ml";
 
 /// A longer number, such as a phone number, is not a dose.

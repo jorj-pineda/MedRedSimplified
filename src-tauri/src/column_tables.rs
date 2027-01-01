@@ -9,7 +9,9 @@
 use extraction::{Bounds, Page};
 
 use crate::segments::has_word;
-use crate::time_tables::{Cell, WIDEST_LINE_GAP, WIDEST_ROW_GAP, bottom, height, rows, top, union};
+use crate::time_tables::{
+    AMOUNTS, Cell, WIDEST_LINE_GAP, WIDEST_ROW_GAP, bottom, height, middle, rows, top, union,
+};
 use crate::wrapped_cells::{NAMES, RESULTS};
 
 /// What the headings of a table with medicines say, like `NAMES` and `RESULTS` for lab results.
@@ -21,6 +23,9 @@ const MOST_WORDS: usize = 4;
 
 /// A name can have three lines, and the other cells of its row only one.
 const MOST_LINES_BETWEEN: usize = 2;
+
+/// Long instructions can keep two names this far apart, compared with the height of the text.
+const WIDEST_CELL_GAP: f32 = 8.0;
 
 /// More columns say nothing new. This keeps very wide rows fast.
 const MOST_COLUMNS: usize = 30;
@@ -57,7 +62,9 @@ pub fn find(page: &Page) -> Vec<Bounds> {
                 let lines = lines().min().unwrap_or(0)..lines().max().unwrap_or(0);
                 let is_rest = |row: &usize| {
                     gap(&rows[row - 1], &rows[*row]) <= WIDEST_LINE_GAP
-                        && rows[*row].iter().all(|cell| lines.contains(&cell.line))
+                        && rows[*row]
+                            .iter()
+                            .all(|cell| lines.contains(&cell.line) || goes_on(&rows[row - 1], cell))
                 };
                 let rest = (end + 1..rows.len()).take(MOST_LINES_BETWEEN);
                 let rest = rest.take_while(is_rest).count();
@@ -66,8 +73,117 @@ pub fn find(page: &Page) -> Vec<Bounds> {
             }
             start = end + 1;
         }
+        let mut stored: Vec<&Cell> = rows.iter().flatten().collect();
+        stored.sort_by_key(|cell| (cell.line, cell.tokens.start));
+        let headings = rows.iter().filter(|row| is_heading(row));
+        found.extend(headings.filter_map(|headings| below_headings(&stored, headings)));
     }
-    found
+    joined(found)
+}
+
+/// The cell is the next line of the page, and it stands below a cell of this row.
+fn goes_on(row: &[Cell], cell: &Cell) -> bool {
+    let is_above = |above: &&Cell| {
+        above.line + 1 == cell.line && (above.area.left - cell.area.left).abs() < height(&cell.area)
+    };
+    row.iter().any(|above| is_above(&above))
+}
+
+/// The table with these headings, if the PDF stores it by column. The cells of a row can have
+/// different heights, so this needs no cells beside each other. It follows the cells in the order
+/// that the PDF stores them, down one column and then down the next one.
+fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<Bounds> {
+    struct Column<'a> {
+        heading: usize,
+        last: &'a Cell,
+        cells: usize,
+        has_rows: bool,
+    }
+    let heading_of = |cell: &Cell| {
+        let mut above = headings.iter().enumerate().filter(|(_, heading)| {
+            heading.area.left < cell.area.right && cell.area.left < heading.area.right
+        });
+        let (index, _) = above.next()?;
+        // Text below more than one heading is not in a column.
+        above.next().is_none().then_some(index)
+    };
+    let is_heading = |cell: &Cell| headings.iter().any(|heading| std::ptr::eq(heading, cell));
+    let start = stored.iter().position(|cell| is_heading(cell))?;
+    let mut columns: Vec<Column> = Vec::new();
+    let mut lowest = bottom(headings);
+    let mut area = headings.iter().map(|cell| cell.on_page).reduce(union)?;
+    let mut has_cells_between_headings = false;
+    for &cell in &stored[start..] {
+        if is_heading(cell) {
+            has_cells_between_headings |= !columns.is_empty();
+            continue;
+        }
+        let Some(heading) = heading_of(cell) else {
+            break;
+        };
+        let gap_below = |bottom: f32| (bottom - cell.area.top) / height(&cell.area);
+        let is_first_column = columns.len() < 2;
+        match columns.last_mut() {
+            Some(column) if column.heading == heading => {
+                let gap = gap_below(column.last.area.bottom);
+                let is_below = middle(&cell.area) < middle(&column.last.area);
+                let is_near = gap <= WIDEST_ROW_GAP
+                    || gap_below(lowest) < 0.0
+                    || is_first_column && gap <= WIDEST_CELL_GAP;
+                if !is_below || !is_near {
+                    break;
+                }
+                column.last = cell;
+                column.cells += 1;
+                column.has_rows |= gap > WIDEST_LINE_GAP;
+            }
+            // The next column starts beside the ones before it. In a table that the PDF stores by
+            // row, the next name is below them.
+            last => {
+                let is_beside = match last {
+                    Some(_) => gap_below(lowest) < 0.0,
+                    None => middle(&cell.area) < lowest && gap_below(lowest) <= WIDEST_CELL_GAP,
+                };
+                if !is_beside || columns.iter().any(|column| column.heading == heading) {
+                    break;
+                }
+                columns.push(Column {
+                    heading,
+                    last: cell,
+                    cells: 1,
+                    has_rows: false,
+                });
+            }
+        }
+        lowest = lowest.min(cell.area.bottom);
+        area = union(area, cell.on_page);
+    }
+    // Cells of one row can also have more than one line. Then the lines stand close together, and
+    // the PDF stores the headings together. The names of a table can stand as close, but one name
+    // does not have so many lines.
+    let has_rows = columns.iter().any(|column| column.has_rows);
+    let is_whole = |column: &&Column| {
+        let is_long = has_rows && column.cells > 1 + MOST_LINES_BETWEEN;
+        column.cells > 1 && (column.has_rows || is_long || has_cells_between_headings)
+    };
+    (columns.iter().filter(is_whole).count() > 1).then_some(area)
+}
+
+/// One area for all areas that share a part of the page.
+fn joined(areas: Vec<Bounds>) -> Vec<Bounds> {
+    let mut joined: Vec<Bounds> = Vec::new();
+    for mut area in areas {
+        while let Some(index) = joined.iter().position(|other| {
+            other.left < area.right
+                && area.left < other.right
+                && other.bottom < area.top
+                && area.bottom < other.top
+        }) {
+            area = union(area, joined.swap_remove(index));
+        }
+        joined.push(area);
+    }
+    joined
 }
 
 /// The next row of a table that the PDF stores by column, and whether both rows have a value beside a
@@ -130,10 +246,11 @@ fn gap(above: &[Cell], below: &[Cell]) -> f32 {
     (bottom(above) - top(below)) / height(&below[0].area)
 }
 
-/// "138", "5.9 H", "<200", and "500 mg".
+/// "138", "5.9 H", "<200", "500 mg", and "1 tablet by mouth every day".
 fn is_value(cell: &Cell) -> bool {
     let text = cell.text.trim_start_matches(['<', '>', '≤', '≥', ' ']);
-    is_short(cell) && text.starts_with(|c: char| c.is_ascii_digit())
+    let second = cell.text.split(' ').nth(1).unwrap_or_default();
+    (is_short(cell) || has_word(second, AMOUNTS)) && text.starts_with(|c: char| c.is_ascii_digit())
 }
 
 fn is_name(cell: &Cell) -> bool {
@@ -289,16 +406,35 @@ Lisinopril
         }
         // The PDF stores each row as a whole.
         let mut page = by_column(drawing, 1);
-        let lisinopril = page.lines.remove(3);
-        let strength = page.lines.remove(3);
-        page.lines.insert(4, lisinopril);
-        page.lines.insert(5, strength);
+        let first_dose = page.lines.remove(6);
+        page.lines.insert(4, first_dose);
         let words: Vec<&str> = page.lines.iter().map(|l| &*l.tokens[0].text).collect();
         assert_eq!(
             words[2..],
             ["Metformin", "500", "1", "Lisinopril", "10", "2"]
         );
         assert_eq!(marked(&page), [""; 0]);
+    }
+
+    #[test]
+    fn marks_a_table_with_names_that_stand_close_together() {
+        // Nothing tells where a name ends, but one name does not have four lines.
+        let drawing = "\
+Test              Result
+Hepatitis B
+                  Negative
+surface antigen
+Hepatitis C
+                  Positive
+antibody";
+        let mut page = by_column(drawing, 1);
+        for line in &mut page.lines {
+            let bounds = &mut line.tokens[0].bounds;
+            let middle = (bounds.top + bounds.bottom) / 2.0;
+            let half = 0.9 * (bounds.top - bounds.bottom);
+            (bounds.bottom, bounds.top) = (middle - half, middle + half);
+        }
+        assert_eq!(marked(&page).len(), 8);
     }
 
     #[test]
