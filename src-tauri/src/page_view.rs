@@ -463,6 +463,28 @@ mod tests {
     }
 
     #[test]
+    fn does_not_take_a_page_number_for_a_value() {
+        for number in ["Page 1/2", "Page 1 of 2", "about:blank 1/2"] {
+            let first = page(vec![line("Take 1/2 tablet BID"), line(number)]);
+            let second = page(vec![line("7/22/2026, 4:15 PM"), line("Take 5 mg daily")]);
+            let views = page_views(vec![first, second]);
+            assert_eq!(text(&views[0].lines[1]), number);
+            assert_eq!(values(&views[0].lines[1]), []);
+            // A dose and the next page keep what they say.
+            let dose = [("1/2 tablet", "media tableta"), ("BID", "dos veces al día")];
+            assert_eq!(values(&views[0].lines[0]), dose);
+            let date = [("7/22/2026", "mes/día/año"), ("4:15 PM", "")];
+            assert_eq!(values(&views[1].lines[0]), date);
+            let daily = [("5 mg", ""), ("daily", "todos los días")];
+            assert_eq!(values(&views[1].lines[1]), daily);
+        }
+        // Without proof, the app still has a doubt.
+        let first = page(vec![line("Take with food"), line("1/2")]);
+        let views = page_views(vec![first, page(vec![line("Rest")])]);
+        assert_eq!(values(&views[0].lines[1]), [("1/2", "unclear")]);
+    }
+
+    #[test]
     fn finds_the_values_in_the_text_of_a_filled_form() {
         let view = view(&[
             "How often:",
