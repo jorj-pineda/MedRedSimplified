@@ -563,6 +563,8 @@ fn leaves_the_original_when_a_rewording_could_be_wrong() {
     for source in [
         "Hold the tablet under your tongue until dissolved.",
         "Hold your insulin pen upright.",
+        "Hold Ventolin until you hear a click.",
+        "Hold Flonase before use and shake it.",
         "No longer hold warfarin.",
         "Hold pressure medication for SBP <90.",
         "Discontinuing warfarin today.",
@@ -593,6 +595,10 @@ fn locks_brand_and_generic_names_of_medicines() {
         ("Take Flomax 0.4 mg at bedtime.", "Take {1} {2} {3}."),
         ("ceftriaxone 1 g IV", "{1} {2} IV"),
         ("Stop Brilinta 90 mg.", "Stop taking {1} {2}."),
+        (
+            "Hold Basaglar if you feel shaky.",
+            "Do not take {1} if you feel shaky.",
+        ),
         // A name of a person, which is also a medicine.
         ("Ask for Allegra.", "Ask for Allegra."),
     ] {
