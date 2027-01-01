@@ -19,7 +19,7 @@ const DAYS: &str = "monday tuesday wednesday thursday friday saturday sunday \
     mon tue tues wed thu thur thurs fri sat sun";
 
 /// What a dose can say.
-const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units u iu puff puffs drop drops \
+pub const AMOUNTS: &str = "tablet tablets tab tabs capsule capsules cap caps pill pills unit units u iu puff puffs drop drops \
     spray sprays patch patches teaspoon teaspoons tsp mg mcg g ml";
 
 /// A longer number, such as a phone number, is not a dose.
@@ -32,7 +32,7 @@ const MOST_HEADING_WORDS: usize = 4;
 const MOST_ROWS_WITHOUT_DOSE: usize = 2;
 
 /// Lines of one cell stand this close together, compared with the height of the text.
-const WIDEST_LINE_GAP: f32 = 0.6;
+pub const WIDEST_LINE_GAP: f32 = 0.6;
 
 /// A wider gap between two rows, compared with the height of the text, ends every table.
 pub const WIDEST_ROW_GAP: f32 = 3.0;
