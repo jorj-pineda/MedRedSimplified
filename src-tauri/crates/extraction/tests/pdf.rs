@@ -3519,6 +3519,11 @@ fn the_edge_of_a_box_is_not_ink_of_the_digits_below_it() {
     let text = "BT 0 g /F1 12 Tf 54 700 Td (Visit) Tj ET BT 0 g /F1 12 Tf 54 600 Td (2/2) Tj ET";
     for (name, paint) in [
         ("a box with a border", ".4 .4 .5 rg 50 598 24 12 re B"),
+        ("a wide border at the top", "1 g 0 G 4 w 50 590 24 23 re B"),
+        (
+            "a wide border at the bottom",
+            "1 g 0 G 4 w 50 596 24 24 re B",
+        ),
         ("a box that is a little too low", "1 g 50 598 24 10 re f"),
         ("a box that is a little too high", "0 g 50 601 24 10 re f"),
     ] {
@@ -3541,6 +3546,23 @@ fn the_edge_of_a_box_is_not_ink_of_the_digits_below_it() {
     let below = ".8 .9 1 rg 50 598 24 10 re f";
     let visible = &read(&small_pdf(&format!("{below} {text}")))[0];
     assert_eq!(shown_words(visible), "Visit 2/2");
+}
+
+#[test]
+fn checks_every_page_of_a_long_document_with_shaded_cells() {
+    let cells: String = (0..70 * 10)
+        .map(|cell| (50 * (cell % 10), 10 * (cell / 10)))
+        .map(|(x, y)| {
+            format!(
+                ".8 .9 1 rg {x} {y} 49 9.5 re f 0 g BT /F1 7 Tf {} {} Td (12.34) Tj ET ",
+                x + 3,
+                y + 2
+            )
+        })
+        .collect();
+    let read = read(&repeated(&format!("1 0 0 1 50 40 cm {cells}"), 200));
+    assert_eq!(read.len(), 200);
+    assert!(read.iter().all(|page| page.unread.is_empty()));
 }
 
 #[test]

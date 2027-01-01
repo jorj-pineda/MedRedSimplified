@@ -7,7 +7,7 @@ use pdfium_render::prelude::*;
 
 /// How much work the app does in one document to check lines. Some PDFs would take minutes without
 /// a limit.
-pub const MOST_CHECKS: usize = 200_000_000;
+pub const MOST_CHECKS: usize = 250_000_000;
 
 /// A page is cut into this many strips, so that the app only checks the lines near the text.
 const STRIPS: usize = 32;
