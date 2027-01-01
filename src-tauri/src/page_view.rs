@@ -216,7 +216,10 @@ fn footer_line(page: &Page) -> Option<usize> {
         || touches_unread_area(page, line)
         || top > page.height / 10.0
         || top <= bottom
-        || !line.tokens.iter().all(|t| is_on_page(page, t))
+        || line
+            .tokens
+            .iter()
+            .any(|t| t.may_be_apart || !is_on_page(page, t))
     {
         return None;
     }
@@ -652,6 +655,17 @@ mod tests {
         let views = page_views(vec![first, second]);
         assert!(views[1].is_unread);
         assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_divided_row_cannot_prove_a_page_number() {
+        let first = page(vec![footer("https://visit.example.org 1/2")]);
+        let mut second = page(vec![footer("https://visit.example.org 2/2")]);
+        second.lines[0].tokens[1].may_be_apart = true;
+        let views = page_views(vec![first, second]);
+        assert_eq!(views[1].mixed_lines, [0]);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
     }
 
     #[test]
