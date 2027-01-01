@@ -37,6 +37,7 @@ const poBid: Part = {
 };
 const nothingUnread = {
   unread: [],
+  unordered: 0,
   isUnread: false,
   unreadLines: [],
   mixedLines: [],

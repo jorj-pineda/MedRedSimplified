@@ -25,6 +25,9 @@ pub struct PageView {
     pub has_hidden_text: bool,
     /// Areas that a person must read on the page itself, such as pictures. See `Page::unread`.
     pub unread: Vec<ImageBox>,
+    /// How many of the last areas in `unread` are around text that the app did read. There, the order,
+    /// the columns or a heading may be lost, as in a list without its "Do not take".
+    pub unordered: usize,
     /// The app could not read or check any of this page. Then `unread_lines` is empty.
     pub is_unread: bool,
     /// The lines with words that an unread area covers, counted from zero. The interface must send
@@ -72,6 +75,7 @@ pub struct ImageBox {
 pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let has_hidden_text: Vec<bool> = pages.iter_mut().map(remove_hidden_text).collect();
     let segments = segments::split(&pages);
+    let missed: Vec<usize> = pages.iter().map(|page| page.unread.len()).collect();
     // The outlines that come next are around readable text.
     let touched: Vec<Vec<bool>> = pages.iter().map(touched_lines).collect();
     let is_unread: Vec<bool> = pages.iter().map(is_unread).collect();
@@ -86,7 +90,9 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     let mut views = Vec::new();
     let pages = pages.iter().zip(segments).zip(has_hidden_text);
     let marks = touched.into_iter().zip(is_unread);
-    for (((page, segments), has_hidden_text), (touched, is_unread)) in pages.zip(marks) {
+    for ((((page, segments), has_hidden_text), (touched, is_unread)), missed) in
+        pages.zip(marks).zip(missed)
+    {
         let mut lines = Vec::new();
         let mut unread_lines = Vec::new();
         let mut mixed_lines = Vec::new();
@@ -109,7 +115,8 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
             lines,
             segments,
             has_hidden_text,
-            unread: unread_boxes(page),
+            unread: unread_boxes(page, &page.unread),
+            unordered: unread_boxes(page, &page.unread[missed..]).len(),
             is_unread,
             unread_lines,
             mixed_lines,
@@ -288,8 +295,8 @@ pub fn add_outlines(page: &mut Page) {
 }
 
 /// The parts of the unread areas that are on the page image.
-fn unread_boxes(page: &Page) -> Vec<ImageBox> {
-    let on_page = page.unread.iter().map(|area| Bounds {
+fn unread_boxes(page: &Page, areas: &[Bounds]) -> Vec<ImageBox> {
+    let on_page = areas.iter().map(|area| Bounds {
         left: area.left.max(0.0),
         bottom: area.bottom.max(0.0),
         right: area.right.min(page.width),
@@ -421,15 +428,21 @@ mod tests {
             area(459.0, -40.0, 700.0, 198.0),
             area(700.0, 100.0, 800.0, 200.0),
         ];
-        page.changed_rows = vec![area(0.0, 0.0, 306.0, 198.0)];
+        page.changed_rows = vec![
+            area(0.0, 0.0, 306.0, 198.0),
+            area(700.0, 300.0, 800.0, 400.0),
+        ];
         let image_box = |left, top, width, height| ImageBox {
             left,
             top,
             width,
             height,
         };
+        let view = page_views(vec![page]).remove(0);
+        // The readable one of the two that are on the page.
+        assert_eq!(view.unordered, 1);
         assert_eq!(
-            page_views(vec![page]).remove(0).unread,
+            view.unread,
             [
                 image_box(0.25, 0.5, 0.25, 0.25),
                 image_box(0.0, 0.0, 0.5, 0.25),
@@ -445,7 +458,7 @@ mod tests {
         let on_line = page.lines[0].tokens[0].bounds;
         page.changed_rows = vec![on_line];
         let view = page_views(vec![page]).remove(0);
-        assert_eq!(view.unread.len(), 1);
+        assert_eq!((view.unread.len(), view.unordered), (1, 1));
         assert!(view.segments[0].can_translate);
     }
 

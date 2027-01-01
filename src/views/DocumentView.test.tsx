@@ -20,6 +20,7 @@ const segments = (count: number) =>
   Array.from({ length: count }, (_, start) => ({ start, end: start + 1 }));
 const nothingUnread = {
   unread: [],
+  unordered: 0,
   isUnread: false,
   unreadLines: [],
   mixedLines: [],
@@ -434,6 +435,68 @@ test.each(["en", "es"] as const)(
     click(text.nextPage);
     fireEvent.load(await screen.findByAltText(text.originalPage));
     expect(isShown(text.unknownCharacter)).toBe(true);
+  },
+);
+
+test.each(["en", "es"] as const)(
+  "tells lost order from unread places in %s, with exact doses",
+  async (language) => {
+    const text = strings[language];
+    const unordered = {
+      ...page("Aspirin 325 mg"),
+      unread: [area],
+      unordered: 1,
+    };
+    const both = { ...unordered, unread: [area, area] };
+    answers.choose_document = {
+      ...report,
+      pages: [unordered, page("Rest."), both, marked],
+    };
+    const { container } = render(<DocumentView text={text} />);
+    click(text.openFile);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(isShown(text.pagesWithUnorderedAreas("1, 3"))).toBe(true);
+    expect(isShown(text.pagesWithUnreadAreas("3–4"))).toBe(true);
+
+    const warnings = () =>
+      [...container.querySelectorAll(".warnings li")].map(
+        (warning) => warning.textContent,
+      );
+    const unread = `${text.unreadAreas} ${text.unreadAreasMarked}`;
+    const lost = `${text.unorderedAreas} ${text.unreadAreasMarked}`;
+    expect(warnings()).toEqual([lost]);
+    expect(container.querySelectorAll(".unread")).toHaveLength(1);
+    expect(container.querySelector(".lines")?.textContent).toBe(
+      "Aspirin 325 mg",
+    );
+
+    click(text.nextPage);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(warnings()).toEqual([]);
+
+    click(text.nextPage);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(warnings()).toEqual([unread, lost]);
+    expect(container.querySelectorAll(".unread")).toHaveLength(2);
+  },
+);
+
+test.each([false, true])(
+  "lists pages with lost order, when another page is unread: %s",
+  async (isUnread) => {
+    const text = strings.en;
+    const unordered = {
+      ...page("Aspirin 325 mg"),
+      unread: [area],
+      unordered: 1,
+    };
+    const last = isUnread ? { ...unordered, isUnread } : page("Rest.");
+    answers.choose_document = { ...report, pages: [unordered, last] };
+    render(<DocumentView text={text} />);
+    click(text.openFile);
+    fireEvent.load(await screen.findByAltText(text.originalPage));
+    expect(isShown(text.pagesWithUnorderedAreas("1"))).toBe(true);
+    expect(isShown(text.unreadPages("2"))).toBe(isUnread);
   },
 );
 

@@ -206,6 +206,8 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
   const hasPlaces =
     !imageFailed && values.some((value) => value.boxes.length > 0);
 
+  const areas = (note: string) =>
+    imageFailed ? note : `${note} ${text.unreadAreasMarked}`;
   // These can change what the reader should do, so they are never behind "More about this page".
   const warnings = [
     lines.some((line) => checkBox.test(line)) && text.checkBoxes,
@@ -213,10 +215,8 @@ function Notes({ page, text, imageFailed, translation }: NotesProps) {
     hasUnknownCharacter(page) && text.unknownCharacter,
     page.hasHiddenText && text.hiddenText,
     page.isUnread && text.unreadPage,
-    page.unread.length > 0 &&
-      [text.unreadAreas, !imageFailed && text.unreadAreasMarked]
-        .filter(Boolean)
-        .join(" "),
+    page.unread.length > page.unordered && areas(text.unreadAreas),
+    page.unordered > 0 && areas(text.unorderedAreas),
     values.length > 0 && !hasPlaces && text.noPlacesOnPage,
   ].filter((warning) => warning !== false);
 
