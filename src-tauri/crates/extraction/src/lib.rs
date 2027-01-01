@@ -300,6 +300,7 @@ fn read_page(
             letters.push(Letter {
                 value: glyph.value,
                 area: drawn.area(stored.area(glyph.area)),
+                ink: drawn.area(stored.area(glyph.ink)),
                 quarter_turns: line_turns,
                 base: glyph.baseline - glyph.area.bottom,
                 slope: glyph.slope,
@@ -606,9 +607,12 @@ fn read_glyph(
     let area = matrix.a() * matrix.d() - matrix.b() * matrix.c();
     let height = area.abs() / matrix.a().hypot(matrix.b());
     let or_zero = |number: f32| if number.is_finite() { number } else { 0.0 };
+    let loose = source.loose_bounds()?;
+    let tight = source.tight_bounds()?;
     Ok(Glyph {
         value,
-        area: upright.area(bounds_of(source)?),
+        area: upright.area(loose.into()),
+        ink: upright.area(tight.into()),
         origin_x: origin.0,
         baseline: origin.1,
         slope: or_zero(rise / right),
@@ -617,7 +621,7 @@ fn read_glyph(
         is_bold: is_bold(source),
         may_be_apart: false,
         // PDFium only knows the ink of a character that the PDF names in another way.
-        has_width: source.tight_bounds()? != source.loose_bounds()?,
+        has_width: tight != loose,
         order: order::number_of(source)?,
         letter: None,
     })

@@ -3566,6 +3566,38 @@ fn withholds_a_dose_when_only_the_side_of_a_digit_shows() {
 }
 
 #[test]
+fn keeps_a_visible_dose_with_wide_digit_spacing() {
+    let text = "BT 0 g /F1 10 Tf 54 600 Td (10 mg) Tj ET";
+    for (width, commands, expected) in [
+        (1000, format!(".8 g 51 598 45 16 re f {text}"), "10 mg"),
+        (1500, format!(".8 g 51 598 45 16 re f {text}"), "10 mg"),
+        (500, format!(".8 g 51 598 45 16 re f {text}"), "10 mg"),
+        (1000, format!("{text} .8 g 58 598 6 16 re f"), "10 mg"),
+        (1000, format!("{text} 1 g 65.5 598 8 16 re f"), "� mg"),
+    ] {
+        let widths = format!("{:?}", [width; 10]).replace(',', "");
+        let pdf = String::from_utf8(small_pdf(&commands)).unwrap().replace(
+            "/BaseFont/Helvetica>>",
+            &format!("/BaseFont/Helvetica/FirstChar 48/LastChar 57/Widths{widths}>>"),
+        );
+        for rotation in [0, 90, 180, 270] {
+            let pdf = pdf.replace("/MediaBox", &format!("/Rotate {rotation}/MediaBox"));
+            let page = &read(pdf.as_bytes())[0];
+            assert_eq!(
+                shown_words(page),
+                expected,
+                "{commands}, {width}, {rotation}"
+            );
+            if expected == "10 mg" {
+                check_unread(&commands, page, &[]);
+            } else {
+                assert_eq!(page.unread.len(), 1);
+            }
+        }
+    }
+}
+
+#[test]
 fn keeps_visible_digits_next_to_a_box() {
     for (size, scale) in [(12, 100), (6, 100), (12, 50)] {
         let text = format!("BT 0 g /F1 {size} Tf {scale} Tz 54 600 Td (140 mg) Tj ET");

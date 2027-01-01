@@ -180,10 +180,14 @@ impl Drawing {
             return false;
         }
 
-        // A strip along one side can be as tall as the digit. Check the middle third
-        // of its inner width, which can be narrow even for a full-size digit.
-        let side = across.len() / 3;
-        let mut middle = across.start + side..across.end - side;
+        // A strip along one side can be as tall as the digit. Find the middle third
+        // of the glyph itself. A wide gap after a narrow digit can have an empty middle.
+        let [columns, rows] = self.pixels(digit.ink, 0.0);
+        let ink = if sideways { rows } else { columns };
+        let side = ink.len() / 3;
+        let [columns, rows] = self.pixels(digit.area, 0.0);
+        let cell = if sideways { rows } else { columns };
+        let mut middle = cell.start.max(ink.start + side)..cell.end.min(ink.end - side);
         middle.any(|x| down.clone().any(|y| is_left(x, y)))
     }
 
@@ -366,6 +370,7 @@ fn whole(width: f32, height: f32) -> Bounds {
 /// A character that the page draws.
 pub struct Letter {
     pub value: char,
+    pub ink: Bounds,
     pub area: Bounds,
     /// Like in `Line`.
     pub quarter_turns: usize,
