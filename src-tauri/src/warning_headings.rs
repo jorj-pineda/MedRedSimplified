@@ -417,24 +417,11 @@ fn beside_another(
     let is_narrow = first.iter().any(is_wide);
     let mut shares_a_line = is_narrow;
     for next in rows[last + 1..].iter().take(MOST_ROWS) {
-        // A new heading. A same-size bold row in the left column can also be a medicine name if it
-        // is the last row of the table or if the right column continues further down.
-        let is_larger = height(&next[0].area) > 1.1 * height(&first[0].area);
-        let is_bold_heading = next.len() == 1
+        // A larger single-cell heading starts a new section. A same-size bold row in the left
+        // column can be a medicine name, so it does not end the outline.
+        let is_new_heading = next.len() == 1
             && next[0].area.left < split
-            && is_bold(page, &next[0])
-            && !is_bold(page, &first[0])
-            && !has_digit(&next[0].text)
-            && !continues_right(
-                &rows[end + 2..],
-                &next[0].area,
-                height(&first[0].area),
-                split,
-                is_narrow,
-                is_wide,
-            );
-        let is_new_heading =
-            next.len() == 1 && next[0].area.left < split && is_larger || is_bold_heading;
+            && height(&next[0].area) > 1.1 * height(&first[0].area);
         let is_end = gap(&rows[end][0].area, &next[0].area) > WIDEST_ROW_GAP
             || !is_narrow && next.iter().any(is_wide)
             || is_new_heading;
@@ -462,34 +449,6 @@ fn beside_another(
     }
     let cells = rows[start..=end].iter().flatten();
     cells.map(|cell| cell.on_page).reduce(union)
-}
-
-/// Whether the rows below a single-cell bold row either end immediately (so the bold row is the
-/// last item of the table) or still have a cell in the right column before a gap or new section.
-fn continues_right(
-    following: &[Vec<Cell>],
-    start_area: &Bounds,
-    row_height: f32,
-    split: f32,
-    is_narrow: bool,
-    is_wide: impl Fn(&Cell) -> bool,
-) -> bool {
-    let mut prev = start_area;
-    let mut has_body = false;
-    for after in following.iter().take(MOST_ROWS) {
-        if gap(prev, &after[0].area) > WIDEST_ROW_GAP || height(&after[0].area) > 1.1 * row_height {
-            break;
-        }
-        if !is_narrow && after.iter().any(&is_wide) {
-            return false;
-        }
-        has_body = true;
-        if after.iter().any(|cell| cell.area.left >= split) {
-            return true;
-        }
-        prev = &after[0].area;
-    }
-    !has_body
 }
 
 /// The heading and the text beside it, if the two have different directions. The app shows the text
@@ -914,6 +873,15 @@ Aspirin",
                 vec![0, 2],
                 3,
             ),
+            (
+                "\
+Continue            Do not take:
+Metformin 500 mg    Ibuprofen 400 mg
+Aspirin
+Call your clinic if you have questions about these medicines.",
+                vec![0, 2],
+                3,
+            ),
         ] {
             let mut page = page(drawing);
             for line in bold_lines {
@@ -974,29 +942,7 @@ Ibuprofen 400 mg              X",
 
     #[test]
     fn ends_at_the_next_heading() {
-        let mut page = page(
-            "\
-Take                Do not take
-Metformin 500 mg    Ibuprofen 400 mg
-Iron                Aspirin
-Appointments
-Call your clinic on Monday",
-        );
-        for line in [0, 3] {
-            let words = page.lines[line].tokens.iter_mut();
-            words.for_each(|word| word.is_bold = true);
-        }
-        assert_eq!(marked(&page), ["Take", "Metformin", "Iron"]);
-
-        let mut larger = page_with_two_column_follow_up();
-        for word in &mut larger.lines[3].tokens {
-            word.bounds.top += 2.0;
-        }
-        assert_eq!(marked(&larger), ["Take", "Metformin", "Iron"]);
-    }
-
-    fn page_with_two_column_follow_up() -> Page {
-        let mut page = page(
+        let mut larger = page(
             "\
 Take                Do not take
 Metformin 500 mg    Ibuprofen 400 mg
@@ -1005,10 +951,13 @@ Appointments
 Heart clinic        June 4",
         );
         for line in [0, 3] {
-            let words = page.lines[line].tokens.iter_mut();
+            let words = larger.lines[line].tokens.iter_mut();
             words.for_each(|word| word.is_bold = true);
         }
-        page
+        for word in &mut larger.lines[3].tokens {
+            word.bounds.top += 2.0;
+        }
+        assert_eq!(marked(&larger), ["Take", "Metformin", "Iron"]);
     }
 
     #[test]
