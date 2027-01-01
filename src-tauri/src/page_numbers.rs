@@ -3,7 +3,8 @@
 //! "1/2" can also be a date, a score, or half a tablet. So the app calls it not clear, and with it a
 //! date at the top of the next page, because a value can go on there. Here the pages of the document
 //! must prove that it is a page number. Each page must have the same line with its own number, such
-//! as "Page 1/2" and "Page 2/2". One page alone proves nothing: "Dr. Page 1/2" can be a visit.
+//! as "Page 1/2" and "Page 2/2". A number with a slash must also stand in a footer.
+//! "Dr. Page 1/2" in an appointment list can be a visit.
 
 use std::ops::Range;
 
@@ -14,7 +15,7 @@ const ADDRESSES: [&str; 4] = ["http://", "https://", "file://", "about:"];
 /// Puts letters in place of the page numbers. Only the search for values sees this text. With
 /// spaces, the end of a web address could seem to go on in a date on the next page. The spaces in
 /// "1 of 2" stay, because the search counts the words of a line.
-pub fn hide(pages: &mut [Vec<TextLine>]) {
+pub fn hide(pages: &mut [Vec<TextLine>], footers: impl Iterator<Item = Option<usize>>) {
     if pages.len() < 2 {
         return;
     }
@@ -22,7 +23,8 @@ pub fn hide(pages: &mut [Vec<TextLine>]) {
     let numbers: Vec<Vec<PageNumber>> = pages
         .iter()
         .enumerate()
-        .map(|(index, lines)| page_numbers(lines, index + 1, count))
+        .zip(footers)
+        .map(|((index, lines), footer)| page_numbers(lines, index + 1, count, footer))
         .collect();
     for (lines, on_page) in pages.iter_mut().zip(&numbers) {
         for number in on_page {
@@ -44,10 +46,18 @@ struct PageNumber {
 }
 
 /// The lines that end with the number of their page.
-fn page_numbers(lines: &[TextLine], page: usize, count: usize) -> Vec<PageNumber> {
+fn page_numbers(
+    lines: &[TextLine],
+    page: usize,
+    count: usize,
+    footer: Option<usize>,
+) -> Vec<PageNumber> {
     let mut numbers = Vec::new();
     for (line, text) in lines.iter().enumerate() {
         if let Some(range) = number_at_end(&text.text, page, count) {
+            if text.text[range.clone()].contains('/') && Some(line) != footer {
+                continue;
+            }
             let start = text.text[..range.start].to_string();
             numbers.push(PageNumber { line, range, start });
         }
@@ -88,7 +98,7 @@ mod tests {
             columns: text.match_indices('|').map(|(at, _)| at + 1).collect(),
         };
         let mut lines: Vec<Vec<TextLine>> = pages.iter().map(|text| vec![line(text)]).collect();
-        hide(&mut lines);
+        hide(&mut lines, std::iter::repeat(Some(0)));
         lines.iter().map(|page| page[0].text.clone()).collect()
     }
 
