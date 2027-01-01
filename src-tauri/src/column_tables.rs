@@ -26,8 +26,8 @@ const MOST_WORDS: usize = 4;
 /// A name can have three lines, and the other cells of its row only one.
 const MOST_LINES_BETWEEN: usize = 2;
 
-/// Long instructions can keep two names this far apart, compared with the height of the text.
-const WIDEST_CELL_GAP: f32 = 8.0;
+/// The lines of two paragraphs beside each other are longer than most names.
+const MOST_NAME_WORDS: usize = 6;
 
 /// More columns say nothing new. This keeps very wide rows fast.
 const MOST_COLUMNS: usize = 30;
@@ -60,13 +60,21 @@ pub fn find(page: &Page) -> Vec<Bounds> {
             // Lines that stand close together can also be the lines of one row.
             let has_headings = is_heading(&rows[start])
                 || has_headings_above && stands_apart && is_heading(&rows[start - 1]);
-            if has_values || has_headings {
+            let names = rows[start..=end]
+                .iter()
+                .filter_map(|row| from_left(row).first().copied());
+            if has_values || has_headings && has_names(names) {
                 let places = || rows[start..=end].iter().flatten().map(place);
                 let between =
                     places().min().unwrap_or_default()..=places().max().unwrap_or_default();
                 let cells: Vec<&Cell> = rows[first..=end].iter().flatten().collect();
-                let has_headings = has_headings_above || has_headings;
-                found.extend(whole_table(&stored, between, &cells, has_headings));
+                let all = stored.iter().copied();
+                let is_table =
+                    has_headings || has_names(all.filter(|cell| between.contains(&place(cell))));
+                if is_table {
+                    let has_headings = has_headings_above || has_headings;
+                    found.extend(whole_table(&stored, between, &cells, has_headings));
+                }
             }
             start = end + 1;
         }
@@ -105,20 +113,18 @@ fn whole_table(
     let start = stored.partition_point(|cell| place(cell) < *between.start());
     let end = stored.partition_point(|cell| place(cell) <= *between.end());
     for cell in &stored[start..end] {
-        let gap = (table.bottom - cell.area.top).max(cell.area.bottom - table.top);
-        if gap <= WIDEST_CELL_GAP * height(&cell.area) {
-            add(&mut table, cell);
-        }
+        add(&mut table, cell);
     }
     let is_beside =
         |table: &Bounds, cell: &Cell| table.bottom < cell.area.top && cell.area.bottom < table.top;
-    // The last column can end below the other ones.
+    // The last column can end below the other ones. Text on the left can also be a new paragraph.
     let mut lines_below = 0;
     for cell in &stored[end..] {
         if !is_beside(&table, cell) {
             let gap = table.bottom - cell.area.top;
             let is_below = (0.0..=WIDEST_LINE_GAP * height(&cell.area)).contains(&gap);
-            if !is_below || lines_below == MOST_LINES_BETWEEN {
+            let is_on_the_left = cell.area.left < table.left + height(&cell.area);
+            if !is_below || is_on_the_left && lines_below == MOST_LINES_BETWEEN {
                 break;
             }
             lines_below += 1;
@@ -148,8 +154,7 @@ fn whole_table(
 fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<(usize, usize)>> {
     struct Column<'a> {
         heading: usize,
-        last: &'a Cell,
-        cells: usize,
+        cells: Vec<&'a Cell>,
         has_rows: bool,
     }
     let heading_of = |cell: &Cell| {
@@ -178,16 +183,15 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<
         let is_first_column = columns.len() < 2;
         match columns.last_mut() {
             Some(column) if column.heading == heading => {
-                let gap = gap_below(column.last.area.bottom);
-                let is_below = middle(&cell.area) < middle(&column.last.area);
-                let is_near = gap <= WIDEST_ROW_GAP
-                    || gap_below(lowest) < 0.0
-                    || is_first_column && gap <= WIDEST_CELL_GAP;
+                let last = column.cells[column.cells.len() - 1];
+                let gap = gap_below(last.area.bottom);
+                let is_below = middle(&cell.area) < middle(&last.area);
+                // Long instructions can keep two names far apart.
+                let is_near = is_first_column || gap <= WIDEST_ROW_GAP || gap_below(lowest) < 0.0;
                 if !is_below || !is_near {
                     break;
                 }
-                column.last = cell;
-                column.cells += 1;
+                column.cells.push(cell);
                 column.has_rows |= gap > WIDEST_LINE_GAP;
             }
             // The next column starts beside the ones before it. In a table that the PDF stores by
@@ -195,15 +199,14 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<
             last => {
                 let is_beside = match last {
                     Some(_) => gap_below(lowest) < 0.0,
-                    None => middle(&cell.area) < lowest && gap_below(lowest) <= WIDEST_CELL_GAP,
+                    None => middle(&cell.area) < lowest,
                 };
                 if !is_beside || columns.iter().any(|column| column.heading == heading) {
                     break;
                 }
                 columns.push(Column {
                     heading,
-                    last: cell,
-                    cells: 1,
+                    cells: vec![cell],
                     has_rows: false,
                 });
             }
@@ -216,10 +219,14 @@ fn below_headings(stored: &[&Cell], headings: &[Cell]) -> Option<RangeInclusive<
     // does not have so many lines.
     let has_rows = columns.iter().any(|column| column.has_rows);
     let is_whole = |column: &&Column| {
-        let is_long = has_rows && column.cells > 1 + MOST_LINES_BETWEEN;
-        column.cells > 1 && (column.has_rows || is_long || has_cells_between_headings)
+        let is_long = has_rows && column.cells.len() > 1 + MOST_LINES_BETWEEN;
+        column.cells.len() > 1 && (column.has_rows || is_long || has_cells_between_headings)
     };
-    (columns.iter().filter(is_whole).count() > 1).then_some(place(stored[start])..=end)
+    let is_table = columns.iter().filter(is_whole).count() > 1
+        && columns
+            .iter()
+            .any(|column| has_names(column.cells.iter().copied()));
+    is_table.then_some(place(stored[start])..=end)
 }
 
 /// One area for all areas that share a part of the page.
@@ -314,13 +321,25 @@ fn is_short(cell: &Cell) -> bool {
     cell.text.split(' ').count() <= MOST_WORDS
 }
 
-/// The headings of a table with results or medicines.
+/// At least half of the cells can be names. If not, they are the lines of a paragraph.
+fn has_names<'a>(cells: impl Iterator<Item = &'a Cell>) -> bool {
+    let is_name = |cell: &Cell| cell.text.split(' ').count() <= MOST_NAME_WORDS;
+    let (names, others): (Vec<&Cell>, Vec<&Cell>) = cells.partition(|cell| is_name(cell));
+    names.len() >= others.len()
+}
+
+/// The headings of a table with results or medicines. "Medication instructions" is only one heading.
 fn is_heading(row: &[Cell]) -> bool {
-    let has = |list: &str| {
-        let mut cells = row.iter();
-        cells.any(|cell| is_short(cell) && has_word(&cell.text, list))
+    let has_both = |names: &str, values: &str| {
+        let is_in = |cell: &Cell, list: &str| is_short(cell) && has_word(&cell.text, list);
+        let mut indexes = 0..row.len();
+        indexes.any(|name| {
+            let mut others = 0..row.len();
+            is_in(&row[name], names)
+                && others.any(|value| value != name && is_in(&row[value], values))
+        })
     };
-    has(NAMES) && has(RESULTS) || has(MEDICINES) && has(DOSES)
+    has_both(NAMES, RESULTS) || has_both(MEDICINES, DOSES)
 }
 
 #[cfg(test)]
@@ -578,6 +597,69 @@ Lisinopril
             assert_eq!(marked(&page).len(), lines, "{drawing}");
             assert_eq!(find(&page).len(), 1);
         }
+    }
+
+    #[test]
+    fn marks_all_lines_of_long_instructions() {
+        let taper = "\
+Medicine          Dose
+Metformin         500 mg
+Prednisone        20 mg
+                    for 3 days,
+                    then 10 mg
+                    for 3 days,
+                    then 5 mg
+                    for 3 days";
+        let tall_row = format!(
+            "\
+Medicine          Dose
+Metformin         500 mg
+Prednisone        20 mg
+{}Warfarin          5 mg",
+            "                  then less\n".repeat(12)
+        );
+        for (drawing, lines) in [(taper, 11), (&tall_row, 20)] {
+            let page = by_column(drawing, 0);
+            assert_eq!(marked(&page).len(), lines, "{drawing}");
+            assert_eq!(find(&page).len(), 1);
+        }
+    }
+
+    #[test]
+    fn does_not_mark_two_columns_of_sentences() {
+        for headings in [
+            "Medication instructions                       Home care",
+            "Medication instructions                       Home care instructions",
+        ] {
+            let drawing = format!(
+                "\
+{headings}
+
+Take your medicines as the label tells you    Rest for the first two days and then walk
+and bring the list to every one of            a little more each day until you feel
+your visits.                                  well.
+
+Ask the pharmacy before you buy any new       Keep the wound dry and call the clinic if
+medicine, because some do not go well         the skin around it gets red or warm
+together.                                     again."
+            );
+            for whole_rows in [0, 1] {
+                let page = by_column(&drawing, whole_rows);
+                assert_eq!(marked(&page), [""; 0], "{drawing}");
+            }
+        }
+    }
+
+    #[test]
+    fn does_not_mark_sentences_with_numbers_beside_them() {
+        let drawing = "\
+You can find the rest of this on the last page     Bring a copy of the papers to your next visit
+and you can ask the office for a copy of it.       and keep this page with all of your records.
+Please arrive at                                   10 minutes early.
+the office before                                  2 days before.
+You can find the rest of this on the last page     Bring a copy of the papers to your next visit
+and you can ask the office for a copy of it.       and keep this page with all of your records.";
+        assert_eq!(marked(&by_column(drawing, 0)), [""; 0]);
     }
 
     #[test]
