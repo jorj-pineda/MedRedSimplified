@@ -164,15 +164,27 @@ impl Drawing {
     /// text.
     fn shows_digit(&self, digit: &Letter, changes: &[u8]) -> bool {
         let [columns, rows] = self.pixels(digit.inner_area(), 0.0);
-        let is_left = |x: usize, y: usize| changes[y * self.width + x] > READABLE_INK;
-        let left = if digit.quarter_turns.is_multiple_of(2) {
-            let in_row = |y: &usize| columns.clone().any(|x| is_left(x, *y));
-            rows.clone().filter(in_row).count()
+        let sideways = !digit.quarter_turns.is_multiple_of(2);
+        let (across, down) = if sideways {
+            (rows, columns)
         } else {
-            let in_column = |x: &usize| rows.clone().any(|y| is_left(*x, y));
-            columns.clone().filter(in_column).count()
+            (columns, rows)
         };
-        left as f32 >= LEFT_OF_DIGIT * digit.size * self.scale
+        let is_left = |x, y| {
+            let (column, row) = if sideways { (y, x) } else { (x, y) };
+            changes[row * self.width + column] > READABLE_INK
+        };
+        let in_row = |y: &usize| across.clone().any(|x| is_left(x, *y));
+        let height = down.clone().filter(in_row).count();
+        if (height as f32) < LEFT_OF_DIGIT * digit.size * self.scale {
+            return false;
+        }
+
+        // A strip along one side can be as tall as the digit. Check the middle third
+        // of its inner width, which can be narrow even for a full-size digit.
+        let side = across.len() / 3;
+        let mut middle = across.start + side..across.end - side;
+        middle.any(|x| down.clone().any(|y| is_left(x, y)))
     }
 
     /// Whether some pixels in this area have such a difference.
