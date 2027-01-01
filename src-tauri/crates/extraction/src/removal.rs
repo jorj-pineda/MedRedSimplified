@@ -125,6 +125,22 @@ impl<'a> Source<'a> {
         move_text(page.objects().iter(), hidden, FAR_AWAY, &mut 0).ok()?;
         Some(page)
     }
+
+    /// A new copy of the page without any text.
+    pub fn page_without_text(&self) -> Option<PdfPage<'a>> {
+        let page = self.page_without(&HashSet::new())?;
+        let all = (0..count_text(page.objects().iter())).collect();
+        move_text(page.objects().iter(), &all, FAR_AWAY, &mut 0).ok()?;
+        Some(page)
+    }
+}
+
+fn count_text(objects: PdfPageObjectsIterator) -> u32 {
+    let count = |object: PdfPageObject| match object.as_x_object_form_object() {
+        Some(group) => count_text(group.iter()),
+        None => object.as_text_object().is_some() as u32,
+    };
+    objects.map(count).sum()
 }
 
 fn list_pieces(

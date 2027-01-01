@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use pdfium_render::prelude::*;
 
-use crate::covered::{Source, covered_letters};
+use crate::covered::{Source, covered_letters, touch};
 use crate::rules::{Rule, Rules, hide_paths, spend};
 use crate::{Bounds, Line, Token, UNKNOWN_CHARACTER};
 
@@ -45,6 +45,10 @@ const REACH: f32 = 2.0;
 
 /// A piece of a line is visible if more than this part of it is. Its dashes can be far apart.
 const SHOWN: f32 = 0.1;
+
+/// A digit is covered if less than this part of its height is left. The area of a digit is higher than
+/// the digit, so a whole one fills about 0.6 of it.
+const LEFT_OF_DIGIT: f32 = 0.3;
 
 /// A page with more areas counts as one unread area.
 pub const MOST_AREAS: usize = 100;
@@ -154,6 +158,21 @@ impl Drawing {
             top: inner.top + below.top,
         };
         self.has_ink_in(inner, ink)
+    }
+
+    /// Whether the page shows enough of this digit. `changes` shows what the page loses without its
+    /// text.
+    fn shows_digit(&self, digit: &Letter, changes: &[u8]) -> bool {
+        let [columns, rows] = self.pixels(digit.inner_area(), 0.0);
+        let is_left = |x: usize, y: usize| changes[y * self.width + x] > READABLE_INK;
+        let (left, height) = if digit.quarter_turns.is_multiple_of(2) {
+            let in_row = |y: &usize| columns.clone().any(|x| is_left(x, *y));
+            (rows.clone().filter(in_row).count(), rows.len())
+        } else {
+            let in_column = |x: &usize| rows.clone().any(|y| is_left(*x, y));
+            (columns.clone().filter(in_column).count(), columns.len())
+        };
+        left as f32 >= LEFT_OF_DIGIT * height as f32
     }
 
     /// Whether some pixels in this area have such a difference.
@@ -435,6 +454,8 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
         .filter(|(_, letter)| holds(page, letter))
         .map(|(at, _)| at)
         .collect();
+    let cut = cut_digits(&drawing, letters, &rules, shown.source, checks_left);
+    missing.extend(cut?);
     let letters_at = LettersByPlace::new(letters);
     let covered_letters = covered_letters(
         &drawing,
@@ -543,6 +564,38 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
     }
     areas.extend(unexplained);
     (areas.len() <= MOST_AREAS).then_some(areas)
+}
+
+/// The places of the digits that a box covers, apart from a thin strip. The edge of the box is ink too,
+/// so such a digit looks visible. But without its text, the page hardly changes there. Nothing if that
+/// takes too much work.
+fn cut_digits(
+    drawing: &Drawing,
+    letters: &[Letter],
+    rules: &[Rule],
+    source: Source,
+    checks_left: &mut usize,
+) -> Option<Vec<usize>> {
+    let filled = rules.iter().copied().filter(|rule| rule.is_filled);
+    let mut near = Rules::new(Some(filled.collect()), checks_left);
+    let mut at_edge = Vec::new();
+    for (at, letter) in letters.iter().enumerate() {
+        if !letter.value.is_ascii_digit() || !holds(drawing.page, letter) {
+            continue;
+        }
+        let area = letter.inner_area();
+        let edges = near.between(area.bottom, area.top)?;
+        if edges.iter().any(|edge| touch(box_of(edge), area)) {
+            at_edge.push(at);
+        }
+    }
+    if at_edge.is_empty() {
+        return Some(at_edge);
+    }
+    spend(checks_left, drawing.work(drawing.page, 0.0))?;
+    let changes = drawing.changes(&source.page_without_text()?).ok()?;
+    at_edge.retain(|at| !drawing.shows_digit(&letters[*at], &changes));
+    Some(at_edge)
 }
 
 /// The borders of boxes and tables, and lines to write on. They run along the text, which can be
@@ -914,6 +967,7 @@ fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
             to: at(step + 1),
             bend: None,
             width: 0.0,
+            is_filled: false,
         })
     })
 }
@@ -941,6 +995,7 @@ fn point(at: (f32, f32)) -> Rule {
         to: at,
         bend: None,
         width: 0.0,
+        is_filled: false,
     }
 }
 
