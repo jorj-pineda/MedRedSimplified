@@ -8,9 +8,149 @@
 
 use extraction::{Bounds, Page};
 
+use crate::segments::has_word;
+use crate::time_tables::{Cell, WIDEST_LINE_GAP, WIDEST_ROW_GAP, bottom, height, rows, top, union};
+use crate::wrapped_cells::{NAMES, RESULTS};
+
+/// What the headings of a table with medicines say, like `NAMES` and `RESULTS` for lab results.
+const MEDICINES: &str = "medicine medicines medication medications drug drugs";
+const DOSES: &str = "dose doses amount strength often frequency when how instructions directions";
+
+/// A longer cell is a sentence, such as "2 times a day with food".
+const MOST_WORDS: usize = 4;
+
+/// A name can have three lines, and the other cells of its row only one.
+const MOST_LINES_BETWEEN: usize = 2;
+
+/// More columns say nothing new. This keeps very wide rows fast.
+const MOST_COLUMNS: usize = 30;
+
 /// Where the tables are, with their headings.
-pub fn find(_page: &Page) -> Vec<Bounds> {
-    Vec::new()
+pub fn find(page: &Page) -> Vec<Bounds> {
+    let mut found = Vec::new();
+    for quarter_turns in 0..4 {
+        let rows = rows(page, quarter_turns);
+        let mut start = 0;
+        while start < rows.len() {
+            let mut end = start;
+            let mut has_values = false;
+            let mut stands_apart = false;
+            while let Some((next, values)) = next_row(&rows, end) {
+                stands_apart |= gap(&rows[end], &rows[next]) > WIDEST_LINE_GAP;
+                end = next;
+                has_values |= values;
+            }
+            if end == start {
+                start += 1;
+                continue;
+            }
+            // The headings can be one line above the columns.
+            let has_headings_above =
+                start > 0 && rows[start - 1].len() > 1 && is_near(&rows[start - 1], &rows[start]);
+            let first = start - usize::from(has_headings_above);
+            // Lines that stand close together can also be the lines of one row.
+            let has_headings = is_heading(&rows[start])
+                || has_headings_above && stands_apart && is_heading(&rows[start - 1]);
+            if has_values || has_headings {
+                // The rest of a name can stand below the last row.
+                let lines = || rows[start..=end].iter().flatten().map(|cell| cell.line);
+                let lines = lines().min().unwrap_or(0)..lines().max().unwrap_or(0);
+                let is_rest = |row: &usize| {
+                    gap(&rows[row - 1], &rows[*row]) <= WIDEST_LINE_GAP
+                        && rows[*row].iter().all(|cell| lines.contains(&cell.line))
+                };
+                let rest = (end + 1..rows.len()).take(MOST_LINES_BETWEEN);
+                let rest = rest.take_while(is_rest).count();
+                let cells = rows[first..=end + rest].iter().flatten();
+                found.extend(cells.map(|cell| cell.on_page).reduce(union));
+            }
+            start = end + 1;
+        }
+    }
+    found
+}
+
+/// The next row of a table that the PDF stores by column, and whether both rows have a value beside a
+/// name.
+fn next_row(rows: &[Vec<Cell>], index: usize) -> Option<(usize, bool)> {
+    let above = from_left(&rows[index]);
+    if above.len() < 2 {
+        return None;
+    }
+    for next in index + 1..(index + 2 + MOST_LINES_BETWEEN).min(rows.len()) {
+        if !is_near(&rows[next - 1], &rows[next]) {
+            return None;
+        }
+        let below = from_left(&rows[next]);
+        if below.len() < 2 {
+            continue;
+        }
+        let mut is_by_column = false;
+        let mut has_values = false;
+        for pair in above.windows(2) {
+            let [name, value] = pair else { continue };
+            let (Some(next_name), Some(next_value)) =
+                (in_column(&below, name), in_column(&below, value))
+            else {
+                continue;
+            };
+            // One column is complete before the other one starts.
+            let is_apart = name.line < next_name.line && next_name.line < value.line
+                || value.line < next_value.line && next_value.line < name.line;
+            is_by_column |= is_apart;
+            has_values |= is_apart
+                && is_value(value)
+                && is_value(next_value)
+                && is_name(name)
+                && is_name(next_name);
+        }
+        return is_by_column.then_some((next, has_values));
+    }
+    None
+}
+
+fn from_left(row: &[Cell]) -> Vec<&Cell> {
+    let mut cells: Vec<&Cell> = row.iter().take(MOST_COLUMNS).collect();
+    cells.sort_by(|a, b| a.area.left.total_cmp(&b.area.left));
+    cells
+}
+
+fn in_column<'a>(row: &[&'a Cell], other: &Cell) -> Option<&'a Cell> {
+    let shares_a_column =
+        |cell: &&&Cell| cell.area.left < other.area.right && other.area.left < cell.area.right;
+    row.iter().find(shares_a_column).copied()
+}
+
+fn is_near(above: &[Cell], below: &[Cell]) -> bool {
+    gap(above, below) <= WIDEST_ROW_GAP
+}
+
+/// The space between two rows, compared with the height of the text.
+fn gap(above: &[Cell], below: &[Cell]) -> f32 {
+    (bottom(above) - top(below)) / height(&below[0].area)
+}
+
+/// "138", "5.9 H", "<200", and "500 mg".
+fn is_value(cell: &Cell) -> bool {
+    let text = cell.text.trim_start_matches(['<', '>', '≤', '≥', ' ']);
+    is_short(cell) && text.starts_with(|c: char| c.is_ascii_digit())
+}
+
+fn is_name(cell: &Cell) -> bool {
+    is_short(cell) && cell.text.starts_with(char::is_alphabetic)
+}
+
+fn is_short(cell: &Cell) -> bool {
+    cell.text.split(' ').count() <= MOST_WORDS
+}
+
+/// The headings of a table with results or medicines.
+fn is_heading(row: &[Cell]) -> bool {
+    let has = |list: &str| {
+        let mut cells = row.iter();
+        cells.any(|cell| is_short(cell) && has_word(&cell.text, list))
+    };
+    has(NAMES) && has(RESULTS) || has(MEDICINES) && has(DOSES)
 }
 
 #[cfg(test)]
@@ -103,6 +243,9 @@ Test            Result
 Hepatitis B     Negative
 Hepatitis C     Positive";
         assert_eq!(marked(&by_column(words, 0)).len(), 6);
+        // The headings are one line, and the rows stand apart.
+        let apart = words.replace('\n', "\n\n");
+        assert_eq!(marked(&by_column(&apart, 1)).len(), 6);
     }
 
     #[test]
@@ -126,6 +269,40 @@ surface antibody
 Potassium         5.9 H      mmol/L
 Glucose           98         mg/dL";
         assert_eq!(marked(&by_column(drawing, 0)).len(), 13);
+    }
+
+    #[test]
+    fn does_not_mark_rows_with_cells_of_two_lines() {
+        // The PDF stores each cell as a whole, and the rows follow each other.
+        let drawing = "\
+Medicine          How much      How often
+Apixaban          2 tablets     twice a day
+5 mg tablet       (10 mg)       for 7 days
+
+Sertraline        1 tablet      once daily
+50 mg tablet      (50 mg)       in the morning";
+        let mut table = page(drawing);
+        let whole = by_column(drawing, 1).lines;
+        let (top, below) = (
+            table.lines[3].tokens[0].bounds.top,
+            table.lines[0].tokens[0].bounds,
+        );
+        table.lines = Vec::new();
+        let (mut headings, mut first, mut second) = (Vec::new(), Vec::new(), Vec::new());
+        for line in whole {
+            let place = line.tokens[0].bounds;
+            if place.top == below.top {
+                headings.push(line);
+            } else if place.top > top {
+                first.push(line);
+            } else {
+                second.push(line);
+            }
+        }
+        table
+            .lines
+            .extend(headings.into_iter().chain(first).chain(second));
+        assert_eq!(marked(&table), [""; 0]);
     }
 
     #[test]
