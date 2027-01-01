@@ -65,9 +65,13 @@ fn number_at_end(text: &str, page: usize, count: usize) -> Option<Range<usize>> 
         format!(" {page} of {count}"),
     ];
     let before = forms.iter().find_map(|form| text.strip_suffix(&**form))?;
-    let last_word = before.rsplit(' ').next()?.to_lowercase();
+    let label = if text[before.len()..].contains('/') {
+        before
+    } else {
+        before.rsplit(' ').next()?
+    };
     // Not "pg", which is also a unit in lab reports.
-    let has_label = last_word.trim_end_matches(':') == "page";
+    let has_label = label.trim_end_matches(':').eq_ignore_ascii_case("page");
     let is_address = ADDRESSES.iter().any(|start| before.starts_with(start));
     (has_label || is_address && !before.contains(' ')).then_some(before.len() + 1..text.len())
 }
@@ -98,8 +102,8 @@ mod tests {
                 ["Page: n nn n.", "Page: n nn n."],
             ),
             (
-                ["José ½ Page 1/2", "José ½ Page 2/2"],
-                ["José ½ Page nnn", "José ½ Page nnn"],
+                ["José ½ Page 1 of 2", "José ½ Page 2 of 2"],
+                ["José ½ Page n nn n", "José ½ Page n nn n"],
             ),
             (
                 ["file:///tmp/visit.html|1/2", "file:///tmp/visit.html|2/2"],
@@ -133,6 +137,8 @@ mod tests {
             // Nothing says that it is a page number. "pg" is also the picogram.
             &["1/2", "2/2"],
             &["Take 1/2", "Take 2/2"],
+            &["José ½ Page 1/2", "José ½ Page 2/2"],
+            &["Dr. Page|1 / 2", "Dr. Page|2 / 2"],
             &["Vitamin B12 pg 1/2", "Vitamin B12 pg 2/2"],
             &["Homepage 1/2", "Homepage 2/2"],
             &["See https://a.example 1/2", "See https://a.example 2/2"],

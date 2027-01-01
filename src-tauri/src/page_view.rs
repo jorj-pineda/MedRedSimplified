@@ -514,6 +514,15 @@ mod tests {
     }
 
     #[test]
+    fn keeps_the_warning_on_repeated_visit_dates_after_a_name() {
+        let first = page(vec![line("Follow up with Dr. Page 1/2")]);
+        let second = page(vec![line("Follow up with Dr. Page 2/2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+    }
+
+    #[test]
     fn a_page_number_keeps_a_frequency_away_from_the_next_page() {
         for (number, last) in [("Page 1 of 2", "Page 2 of 2"), ("Page 1 / 2", "Page 2 / 2")] {
             let first = page(vec![line("Take 1 tablet once"), line(number)]);
