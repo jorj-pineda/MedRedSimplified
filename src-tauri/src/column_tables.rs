@@ -26,6 +26,9 @@ const MOST_WORDS: usize = 4;
 /// A name can have three lines, and the other cells of its row only one.
 const MOST_LINES_BETWEEN: usize = 2;
 
+/// The lines of the last instructions can stand this far apart, compared with the height of the text.
+const WIDEST_INSTRUCTION_GAP: f32 = 1.2;
+
 /// The lines of two paragraphs beside each other are longer than most names.
 const MOST_NAME_WORDS: usize = 6;
 
@@ -122,9 +125,14 @@ fn whole_table(
     for cell in &stored[end..] {
         if !is_beside(&table, cell) {
             let gap = table.bottom - cell.area.top;
-            let is_below = (0.0..=WIDEST_LINE_GAP * height(&cell.area)).contains(&gap);
             let is_on_the_left = cell.area.left < table.left + height(&cell.area);
-            if !is_below || is_on_the_left && lines_below == MOST_LINES_BETWEEN {
+            let widest = if is_on_the_left {
+                WIDEST_LINE_GAP
+            } else {
+                WIDEST_INSTRUCTION_GAP
+            };
+            let is_below = (0.0..=widest * height(&cell.area)).contains(&gap);
+            if !is_below || is_on_the_left && lines_below >= MOST_LINES_BETWEEN {
                 break;
             }
             lines_below += 1;
@@ -623,6 +631,37 @@ Prednisone        20 mg
             assert_eq!(marked(&page).len(), lines, "{drawing}");
             assert_eq!(find(&page).len(), 1);
         }
+    }
+
+    #[test]
+    fn ends_the_outline_after_the_last_instruction() {
+        let drawing = "\
+Medicine          Dose
+
+Metformin         500 mg
+
+Prednisone        20 mg
+                    for 3 days,
+                    then 10 mg
+                    for 3 days
+Visits
+Bring this paper.
+Parking is free.
+Ask for a copy.";
+        let mut page = by_column(drawing, 0);
+        // The PDF stores the text below the table last.
+        let is_below = |line: &extraction::Line| line.tokens[0].bounds.bottom < 610.0;
+        let (below, table): (Vec<_>, Vec<_>) = page.lines.into_iter().partition(is_below);
+        assert_eq!((table.len(), below.len()), (9, 4));
+        page.lines = table.into_iter().chain(below).collect();
+        // The first two lines below can be the rest of the last name.
+        assert_eq!(marked(&page).len(), 11);
+        // The lines of the instructions stand further apart than other lines.
+        for line in &mut page.lines {
+            let bounds = &mut line.tokens[0].bounds;
+            bounds.top = bounds.bottom + 6.5;
+        }
+        assert_eq!(marked(&page).len(), 9);
     }
 
     #[test]
