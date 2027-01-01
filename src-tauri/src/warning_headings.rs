@@ -56,6 +56,27 @@ const DATE_WORDS: &str = "date dates";
 /// What a line at the top or the bottom of the page can say.
 const PAGE_WORDS: &str = "page printed";
 
+/// How many lines a page can repeat at its top or its bottom, such as the hospital and the patient.
+const MOST_RUNNING_ROWS: usize = 4;
+
+/// How the heading of another list starts, if it is bold or plain.
+const NEXT_LISTS: [&str; 3] = ["keep taking", "continue taking", "start taking"];
+
+/// The whole heading of another list, if it is bold or plain.
+const WHOLE_NEXT_LISTS: [&str; 3] = [
+    "medicines to take",
+    "medications to take",
+    "medicines to keep taking",
+];
+
+/// A bold line with one of these words, without a number and with only one column, starts another section. Other bold lines
+/// can be the names of medicines.
+const SECTION_WORDS: &str = "keep continue continued start resume results appointments appointment \
+    follow followup activity diet visits allergies";
+
+/// These can also be in the title of a page, such as "Your hospital visit" or "Lakeside Care Center".
+const SECTION_OR_TITLE_WORDS: &str = "call care change changed new your tests instructions";
+
 /// A longer cell is a sentence, such as "Do not take more than two of these on the same day".
 const MOST_HEADING_WORDS: usize = 8;
 
@@ -504,14 +525,20 @@ pub fn continued(pages: &[Page]) -> Vec<Vec<Bounds>> {
     let mut found = vec![Vec::new(); pages.len()];
     for quarter_turns in 0..4 {
         let mut open: Option<OpenWarning> = None;
+        let all_rows: Vec<_> = pages.iter().map(|page| rows(page, quarter_turns)).collect();
+        // The middle of the text on all pages, because one page can be short.
+        let areas = all_rows.iter().flatten().flatten().map(|cell| cell.area);
+        let middle = areas
+            .reduce(union)
+            .map_or(0.0, |text| (text.top + text.bottom) / 2.0);
         for (page_index, page) in pages.iter().enumerate() {
-            let rows = rows(page, quarter_turns);
-            let body = body_rows(&rows);
-            if body.is_empty() {
-                open = None;
+            let rows =
+                &all_rows[page_index][without_running_rows(page, &all_rows, page_index, middle)];
+            // A page with only a picture does not end the list.
+            if rows.is_empty() {
                 continue;
             }
-            let body_slice = &rows[body];
+            let body_slice = &rows[body_rows(rows)];
             let mut count = 0;
             let mut start = 0;
             let mut carried_to_bottom = None;
@@ -561,8 +588,92 @@ pub fn continued(pages: &[Page]) -> Vec<Vec<Bounds>> {
     found
 }
 
+/// The rows of a page without the lines that its neighbors have in the same place, and without the
+/// lines above or below a page number.
+///
+/// At the top, a repeated heading of a list stays, because pages 2 and 3 can both start with "Lab
+/// results". At the bottom, "In an emergency, call 911" is a footer if both pages have it.
+fn without_running_rows(
+    page: &Page,
+    all: &[Vec<Vec<Cell>>],
+    index: usize,
+    middle: f32,
+) -> Range<usize> {
+    let rows = &all[index];
+    let neighbors = [index.checked_sub(1), Some(index + 1)];
+    let neighbors: Vec<_> = neighbors
+        .into_iter()
+        .flatten()
+        .filter_map(|page| all.get(page))
+        .collect();
+    let most = MOST_RUNNING_ROWS.min(rows.len());
+    let top = (0..most).take_while(|place| {
+        let row = &rows[*place];
+        has_page_number(row)
+            || !is_list_heading(page, row)
+                && neighbors
+                    .iter()
+                    .any(|other| other.get(*place).is_some_and(|other| repeats(row, other)))
+    });
+    let bottom = (1..=most).take_while(|place| {
+        let row = &rows[rows.len() - place];
+        has_page_number(row)
+            || neighbors.iter().any(|other| {
+                let other = other.len().checked_sub(*place).map(|place| &other[place]);
+                other.is_some_and(|other| repeats(row, other))
+            })
+    });
+    let (top, bottom) = (top.count(), bottom.count());
+    // A page number belongs to the nearer end.
+    let is_upper = |row: &[Cell]| row[0].area.top >= middle;
+    let numbered_top =
+        (0..most).rfind(|place| is_upper(&rows[*place]) && has_page_number(&rows[*place]));
+    let numbered_bottom = (1..=most).rfind(|place| {
+        let row = &rows[rows.len() - place];
+        !is_upper(row) && has_page_number(row)
+    });
+    let start = top.max(numbered_top.map_or(0, |place| place + 1));
+    let end = rows.len() - bottom.max(numbered_bottom.unwrap_or(0));
+    start..end.max(start)
+}
+
+/// Whether two pages have the same line in the same place.
+fn repeats(row: &[Cell], other: &[Cell]) -> bool {
+    let (a, b) = (&row[0].area, &other[0].area);
+    (a.top - b.top).abs() <= height(a)
+        && row.len() == other.len()
+        && row.iter().zip(other).all(|(a, b)| a.text == b.text)
+}
+
+/// "Do not take", "Keep taking", and "Medicines:". "Patient:" with a name beside it is not one.
+fn is_list_heading(page: &Page, row: &[Cell]) -> bool {
+    row.last().is_some_and(|cell| cell.text.ends_with(':'))
+        || row
+            .iter()
+            .any(|cell| has_warning(cell) || names_a_section(page, row, cell, SECTION_WORDS))
+}
+
+/// "Page 2", "Ana Rivera, page 2 of 3", "2 / 3", and "2" alone, but not "see page 3".
+fn has_page_number(row: &[Cell]) -> bool {
+    row.iter().any(|cell| {
+        let words: Vec<String> = words(&cell.text).filter(|word| !word.is_empty()).collect();
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let is_number = |word: &str| word.chars().all(|c| c.is_ascii_digit());
+        let starts = matches!(words[..], ["page", number, ..] if is_number(number));
+        let has_count = words.windows(4).any(|part| {
+            matches!(part, ["page", number, "of", count] if is_number(number) && is_number(count))
+        });
+        let is_alone = row.len() == 1
+            && words.iter().all(|word| *word == "of" || is_number(word))
+            && words.first().is_some_and(|word| is_number(word));
+        starts || has_count || is_alone
+    })
+}
+
 #[derive(Clone, Copy)]
 struct OpenWarning {
+    /// "1. Do not take:", so "2. Keep taking:" ends the list.
+    is_numbered: bool,
     item_height: Option<f32>,
     item_has_marker: bool,
     column: Bounds,
@@ -610,6 +721,24 @@ fn body_rows(rows: &[Vec<Cell>]) -> Range<usize> {
     }
 }
 
+fn is_numbered(text: &str) -> bool {
+    let first = text.trim_start_matches('(').chars().next();
+    has_marker(text) && first.is_some_and(|c| c.is_ascii_digit())
+}
+
+/// Whether the words name another section. "Keep taking" does without bold text too. The bold words
+/// count only alone in a row, because "Medicine | Instructions" can be the titles of a table.
+fn names_a_section(page: &Page, row: &[Cell], cell: &Cell, section_words: &str) -> bool {
+    let text = plain(without_marker(&cell.text));
+    let starts = |start: &&str| text.starts_with(&format!(" {start} "));
+    let is_whole = |name: &&str| text == format!(" {name} ");
+    let is_next_list = NEXT_LISTS.iter().any(starts) || WHOLE_NEXT_LISTS.iter().any(is_whole);
+    is_short(cell)
+        && !has_digit(&cell.text)
+        && (is_next_list
+            || row.len() == 1 && is_bold(page, cell) && has_word(&cell.text, section_words))
+}
+
 fn has_marker(text: &str) -> bool {
     without_marker(text).len() < text.trim_start().len()
 }
@@ -639,7 +768,7 @@ fn warning_heading_row(
     body_slice: &[Vec<Cell>],
     index: usize,
     count: &mut usize,
-) -> Result<Option<(usize, Bounds)>, ()> {
+) -> Result<Option<(usize, OpenWarning)>, ()> {
     let row = &body_slice[index];
     for cell in row {
         let (heading_end, wrapped);
@@ -682,7 +811,14 @@ fn warning_heading_row(
         if !stands && !is_about_medicines && !is_multi_heading {
             continue;
         }
-        return Ok(Some((heading_end, list_area(body_slice, index, heading))));
+        let item = body_slice.get(heading_end + 1).map(|row| leftmost(row));
+        let open = OpenWarning {
+            is_numbered: is_numbered(&heading.text),
+            item_height: item.map(|cell| height(&cell.area)),
+            item_has_marker: item.is_some_and(|cell| has_marker(&cell.text)),
+            column: list_area(body_slice, index, heading),
+        };
+        return Ok(Some((heading_end, open)));
     }
     Ok(None)
 }
@@ -694,8 +830,9 @@ fn cell_is_section_heading(
     cell: &Cell,
     open: OpenWarning,
 ) -> bool {
+    let is_next_number = open.is_numbered && is_numbered(&cell.text);
     if !is_short(cell)
-        || has_marker(&cell.text)
+        || (has_marker(&cell.text) && !is_next_number)
         || has_warning(cell)
         || (index + 1 < body_slice.len()
             && wrapped_heading(page, body_slice, index, cell).is_some())
@@ -710,7 +847,10 @@ fn cell_is_section_heading(
                 && cell_height > 1.1 * height(&leftmost(&body_slice[index + 1]).area)
         }
     };
-    cell.text.ends_with(':') || larger
+    cell.text.ends_with(':')
+        || larger
+        || names_a_section(page, &body_slice[index], cell, SECTION_WORDS)
+        || names_a_section(page, &body_slice[index], cell, SECTION_OR_TITLE_WORDS)
 }
 
 fn is_section_heading(
@@ -777,13 +917,8 @@ fn open_at_bottom(
     let mut active: Option<OpenWarning> = None;
     let mut r = start;
     while r < body_slice.len() {
-        if let Some((heading_end, column)) = warning_heading_row(page, body_slice, r, count)? {
-            let item = body_slice.get(heading_end + 1).map(|row| leftmost(row));
-            active = Some(OpenWarning {
-                item_height: item.map(|cell| height(&cell.area)),
-                item_has_marker: item.is_some_and(|cell| has_marker(&cell.text)),
-                column,
-            });
+        if let Some((heading_end, opened)) = warning_heading_row(page, body_slice, r, count)? {
+            active = Some(opened);
             r = heading_end + 1;
             continue;
         }
@@ -1733,6 +1868,138 @@ Warfarin 5 mg       Risk of bleeding",
             marked_continued(&[bold_badge, page("CONTINUE    Metformin 500 mg")]),
             vec![vec![""; 0], vec![""; 0]]
         );
+    }
+
+    /// Makes the words of a line bold.
+    fn bold(mut page: Page, line: usize) -> Page {
+        for token in &mut page.lines[line].tokens {
+            token.is_bold = true;
+        }
+        page
+    }
+
+    #[test]
+    fn skips_lines_that_pages_repeat_and_lines_beside_a_page_number() {
+        let medicines = [
+            "Do not take:\n• Ibuprofen 400 mg\n• Naproxen 250 mg",
+            "• Aspirin 325 mg\n• Warfarin 5 mg\n• Ketorolac 10 mg",
+        ];
+        for (top, bottom) in [
+            ("", "\n\n\nLakeside Hospital, 12 Shore Road\nPage # of 2"),
+            ("", "\n\n\n#"),
+            ("Discharge Instructions\n\n", ""),
+            ("Lakeside Hospital\nAna Rivera   Page # of 2\n\n\n\n\n", ""),
+            ("Lakeside Hospital\nAna Rivera   Page # of 2\n", ""),
+            ("Lakeside Hospital\n\n\n\n\n", "\n\n\n# of 2"),
+            ("#\n\n\n\n\n", ""),
+            (
+                "Patient:   Ana Rivera   MRN:   100200\n",
+                "\n\n\nPage # of 2",
+            ),
+            ("", "\n\n\nLakeside Hospital\nIn an emergency, call 911"),
+            ("One\nTwo\nAna Rivera, page # of 2\n", ""),
+        ] {
+            let pages = [1, 2].map(|number| {
+                let drawing = format!("{top}{}{bottom}", medicines[number - 1]);
+                page(&drawing.replace('#', &number.to_string()))
+            });
+            let found = marked_continued(&pages);
+            // The first word is the bullet.
+            assert_eq!(found, [vec![""; 0], vec!["•"; 3]], "{top}{bottom}");
+        }
+
+        // Only page 2 has a header.
+        let pages = [
+            page(medicines[0]),
+            page("Lakeside Hospital\nPage 2 of 2\nAspirin 325 mg"),
+        ];
+        assert_eq!(marked_continued(&pages)[1], ["Aspirin"]);
+
+        // A short page has its number near both ends.
+        let long = format!(
+            "Rest and drink water.\nWalk each day.\nSleep well.\n\n{}",
+            medicines[0]
+        );
+        let pages = [
+            page(&long),
+            page("Lakeside Hospital\nAna Rivera\nPage 2 of 2\nAspirin 325 mg"),
+        ];
+        assert_eq!(marked_continued(&pages)[1], ["Aspirin"]);
+
+        // An item can name a page.
+        let pages = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page("Aspirin 325 mg\nNaproxen 250 mg (see page 3)\nWarfarin 5 mg\nKetorolac 10 mg"),
+        ];
+        assert_eq!(marked_continued(&pages)[1].len(), 4);
+
+        // A page with only its number does not end the list.
+        let pages = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page("Page 2 of 3"),
+            page("Aspirin 325 mg"),
+        ];
+        assert_eq!(marked_continued(&pages)[2], ["Aspirin"]);
+
+        // A heading that both pages repeat is not a page header.
+        let pages = [
+            page("Do not take:\nIbuprofen 400 mg"),
+            page("Do not take:\nNaproxen 250 mg"),
+            page("Aspirin 325 mg"),
+        ];
+        assert_eq!(marked_continued(&pages)[2], ["Aspirin"]);
+    }
+
+    #[test]
+    fn ends_at_bold_plain_and_numbered_section_headings() {
+        let none = vec![""; 0];
+        let list = "Do not take:\nIbuprofen 400 mg";
+        let keep = "Medicines to keep taking\nMetformin 500 mg\nLisinopril 10 mg";
+        for next in [
+            bold(page(keep), 0),
+            page(keep),
+            page("Keep taking\nMetformin 500 mg"),
+            bold(page("Lab results\nPotassium 4.1"), 0),
+            bold(page("Follow-up\nSee Dr. Vale in 2 weeks"), 0),
+            bold(page("When to call your doctor\nFever"), 0),
+            bold(page("Your medicines\nMetformin 500 mg"), 0),
+            page("CONTINUE taking these medications\nMetformin 500 mg"),
+        ] {
+            assert_eq!(marked_continued(&[page(list), next])[1], none);
+        }
+
+        let first = page("Do not take\nIbuprofen 400 mg\nKeep taking\nMetformin 500 mg");
+        let first = bold(bold(first, 0), 2);
+        assert_eq!(
+            marked_continued(&[first, page("Lisinopril 10 mg")])[1],
+            none
+        );
+
+        let first = "1. Do not take:\nIbuprofen 400 mg\n2. Keep taking:\nMetformin 500 mg";
+        let pages = [page(first), page("Lisinopril 10 mg")];
+        assert_eq!(marked_continued(&pages)[1], none);
+
+        // Two pages can start with the same section.
+        let results = || bold(page("Lab results\nPotassium 4.1"), 0);
+        let pages = [page(list), results(), results()];
+        let found = marked_continued(&pages);
+        assert_eq!(found, [none.clone(), none.clone(), none.clone()]);
+
+        // The titles of a table do not end the list.
+        for titles in [
+            "Medicine        Instructions",
+            "Medicine        What changed        Why",
+            "Your medicine        Dose        Why",
+        ] {
+            let first = format!("STOP taking these medicines\n{titles}\nIbuprofen       400 mg");
+            let next = format!("{titles}\nAspirin         325 mg");
+            let pages = [bold(bold(page(&first), 0), 1), bold(page(&next), 0)];
+            assert!(marked_continued(&pages)[1].contains(&"Aspirin"), "{titles}");
+        }
+
+        // A bold name of a medicine does not end the list.
+        let pages = [page(list), bold(page("Naproxen\n250 mg"), 0)];
+        assert_eq!(marked_continued(&pages)[1], ["Naproxen", "250"]);
     }
 
     #[test]
