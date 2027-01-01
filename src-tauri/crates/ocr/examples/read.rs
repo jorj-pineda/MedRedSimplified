@@ -35,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             (letter_for_digit, " [letter for digit]"),
             (unusual_number, " [unusual number]"),
             (flag, " [flag]"),
+            (piece.may_be_apart, " [may be apart]"),
         ]
         .into_iter()
         .filter_map(|(is_set, name)| is_set.then_some(name))

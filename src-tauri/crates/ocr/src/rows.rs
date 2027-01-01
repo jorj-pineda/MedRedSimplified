@@ -2,12 +2,22 @@
 //!
 //! The engine returns pieces in an order that breaks up table rows, most of all on a tilted page.
 
+/// A space between two columns is wider than this, compared with the height of the text. The engine
+/// can also cut a sentence between two words.
+const MIN_GAP: f32 = 1.0;
+
+/// Text starts at the same place if it is not farther apart than this, compared with its height. Lists
+/// have small marks before the text.
+const SAME_START: f32 = 2.0;
+
 /// One piece of text, in image pixels from the top-left corner.
 pub struct Found {
     pub text: String,
     pub confidence: f32,
     /// The top-left, top-right, bottom-right, and bottom-left corners of a box along the text.
     pub corners: Vec<(f32, f32)>,
+    /// Like in `Piece`.
+    pub may_be_apart: bool,
 }
 
 impl Found {
@@ -74,7 +84,45 @@ pub fn group(mut pieces: Vec<Found>) -> Vec<Vec<Found>> {
     for row in &mut rows {
         row.sort_by(|a, b| along(a).total_cmp(&along(b)));
     }
+    mark_columns(&mut rows, along);
     rows
+}
+
+/// Marks the pieces that may stand in another column than the text before them.
+///
+/// The place of the text cannot tell two columns of a page from a table with two columns, where the
+/// row must stay together. So the rows stay as they are. If both sides of a wide gap hold a phrase,
+/// the second one gets a mark, and so does each piece that starts at the same place in other rows.
+/// Most results in lab tables are too short for that.
+fn mark_columns(rows: &mut [Vec<Found>], along: impl Fn(&Found) -> f32) {
+    let left = |piece: &Found| along(piece) - piece.shape().0 / 2.0;
+    let height = |piece: &Found| piece.shape().2;
+    let is_wide = |a: &Found, b: &Found| {
+        left(b) - (left(a) + a.shape().0) > MIN_GAP * height(a).min(height(b))
+    };
+    let mut starts = Vec::new();
+    for row in rows.iter() {
+        let sides: Vec<&[Found]> = row.chunk_by(|a, b| !is_wide(a, b)).collect();
+        for pair in sides.windows(2) {
+            if is_phrase(pair[0]) && is_phrase(pair[1]) {
+                starts.push(left(&pair[1][0]));
+            }
+        }
+    }
+    for row in rows {
+        for at in 1..row.len() {
+            let (before, piece) = (&row[at - 1], &row[at]);
+            let is_near = |start: &f32| (left(piece) - start).abs() < SAME_START * height(piece);
+            row[at].may_be_apart = is_wide(before, piece) && starts.iter().any(is_near);
+        }
+    }
+}
+
+/// Whether this is more than a name, a value or a flag: three words, and two of them have letters.
+fn is_phrase(side: &[Found]) -> bool {
+    let words = || side.iter().flat_map(|piece| piece.text.split_whitespace());
+    let has_letters = |word: &&str| word.chars().filter(|c| c.is_alphabetic()).count() > 1;
+    words().count() > 2 && words().filter(has_letters).count() > 1
 }
 
 /// The angle of the text on the page. Short pieces have no clear angle, so long ones decide.
@@ -115,14 +163,27 @@ mod tests {
                 turn(x + width, y + 24.0),
                 turn(x, y + 24.0),
             ],
+            may_be_apart: false,
         }
     }
 
     /// The text of each row, with a bar between pieces.
     fn rows_of(pieces: Vec<Found>) -> Vec<String> {
+        marked_rows_of(pieces)
+            .into_iter()
+            .map(|row| row.replace(" ? ", " | "))
+            .collect()
+    }
+
+    /// The same, with a question mark before a piece that may be apart.
+    fn marked_rows_of(pieces: Vec<Found>) -> Vec<String> {
         let text = |row: &Vec<Found>| {
-            let texts: Vec<&str> = row.iter().map(|piece| piece.text.as_str()).collect();
-            texts.join(" | ")
+            let mut text = row[0].text.clone();
+            for piece in &row[1..] {
+                text += if piece.may_be_apart { " ? " } else { " | " };
+                text += &piece.text;
+            }
+            text
         };
         group(pieces).iter().map(text).collect()
     }
@@ -239,6 +300,110 @@ mod tests {
                 "left four | middle four | right four",
             ]
         );
+    }
+
+    /// Each row has pieces with their places from the left.
+    fn page(rows: &[&[(&str, f32)]], degrees: f32) -> Vec<Found> {
+        let mut pieces = Vec::new();
+        for (number, row) in rows.iter().enumerate() {
+            for (text, x) in *row {
+                pieces.push(piece(text, *x, 100.0 + 34.0 * number as f32, degrees));
+            }
+        }
+        pieces.reverse();
+        pieces
+    }
+
+    #[test]
+    fn marks_text_that_may_stand_in_another_column() {
+        for degrees in [0.0, 3.0, -3.0, 6.0, -6.0] {
+            let pieces = page(
+                &[
+                    &[("Sample City Medical Center, after your hospital stay", 40.0)],
+                    &[("Call 911", 40.0), ("Call us", 520.0)],
+                    &[
+                        ("Digoxin 88 mcg daily", 40.0),
+                        ("STOP taking Montelukast", 540.0),
+                    ],
+                    &[("with food", 60.0)],
+                    &[("Lisinopril", 40.0), ("Ibuprofen", 540.0)],
+                ],
+                degrees,
+            );
+            assert_eq!(
+                marked_rows_of(pieces),
+                [
+                    "Sample City Medical Center, after your hospital stay",
+                    "Call 911 ? Call us",
+                    "Digoxin 88 mcg daily ? STOP taking Montelukast",
+                    "with food",
+                    "Lisinopril ? Ibuprofen",
+                ],
+                "{degrees} degrees"
+            );
+        }
+    }
+
+    /// This looks the same as two columns, so it gets the mark. But a medicine must never lose its
+    /// instruction.
+    #[test]
+    fn a_medicine_keeps_its_instruction_on_the_same_row() {
+        let pieces = page(
+            &[
+                &[("Medicine", 40.0), ("Instructions", 460.0)],
+                &[
+                    ("Lisinopril 10 mg tablet", 40.0),
+                    ("Take 1 tablet daily for", 460.0),
+                ],
+                &[("high blood pressure", 460.0)],
+                &[
+                    ("Warfarin 2.5 mg tablet", 40.0),
+                    ("Do NOT take until", 460.0),
+                ],
+                &[("03/10/2026", 460.0)],
+            ],
+            0.0,
+        );
+        assert_eq!(
+            marked_rows_of(pieces),
+            [
+                "Medicine ? Instructions",
+                "Lisinopril 10 mg tablet ? Take 1 tablet daily for",
+                "high blood pressure",
+                "Warfarin 2.5 mg tablet ? Do NOT take until",
+                "03/10/2026",
+            ]
+        );
+    }
+
+    #[test]
+    fn does_not_mark_lab_results_or_parts_of_a_sentence() {
+        let rows: [&[(&str, f32)]; 5] = [
+            &[
+                ("White blood cell count", 40.0),
+                ("7.2 K/uL", 450.0),
+                ("4.5 - 11.0", 700.0),
+            ],
+            &[
+                ("Hemoglobin A1c", 40.0),
+                ("6.5 % H", 450.0),
+                ("less than 5.7", 700.0),
+            ],
+            &[("Influenza A virus RNA", 40.0), ("Not detected", 450.0)],
+            &[
+                ("Potassium", 40.0),
+                ("3.4", 450.0),
+                ("L", 600.0),
+                ("3.5-5.1", 700.0),
+            ],
+            // The engine cut one sentence.
+            &[
+                ("Take one tablet by mouth", 40.0),
+                ("every day with food", 340.0),
+            ],
+        ];
+        let found = marked_rows_of(page(&rows, 0.0));
+        assert!(found.iter().all(|row| !row.contains('?')), "{found:#?}");
     }
 
     #[test]
