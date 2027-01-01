@@ -417,19 +417,24 @@ fn beside_another(
     let is_narrow = first.iter().any(is_wide);
     let mut shares_a_line = is_narrow;
     for next in rows[last + 1..].iter().take(MOST_ROWS) {
-        // A new heading. A same-size bold row in the left column can also be a medicine name if
-        // another row of the right column follows right below it.
+        // A new heading. A same-size bold row in the left column can also be a medicine name if it
+        // is the last row of the table or if the right column continues further down.
         let is_larger = height(&next[0].area) > 1.1 * height(&first[0].area);
-        let continues_right = rows.get(end + 2).is_some_and(|after| {
-            gap(&next[0].area, &after[0].area) <= WIDEST_ROW_GAP
-                && after.iter().any(|cell| cell.area.left >= split)
-        });
-        let is_bold_heading = is_bold(page, &next[0])
+        let is_bold_heading = next.len() == 1
+            && next[0].area.left < split
+            && is_bold(page, &next[0])
             && !is_bold(page, &first[0])
             && !has_digit(&next[0].text)
-            && !continues_right;
+            && !continues_right(
+                &rows[end + 2..],
+                &next[0].area,
+                height(&first[0].area),
+                split,
+                is_narrow,
+                is_wide,
+            );
         let is_new_heading =
-            next.len() == 1 && next[0].area.left < split && (is_larger || is_bold_heading);
+            next.len() == 1 && next[0].area.left < split && is_larger || is_bold_heading;
         let is_end = gap(&rows[end][0].area, &next[0].area) > WIDEST_ROW_GAP
             || !is_narrow && next.iter().any(is_wide)
             || is_new_heading;
@@ -457,6 +462,34 @@ fn beside_another(
     }
     let cells = rows[start..=end].iter().flatten();
     cells.map(|cell| cell.on_page).reduce(union)
+}
+
+/// Whether the rows below a single-cell bold row either end immediately (so the bold row is the
+/// last item of the table) or still have a cell in the right column before a gap or new section.
+fn continues_right(
+    following: &[Vec<Cell>],
+    start_area: &Bounds,
+    row_height: f32,
+    split: f32,
+    is_narrow: bool,
+    is_wide: impl Fn(&Cell) -> bool,
+) -> bool {
+    let mut prev = start_area;
+    let mut has_body = false;
+    for after in following.iter().take(MOST_ROWS) {
+        if gap(prev, &after[0].area) > WIDEST_ROW_GAP || height(&after[0].area) > 1.1 * row_height {
+            break;
+        }
+        if !is_narrow && after.iter().any(&is_wide) {
+            return false;
+        }
+        has_body = true;
+        if after.iter().any(|cell| cell.area.left >= split) {
+            return true;
+        }
+        prev = &after[0].area;
+    }
+    !has_body
 }
 
 /// The heading and the text beside it, if the two have different directions. The app shows the text
@@ -844,26 +877,52 @@ Metformin 500 mg",
 
     #[test]
     fn keeps_outlining_past_a_bold_medicine_row() {
-        for drawing in [
-            "\
+        for (drawing, bold_lines, expected_lines) in [
+            (
+                "\
 Continue            Do not take:
 Metformin 500 mg    Ibuprofen 400 mg
 Lisinopril 10 mg
 Atorvastatin 20 mg  Naproxen 250 mg",
-            "\
+                vec![0, 2],
+                4,
+            ),
+            (
+                "\
 Continue            Do not take:
 Metformin 500 mg    Ibuprofen 400 mg
 Aspirin
 Atorvastatin 20 mg  Naproxen 250 mg",
+                vec![0, 2],
+                4,
+            ),
+            (
+                "\
+Continue            Do not take:
+Metformin 500 mg    Ibuprofen 400 mg
+Aspirin
+Lisinopril 10 mg
+Atorvastatin 20 mg  Naproxen 250 mg",
+                vec![0, 2],
+                5,
+            ),
+            (
+                "\
+Continue            Do not take:
+Metformin 500 mg    Ibuprofen 400 mg
+Aspirin",
+                vec![0, 2],
+                3,
+            ),
         ] {
             let mut page = page(drawing);
-            for line in [0, 2] {
+            for line in bold_lines {
                 page.lines[line]
                     .tokens
                     .iter_mut()
                     .for_each(|word| word.is_bold = true);
             }
-            assert_eq!(marked(&page).len(), 4, "{drawing}");
+            assert_eq!(marked(&page).len(), expected_lines, "{drawing}");
         }
     }
 
