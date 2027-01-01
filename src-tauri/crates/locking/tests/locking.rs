@@ -587,6 +587,37 @@ fn leaves_the_original_when_a_rewording_could_be_wrong() {
 }
 
 #[test]
+fn locks_brand_and_generic_names_of_medicines() {
+    for (source, for_model) in [
+        ("Zoloft 50 mg daily", "{1} {2} {3}"),
+        ("Take Flomax 0.4 mg at bedtime.", "Take {1} {2} {3}."),
+        ("ceftriaxone 1 g IV", "{1} {2} IV"),
+        ("Stop Brilinta 90 mg.", "Stop taking {1} {2}."),
+        // A name of a person, which is also a medicine.
+        ("Ask for Allegra.", "Ask for Allegra."),
+    ] {
+        assert_eq!(locked(source).text_for_model(), for_model, "{source}");
+    }
+    // "Amarillo" and the medicine Amaryl look the same to the check, so Amaryl is not in the list.
+    for (source, right) in [
+        (
+            "Call if your skin turns yellow.",
+            "Llame si su piel se pone amarilla.",
+        ),
+        (
+            "Call if you cough up yellow mucus.",
+            "Llame si tose moco amarillo.",
+        ),
+    ] {
+        assert_eq!(rejection(source, right), None, "{source}");
+    }
+    assert_eq!(
+        finish("Take Coreg 6.25 mg BID.", "Tome {1} {2} {3}.", Spanish),
+        "Tome Coreg 6.25 mg BID (dos veces al día)."
+    );
+}
+
+#[test]
 fn locks_dates_with_a_month_name() {
     let source = "Return March 4, 2026.";
     assert_eq!(
@@ -1395,13 +1426,13 @@ fn keeps_by_and_to_before_an_amount() {
         ),
         (
             "Increase metoprolol (Toprol) to 50 mg daily.",
-            "Aumente {1} (Toprol) a {2} {3}.",
-            "Aumente {1} (Toprol) en {2} {3}.",
+            "Aumente {1} ({2}) a {3} {4}.",
+            "Aumente {1} ({2}) en {3} {4}.",
         ),
         (
-            "Increase insulin (Basaglar) to 20 units.",
-            "Aumente {1} (Basaglar) a {2} unidades.",
-            "Aumente {1} (Basaglar) en {2} unidades.",
+            "Increase insulin (Zorvexa) to 20 units.",
+            "Aumente {1} (Zorvexa) a {2} unidades.",
+            "Aumente {1} (Zorvexa) en {2} unidades.",
         ),
         (
             "Increase your lisinopril dose slowly to 20 mg.",
