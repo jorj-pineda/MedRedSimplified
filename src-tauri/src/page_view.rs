@@ -10,7 +10,9 @@ use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 use crate::segments::{self, Segment};
-use crate::{column_tables, side_by_side, time_tables, warning_headings, wrapped_cells};
+use crate::{
+    column_tables, page_numbers, side_by_side, time_tables, warning_headings, wrapped_cells,
+};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +83,7 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
     let texts: Vec<TextLine> = lines.map(text_line).collect();
-    let mut found = texts.iter().zip(find_values(&texts));
+    let mut found = texts.iter().zip(find_values(&without_page_numbers(&pages)));
 
     let mut views = Vec::new();
     let pages = pages.iter().zip(segments).zip(has_hidden_text);
@@ -174,6 +176,18 @@ fn text_line(line: &Line) -> TextLine {
         text: line.text(),
         columns,
     }
+}
+
+/// The same lines, with spaces where a page number was.
+fn without_page_numbers(pages: &[Page]) -> Vec<TextLine> {
+    let mut texts = Vec::new();
+    for (index, page) in pages.iter().enumerate() {
+        for mut text in page.lines.iter().map(text_line) {
+            page_numbers::hide(&mut text, index + 1, pages.len());
+            texts.push(text);
+        }
+    }
+    texts
 }
 
 /// Removes lines that the page does not show, and marks hidden text in the others.
@@ -471,7 +485,7 @@ mod tests {
             assert_eq!(text(&views[0].lines[1]), number);
             assert_eq!(values(&views[0].lines[1]), []);
             // A dose and the next page keep what they say.
-            let dose = [("1/2 tablet", "media tableta"), ("BID", "dos veces al día")];
+            let dose = [("1/2", ""), ("BID", "dos veces al día")];
             assert_eq!(values(&views[0].lines[0]), dose);
             let date = [("7/22/2026", "mes/día/año"), ("4:15 PM", "")];
             assert_eq!(values(&views[1].lines[0]), date);

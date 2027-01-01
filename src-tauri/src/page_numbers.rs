@@ -5,10 +5,41 @@
 //! must prove that it is a page number: "1/2" on the first page of two, after "Page" or after the
 //! address that a browser prints.
 
+use std::ops::Range;
+
 use locking::TextLine;
 
-/// Puts spaces in place of a page number. Only the search for values sees this text.
-pub fn hide(_line: &mut TextLine, _page: usize, _pages: usize) {}
+const LABELS: [&str; 3] = ["page", "pg", "pg."];
+const ADDRESSES: [&str; 4] = ["http://", "https://", "file://", "about:"];
+
+/// Puts spaces in place of a page number. Only the search for values sees this text. `page` counts
+/// from one.
+pub fn hide(line: &mut TextLine, page: usize, pages: usize) {
+    let ends = line.columns.iter().copied().chain([line.text.len()]);
+    let numbers: Vec<Range<usize>> = ends
+        .filter_map(|end| number_at_end(&line.text[..end], page, pages))
+        .collect();
+    for number in numbers {
+        let spaces = " ".repeat(number.len());
+        line.text.replace_range(number, &spaces);
+    }
+}
+
+/// Where the page number is, if the text ends with one.
+fn number_at_end(text: &str, page: usize, pages: usize) -> Option<Range<usize>> {
+    let text = text.trim_end();
+    let text = text.strip_suffix('.').unwrap_or(text);
+    let forms = [
+        format!(" {page}/{pages}"),
+        format!(" {page} / {pages}"),
+        format!(" {page} of {pages}"),
+    ];
+    let before = forms.iter().find_map(|form| text.strip_suffix(&**form))?;
+    let last_word = before.rsplit(' ').next()?.to_lowercase();
+    let has_label = LABELS.contains(&last_word.trim_end_matches(':'));
+    let is_address = ADDRESSES.iter().any(|start| before.starts_with(start));
+    (has_label || is_address && !before.contains(' ')).then_some(before.len() + 1..text.len())
+}
 
 #[cfg(test)]
 mod tests {
