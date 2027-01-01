@@ -88,42 +88,48 @@ pub static RATE: Pattern = LazyLock::new(|| {
     )
 });
 
-/// Multi-letter units that can stand alone in a rate without an attached number (excludes single
-/// letters like "L", "U", "g" so clinical abbreviations like "L/D" and "u/d" are never misread).
-const STANDALONE_RATE_UNIT: &str = r"(?:mg|mcg|µg|μg|ug|ng|pg|gm|kg|mL|dL|uL|µL|μL|cc|mEq|(?:mc|[mnpuµμ])mol|mOsm|[mkuµμ]?IU|[mkuµμ]U|mm|units?|tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|patch(?:es)?|doses?|injections?|teaspoons?|tsp|tablespoons?|tbsp|scoops?|packets?|sachets?|lozenges?|suppositor(?:y|ies))";
-
-/// Units that can stand before "/hr", "/day", or "/kg/min" when attached to a numeric amount.
-const RATE_UNIT: &str = r"(?:mg|mcg|µg|μg|ug|ng|pg|g|gm|kg|mL|dL|uL|µL|μL|L|cc|mEq|(?:mc|[mnpuµμ])mol|mOsm|[mkuµμ]?IU|[mkuµμ]?U|mm|units?|tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|patch(?:es)?|doses?|injections?|teaspoons?|tsp|tablespoons?|tbsp|scoops?|packets?|sachets?|lozenges?|suppositor(?:y|ies))";
-
-fn rate_suffix() -> String {
-    let periods = either(glossary::RATE_PERIODS.iter().map(|period| period.pattern));
-    format!(r"(?P<kg> ?/ ?kg)? ?/ ?(?:(?P<count>\d+) ?)?(?P<period>{periods})\b")
-}
-
-/// The unit at the end of an amount before a rate slash, such as "5 mL" in "5 mL/hr".
-pub static RATE_PREFIX: Pattern = LazyLock::new(|| pattern(&format!(r"(?:^|[\s\d]){RATE_UNIT}$")));
-
-/// A rate suffix at the end of an amount that `VALUE` already matched, such as "/hr" in "5 mL/hr".
-pub static RATE_TAIL: Pattern = LazyLock::new(|| pattern(&format!(r"{}$", rate_suffix())));
-
-/// A rate suffix right after an amount, such as "/day" after "2 g" or "/8 hr" after "5 mL".
-pub static RATE_AFTER: Pattern = LazyLock::new(|| pattern(&format!(r"^{}", rate_suffix())));
-
-/// The first half of a rate when `VALUE`'s `per()` swallowed "/<count>" before a period like
-/// "hours" or "days" (e.g. "5 mL/24" before " hours", or "5 mg/kg/24" before " hours").
-pub static SPLIT_RATE_HEAD: Pattern =
-    LazyLock::new(|| pattern(r"(?P<kg> ?/ ?kg)? ?/ ?(?P<count>\d+)$"));
-
-/// The period word right after `SPLIT_RATE_HEAD`, such as " hours" in "5 mL/24 hours".
-pub static RATE_PERIOD_AFTER: Pattern = LazyLock::new(|| {
-    let periods = either(glossary::RATE_PERIODS.iter().map(|period| period.pattern));
-    pattern(&format!(r"^ ?(?P<period>{periods})\b"))
+/// A rate with a unit and a period that the app can explain.
+///
+/// Only 24 hours can have a count, and the other periods have no plural, because "1 tablet/30 min" and "40 mg/5 days" can have other meanings.
+pub static KNOWN_RATE: Pattern = LazyLock::new(|| {
+    let units = r"mg|mcg|µg|μg|ug|ng|pg|g|gm|kg|mL|dL|uL|µL|μL|L|cc|mEq|(?:mc|[mnpuµμ])mol|mOsm|[mkuµμ]?IU|[mkuµμ]?U|mm|units?";
+    let forms = r"tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|patch(?:es)?|doses?|injections?|teaspoons?|tsp|tablespoons?|tbsp|scoops?|packets?|sachets?|lozenges?|suppositor(?:y|ies)";
+    let periods = r"(?P<count>24) ?(?:h|hrs?|hours?)|(?P<time>h|hr|hour|min|minute)|(?P<days>day|night|wk|week|month)";
+    pattern(&format!(
+        r"(?:(?P<unit>{units})(?P<kg> ?/ ?kg)?|(?P<form>{forms})) ?/ ?(?:{periods})\b"
+    ))
 });
 
-/// A standalone rate with a known multi-letter unit, such as "units/hr", "tablet/day", and
-/// "units/24 hours".
-pub static STANDALONE_RATE: Pattern =
-    LazyLock::new(|| pattern(&format!(r"\b{STANDALONE_RATE_UNIT}{}", rate_suffix())));
+/// The rest of a lab unit after a rate, such as "/1.73 m2" after "mL/min" and "/mL" after "nmol/hr".
+pub static REST_OF_LAB_UNIT: Pattern =
+    LazyLock::new(|| pattern(r"^\s*/\s*(?:1\.73|(?:m2|m²|mmHg|mL|L|BSA)(?:\W|$))"));
+
+/// Text after a rate that usually belongs to another part of the instruction: nothing, a lab flag, or
+/// how to take it.
+pub static AFTER_RATE: Pattern = LazyLock::new(|| {
+    pattern(
+        r"^[;)\]]?(?:\.?\s*$|\s+(?:by|via|IV|PO|orally|for|x ?\d+|as needed|PRN|in|at|with|divided|total|H|L|high|low|normal)\b)",
+    )
+});
+
+/// The range of a lab result after its unit, such as "0-20" in "22 mm/hr 0-20".
+pub static RANGE_AFTER_RATE: Pattern =
+    LazyLock::new(|| pattern(r"^\s+(?:[<>]=? ?\d|\d+(?:\.\d+)? ?[-–] ?\d)"));
+
+/// The end of a sentence. A number can be a part of "500 mg/day. 1", and a comma can come before
+/// "every other day".
+pub static END_OF_SENTENCE: Pattern = LazyLock::new(|| pattern(r"^[)\]]?\.\s+[^\s\d]"));
+
+/// Words that turn a time such as "/24 hours" into a moment or a part of a schedule, also later in
+/// the sentence, as in "1 g/24 hours by mouth before surgery".
+pub static MOMENT: Pattern = LazyLock::new(|| {
+    pattern(r"\b(?:before|prior|after|following|until|apart|advance|on|off|pre|post|ac|pc|hs)\b")
+});
+
+/// The start of a line or a column that can go on with a rate, such as "1, then 250 mg/day" after
+/// "500 mg/day", and "Prior to" after "450 mL/hour".
+pub static CONTINUES_RATE: Pattern =
+    LazyLock::new(|| pattern(r"^\s*(?:[(\[\d]|(?:prior|following|until|every|one)\b)"));
 
 /// "x3 daily" and "8 hourly", where the last word alone would get an explanation that is wrong.
 /// "2 daily" is not here, because "2 (every day)" is right.

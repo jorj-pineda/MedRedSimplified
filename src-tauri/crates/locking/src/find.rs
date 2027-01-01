@@ -20,9 +20,9 @@ use crate::{DateOrder, Kind, explain, is_unsafe_character, kind};
 use doubts::{MaskedText, Reading, doubts};
 use extra::{explain_rates, extra_values, plain_dates};
 use patterns::{
-    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, HAS_PERIOD, KIDNEY_RESULT, LIMIT_NEEDS_MORE, NEEDS_MORE,
-    NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER, STARTS_WITH_POWER,
-    UNIT_AFTER_FLAG, YEAR_LAST,
+    A_PERIOD_ONLY, AMOUNT_NEXT, CONTINUES, CONTINUES_RATE, HAS_PERIOD, KIDNEY_RESULT,
+    LIMIT_NEEDS_MORE, NEEDS_MORE, NEW_ITEM, NUMBER_AND_PERIOD, SPLIT_NUMBER, STARTS_WITH_NUMBER,
+    STARTS_WITH_POWER, UNIT_AFTER_FLAG, YEAR_LAST,
 };
 
 /// A line of original text.
@@ -58,6 +58,13 @@ pub struct FoundValue {
     pub explanation: Explanation,
     /// Has a limit such as "more than" in it.
     is_limit: bool,
+}
+
+impl FoundValue {
+    /// "5 mL/hr" has the explanation "per hour". No other explanation starts like this.
+    fn is_rate(&self) -> bool {
+        matches!(&self.explanation, Explanation::Known { english, .. } if english.starts_with("per "))
+    }
 }
 
 /// One column of one line. Most lines have one cell.
@@ -271,7 +278,14 @@ fn compare(first: &Cell, second: &Cell, dates: Option<DateOrder>) -> Together {
             };
             // The other cell can change what the words mean, as in "a day" and "or two before".
             let is_new = !cell.values.iter().any(|v| overlap(&v.range, &own));
-            if is_new || (value.explanation == Explanation::Unclear && continues) {
+            // "500 mg/day" can go on with "1, then 250 mg/day".
+            let is_rate = range.start < end
+                && CONTINUES_RATE.is_match(second.text)
+                && cell
+                    .values
+                    .iter()
+                    .any(|v| overlap(&v.range, &own) && v.is_rate());
+            if is_new || (value.explanation == Explanation::Unclear && (continues || is_rate)) {
                 places.push((own, value.kind));
             }
         }

@@ -10,8 +10,8 @@ use regex::{Captures, Regex};
 
 use super::patterns::{
     ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, KIDNEY_RESULT, NOT_HOW_OFTEN,
-    ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT, TIME_BEFORE_VALUE,
-    TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
+    ONCE_AS_WHEN, Q_WORD, RATE, REST_OF_LAB_UNIT, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT,
+    TIME_BEFORE_VALUE, TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::patterns::{
@@ -214,16 +214,13 @@ fn rates_of_values(reading: &Reading) -> Vec<Range<usize>> {
             if rate.start() >= value_len {
                 break;
             }
-            let rest = slice[rate.end()..].trim_start();
-            let is_egfr = rest
-                .strip_prefix('/')
-                .is_some_and(|after| after.trim_start().starts_with("1.73"));
+            let is_lab_unit = REST_OF_LAB_UNIT.is_match(&slice[rate.end()..]);
             // Do not treat a fraction before a length of time (such as "10 1/2 minutes") as a rate.
             let is_fraction_before_period = rate.end() > value_len
                 && slice[rate.start()..rate.end()]
                     .split_once('/')
                     .is_some_and(|(before, _)| !before.contains(char::is_alphabetic));
-            if !is_egfr && !is_fraction_before_period {
+            if !is_lab_unit && !is_fraction_before_period {
                 let end = value.range.end.max(value.range.start + rate.end());
                 found.push(value.range.start..end);
                 break;
@@ -233,17 +230,19 @@ fn rates_of_values(reading: &Reading) -> Vec<Range<usize>> {
     found
 }
 
-/// Not the "mL/min" in "mL/min/1.73 m2" or in a standalone eGFR unit cell "mL/min/".
+/// Not the "L/min" in "L/min/m2", and not "mL/min/" alone, which is the first part of an eGFR unit.
 fn rates(text: &str) -> impl Iterator<Item = Range<usize>> {
     let found = RATE.find_iter(text).map(|rate| rate.range());
     found.filter(|rate| {
-        let rest = text[rate.end..].trim_start();
-        let is_egfr_unit = text[rate.clone()].eq_ignore_ascii_case("mL/min")
-            && rest.strip_prefix('/').is_some_and(|after| {
+        let after = &text[rate.end..];
+        // The match can start with other marks, as in "(mL/min/". A placeholder can hold "1.73" or "m2".
+        let unit = text[rate.clone()].to_lowercase();
+        let is_first_part = (unit.ends_with("l/min") || unit.ends_with("l/minute"))
+            && after.trim_start().strip_prefix('/').is_some_and(|after| {
                 let after = after.trim_start();
-                after.is_empty() || after.starts_with("1.73") || after.starts_with('{')
+                after.is_empty() || after.starts_with(['{', '<', '>'])
             });
-        !is_egfr_unit
+        !is_first_part && !REST_OF_LAB_UNIT.is_match(after)
     })
 }
 

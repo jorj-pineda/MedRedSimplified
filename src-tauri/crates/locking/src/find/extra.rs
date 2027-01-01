@@ -7,12 +7,14 @@ use std::ops::Range;
 use regex::Captures;
 
 use super::patterns::{
-    AMOUNT_NEXT, BARE_NUMBER_BEFORE, DATE_BEFORE, DATE_NEXT, DURATION, HOW_OFTEN_AFTER, LOOSE_DATE,
-    NUMBER_BEFORE, NUMBER_NEXT, Q_DAY, RATE_AFTER, RATE_PERIOD_AFTER, RATE_PREFIX, RATE_TAIL,
-    SAID_TWICE, SPLIT_RATE_HEAD, STANDALONE_RATE, YEAR_DATE,
+    AFTER_RATE, AMOUNT_NEXT, BARE_NUMBER_BEFORE, DATE_BEFORE, DATE_NEXT, DURATION, END_OF_SENTENCE,
+    HOW_OFTEN_AFTER, KNOWN_RATE, LOOSE_DATE, MOMENT, NUMBER_BEFORE, NUMBER_NEXT, Q_DAY,
+    RANGE_AFTER_RATE, SAID_TWICE, YEAR_DATE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
-use crate::glossary::{FOR_A_TIME, PER, PER_KILOGRAM, PERIODS, Period, RATE_PERIODS, UNCLEAR_DATE};
+use crate::glossary::{
+    FOR_A_TIME, PER_24_HOURS, PER_KILOGRAM, PERIODS, Period, RATES, UNCLEAR_DATE,
+};
 use crate::patterns::{DATE_ORDER, VALUE};
 use crate::{DateOrder, Kind, explain, is_real_date, kind};
 
@@ -156,251 +158,135 @@ fn q_days(text: &str) -> Vec<FoundValue> {
         .collect()
 }
 
-/// Adds reviewed explanations to rates such as "5 mL/hr", "2 g/day", "5 mcg/kg/min",
-/// "10 units/hr", "1 tablet/day", and "units/24 hours". Unrecognized rates stay untouched so
-/// `doubts` still marks them as unclear.
+/// Explains rates such as "5 mL/hr", "5 mcg/kg/min", "1 tablet/day", and "4 g/24 hours".
+///
+/// A slash can also mean "before", "for", or "with", as in "500 mg/1 hour before meals" and
+/// "40 mg/5 days". So a rate needs a known unit, a period without a count or 24 hours, and a known
+/// text after it. `doubts` marks most other rates as unclear.
 pub fn explain_rates(text: &str, values: &mut Vec<FoundValue>) {
-    let mut absorbed: Vec<Range<usize>> = Vec::new();
-    let existing: Vec<FoundValue> = values.clone();
-
-    for value in values.iter_mut() {
-        if value.kind != ValueKind::Amount {
+    for rate in KNOWN_RATE.captures_iter(text) {
+        let range = rate.get_match().range();
+        let unit = rate.name("unit").or(rate.name("form")).unwrap().range();
+        let before = text[..unit.start].chars().next_back();
+        if is_moment(&rate, &text[unit.clone()])
+            || before.is_some_and(|c| c.is_alphabetic() || c == '-')
+            || text[..unit.start].trim_end().ends_with('/')
+            || !may_end_rate(&rate, &text[range.end..])
+            || (rate.name("kg").is_some() && text[unit.clone()].eq_ignore_ascii_case("kg"))
+        {
             continue;
         }
-        let Explanation::Known { english, spanish } = &mut value.explanation else {
+        let Some((english, spanish)) = rate_explanation(&rate) else {
             continue;
         };
-        if !english.is_empty() || text[..value.range.start].trim_end().ends_with('/') {
+
+        // "5 mL", "5 mL/hr", and "5 mL/24" are values that hold the unit. "1" in "1 tablet" is not.
+        let amount = values
+            .iter()
+            .position(|value| value.range.start < unit.start && unit.start < value.range.end);
+        let count = rate.name("count").map(|count| count.range());
+        let is_free = values.iter().enumerate().all(|(index, value)| {
+            Some(index) == amount
+                || !overlap(&value.range, &range)
+                || Some(&value.range) == count.as_ref()
+        });
+        if !is_free {
             continue;
         }
-        let value_text = &text[value.range.clone()];
-        if let Some(tail) = RATE_TAIL.captures(value_text) {
-            let tail_match = tail.get_match();
-            let prefix = &value_text[..tail_match.start()];
-            if !text[value.range.end..].trim_start().starts_with('/')
-                && is_rate_prefix(prefix)
-                && !(tail.name("kg").is_some() && ends_with_kg(prefix))
-                && let Some((en, es)) = rate_explanation(&tail)
+        let whole = if let Some(index) = amount {
+            let value = &values[index];
+            let Explanation::Known {
+                english: old_english,
+                spanish: old_spanish,
+            } = &value.explanation
+            else {
+                continue;
+            };
+            if value.kind != ValueKind::Amount
+                || !old_english.is_empty()
+                || value.range.end > range.end
+                || value.range.end < unit.end
+                || text[..value.range.start].trim_end().ends_with('/')
+                || has_other_slash(&text[value.range.start..unit.start])
             {
-                if let Some(stripped) = spanish.strip_suffix(tail_match.as_str()) {
-                    *spanish = stripped.to_string();
-                }
-                append_rate(english, spanish, &en, &es);
-            }
-            continue;
-        }
-        if let Some(head) = SPLIT_RATE_HEAD.captures(value_text) {
-            let head_match = head.get_match();
-            let prefix = &value_text[..head_match.start()];
-            let rest = &text[value.range.end..];
-            if let Some(after) = RATE_PERIOD_AFTER.captures(rest) {
-                let new_end = value.range.end + after.get_match().end();
-                let tail_range = value.range.end..new_end;
-                let per_kg = head.name("kg").is_some();
-                if !text[new_end..].trim_start().starts_with('/')
-                    && is_rate_prefix(prefix)
-                    && !(per_kg && ends_with_kg(prefix))
-                    && can_absorb(&existing, &tail_range, None)
-                    && let Some((en, es)) =
-                        rate_explanation_parts(per_kg, Some(&head["count"]), &after["period"])
-                {
-                    if let Some(stripped) = spanish.strip_suffix(head_match.as_str()) {
-                        *spanish = stripped.to_string();
-                    }
-                    value.range.end = new_end;
-                    append_rate(english, spanish, &en, &es);
-                }
                 continue;
             }
-        }
-        if !is_rate_prefix(value_text) {
+            // "up to 5 mL/24" has the Spanish "hasta 5 mL/24".
+            let in_value = &text[unit.end..value.range.end];
+            let amount = old_spanish.strip_suffix(in_value).unwrap_or(old_spanish);
+            let spanish = match amount {
+                "" => spanish,
+                amount => format!("{amount}, {spanish}"),
+            };
+            FoundValue {
+                range: value.range.start..range.end,
+                explanation: Explanation::Known { english, spanish },
+                ..value.clone()
+            }
+        } else if matches!(&text[unit.clone()], "g" | "G" | "l" | "L" | "u" | "U") {
+            // "L/day" alone can be something else.
             continue;
-        }
-        let rest = &text[value.range.end..];
-        let Some(after) = RATE_AFTER.captures(rest) else {
-            continue;
+        } else {
+            let explanation = Explanation::Known { english, spanish };
+            found(range, ValueKind::Term, explanation)
         };
-        if after.name("kg").is_some() && ends_with_kg(value_text) {
-            continue;
-        }
-        let new_end = value.range.end + after.get_match().end();
-        if text[new_end..].trim_start().starts_with('/') {
-            continue;
-        }
-        let Some((en, es)) = rate_explanation(&after) else {
-            continue;
-        };
-        let count_range = after
-            .name("count")
-            .map(|c| value.range.end + c.start()..value.range.end + c.end());
-        let tail_range = value.range.end..new_end;
-        if !can_absorb(&existing, &tail_range, count_range.as_ref()) {
-            continue;
-        }
-        if let Some(range) = count_range {
-            absorbed.push(range);
-        }
-        value.range.end = new_end;
-        append_rate(english, spanish, &en, &es);
+        values.retain(|value| !overlap(&value.range, &whole.range));
+        values.push(whole);
+        values.sort_by_key(|value| value.range.start);
     }
-
-    if !absorbed.is_empty() {
-        values.retain(|value| !absorbed.contains(&value.range));
-    }
-
-    let mut added = Vec::new();
-    let mut standalone_absorbed: Vec<Range<usize>> = Vec::new();
-    for found_rate in STANDALONE_RATE.captures_iter(text) {
-        let range = found_rate.get_match().range();
-        if text[..range.start].trim_end().ends_with('/')
-            || text[..range.start].ends_with('-')
-            || text[range.end..].trim_start().starts_with('/')
-            || (found_rate.name("kg").is_some()
-                && ends_with_kg(&text[range.start..found_rate.name("kg").unwrap().start()]))
-        {
-            continue;
-        }
-        let Some((english, spanish)) = rate_explanation(&found_rate) else {
-            continue;
-        };
-        let count_range = found_rate.name("count").map(|c| c.start()..c.end());
-        if !can_absorb(values, &range, count_range.as_ref())
-            || added.iter().any(|v: &FoundValue| overlap(&v.range, &range))
-        {
-            continue;
-        }
-        if let Some(count) = count_range {
-            standalone_absorbed.push(count);
-        }
-        added.push(found(
-            range,
-            ValueKind::Term,
-            Explanation::Known { english, spanish },
-        ));
-    }
-    if !standalone_absorbed.is_empty() {
-        values.retain(|value| !standalone_absorbed.contains(&value.range));
-    }
-    values.extend(added);
-    values.sort_by_key(|value| value.range.start);
 }
 
-fn ends_with_kg(prefix: &str) -> bool {
-    prefix.trim_end().to_lowercase().ends_with("kg")
-}
-
-/// Whether `prefix` ends with a known unit and contains no non-fraction slash (such as "mg/m2" or
-/// "100 mg/5 mL").
-fn is_rate_prefix(prefix: &str) -> bool {
-    if !RATE_PREFIX.is_match(prefix) {
+/// Whether the hour is more often a moment, as in "1 tablet/hour before bed" and "10 units/h s". A
+/// pump or a lab result has a volume, "units/hr", "mcg/hr", "mm/hr", or a dose for each kilogram.
+fn is_moment(rate: &Captures, unit: &str) -> bool {
+    let Some(time) = rate.name("time") else {
         return false;
-    }
-    for (index, _) in prefix.match_indices('/') {
-        let before = prefix[..index].trim_end();
-        let after = prefix[index + 1..].trim_start();
-        let is_fraction = before.ends_with(|c: char| c.is_ascii_digit())
-            && after.starts_with(|c: char| c.is_ascii_digit());
-        if !is_fraction {
-            return false;
-        }
-    }
-    true
+    };
+    let unit = unit.to_lowercase();
+    let is_flow = matches!(unit.as_str(), "ml" | "l" | "cc" | "mm" | "mcg")
+        || (matches!(unit.as_str(), "unit" | "units" | "u") && time.len() > 1);
+    !is_flow && rate.name("kg").is_none()
 }
 
-/// Only a bare positive-integer `count` value inside `range` may be absorbed; any other overlapping
-/// value (such as a range "4-6") leaves the rate unexplained.
-fn can_absorb(values: &[FoundValue], range: &Range<usize>, count: Option<&Range<usize>>) -> bool {
-    values.iter().all(|value| {
-        if !overlap(&value.range, range) {
-            return true;
-        }
-        count.is_some_and(|count| {
-            value.range == *count
-                && value.kind == ValueKind::Amount
-                && matches!(
-                    &value.explanation,
-                    Explanation::Known { english, spanish }
-                        if english.is_empty() && spanish.is_empty()
-                )
-        })
+/// Whether the text after a rate lets it stay a rate. A period after "hr" can be a short form in the
+/// middle of a sentence, as in "1 hr. after meals".
+fn may_end_rate(rate: &Captures, rest: &str) -> bool {
+    let is_time = rate.name("days").is_none();
+    if is_time {
+        let is_known = AFTER_RATE.is_match(rest) || RANGE_AFTER_RATE.is_match(rest);
+        is_known && !MOMENT.is_match(rest)
+    } else {
+        AFTER_RATE.is_match(rest) || END_OF_SENTENCE.is_match(rest)
+    }
+}
+
+/// Whether an amount is more than a number and a unit, such as "100 mg/5 mL". "1/2 mL" is not.
+fn has_other_slash(amount: &str) -> bool {
+    amount.match_indices('/').any(|(index, _)| {
+        let before = amount[..index].trim_end();
+        let after = amount[index + 1..].trim();
+        !before.ends_with(|c: char| c.is_ascii_digit())
+            || !after.chars().all(|c| c.is_ascii_digit())
     })
 }
 
-fn rate_explanation(captures: &Captures) -> Option<(String, String)> {
-    rate_explanation_parts(
-        captures.name("kg").is_some(),
-        captures.name("count").map(|c| c.as_str()),
-        &captures["period"],
-    )
-}
-
-fn rate_explanation_parts(
-    per_kg: bool,
-    count: Option<&str>,
-    period_word: &str,
-) -> Option<(String, String)> {
-    let period = rate_period(period_word)?;
-    let count = match count {
-        Some(text) => {
-            let number: u32 = text.parse().ok()?;
-            if text.starts_with('0') || !(1..=365).contains(&number) {
-                return None;
-            }
-            Some((text, number))
-        }
-        None => None,
-    };
-    let (en_time, es_time) = match count {
-        None => (
-            format!("{} {}", PER.0, period.english),
-            format!("{} {}", PER.1, period.spanish_one),
-        ),
-        Some((text, 1)) => (
-            format!("{} {text} {}", PER.0, period.english),
-            format!("{} {text} {}", PER.1, period.spanish_one),
-        ),
-        Some((text, _)) => (
-            format!("{} {text} {}s", PER.0, period.english),
-            format!("{} {text} {}", PER.1, period.spanish_many),
-        ),
-    };
-    if per_kg {
-        Some((
-            format!("{} {en_time}", PER_KILOGRAM.0),
-            format!("{} {es_time}", PER_KILOGRAM.1),
-        ))
+fn rate_explanation(rate: &Captures) -> Option<(String, String)> {
+    let (english, spanish) = if rate.name("count").is_some() {
+        PER_24_HOURS
     } else {
-        Some((en_time, es_time))
-    }
-}
-
-fn rate_period(word: &str) -> Option<&'static Period> {
-    let lower = word.to_lowercase();
-    let name = if lower.starts_with('h') {
-        "hour"
-    } else if lower.starts_with("min") {
-        "minute"
-    } else if lower.starts_with('d') {
-        "day"
-    } else if lower.starts_with('n') {
-        "night"
-    } else if lower.starts_with('w') {
-        "week"
-    } else if lower.starts_with("mo") {
-        "month"
-    } else {
-        return None;
+        let period = rate.name("time").or(rate.name("days"))?;
+        let period = period.as_str().to_lowercase();
+        let found = RATES.iter().find(|(start, ..)| period.starts_with(start))?;
+        (found.1, found.2)
     };
-    RATE_PERIODS.iter().find(|period| period.english == name)
-}
-
-fn append_rate(english: &mut String, spanish: &mut String, en: &str, es: &str) {
-    *english = en.to_string();
-    if spanish.is_empty() {
-        *spanish = es.to_string();
+    Some(if rate.name("kg").is_some() {
+        (
+            format!("{} {english}", PER_KILOGRAM.0),
+            format!("{} {spanish}", PER_KILOGRAM.1),
+        )
     } else {
-        *spanish = format!("{spanish}, {es}");
-    }
+        (english.to_string(), spanish.to_string())
+    })
 }
 
 /// "D", "wks", and "mo" are a day, a week, and a month.
