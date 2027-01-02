@@ -137,7 +137,7 @@ export const strings: Record<Language, Strings> = {
     unreadAreas:
       "The app could not read some parts of this page, such as pictures. Check them on the original page.",
     unorderedAreas:
-      "The app read some parts of this page, but may show the text in the wrong order, in the wrong column, or without its heading. For example, a list may be missing its heading “Do not take”. Check these parts on the original page.",
+      "The app read some parts of this page, but may show the text in the wrong order, in the wrong column, or without its heading. For example, a list may be missing its heading “Do not take”. The heading may be on an earlier page. Check these parts on the original page.",
     unreadAreasMarked: "They have a dashed outline on the page image.",
     pagesWithUnreadAreas: (pages) =>
       `Pages with something that the app could not read: ${pages}. Check each place on the original page: it may be only a logo, or it may be an instruction.`,
@@ -223,7 +223,7 @@ export const strings: Record<Language, Strings> = {
     unreadAreas:
       "La aplicación no pudo leer algunas partes de esta página, como imágenes. Revíselas en la página original.",
     unorderedAreas:
-      "La aplicación leyó algunas partes de esta página, pero es posible que muestre el texto en el orden equivocado, en la columna equivocada o sin su título. Por ejemplo, a una lista puede faltarle el título “Do not take” (no tome). Revise estas partes en la página original.",
+      "La aplicación leyó algunas partes de esta página, pero es posible que muestre el texto en el orden equivocado, en la columna equivocada o sin su título. Por ejemplo, a una lista puede faltarle el título “Do not take” (no tome). El título puede estar en una página anterior. Revise estas partes en la página original.",
     unreadAreasMarked: "Tienen un borde de rayas en la imagen de la página.",
     pagesWithUnreadAreas: (pages) =>
       `Páginas con algo que la aplicación no pudo leer: ${pages}. Revise cada lugar en la página original: puede ser solo un logotipo o puede ser una indicación.`,
