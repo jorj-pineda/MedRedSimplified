@@ -7,7 +7,7 @@ use pdfium_render::prelude::*;
 
 /// How much work the app does in one document to check lines. Some PDFs would take minutes without
 /// a limit.
-pub const MOST_CHECKS: usize = 200_000_000;
+pub const MOST_CHECKS: usize = 250_000_000;
 
 /// A page is cut into this many strips, so that the app only checks the lines near the text.
 const STRIPS: usize = 32;
@@ -109,6 +109,8 @@ pub struct Rule {
     pub bend: Option<[(f32, f32); 2]>,
     /// How wide the page draws it. The sides of a filled shape have no width.
     pub width: f32,
+    /// Whether it is the side of a filled shape, which can cover text.
+    pub is_filled: bool,
 }
 
 impl Rule {
@@ -309,6 +311,7 @@ fn read_group(
             if !is_stroked {
                 look.width = 0.0;
             }
+            look.is_filled = is_filled;
             read_path(path, is_filled, look, to_page, rules);
         }
     }
@@ -352,6 +355,7 @@ fn look_of(path: &PdfPagePathObject, to_page: PdfMatrix) -> Result<Rule, PdfiumE
         bend: None,
         // Without a width, the page draws the thinnest line it can.
         width: (path.stroke_width()?.value * to_page.a().hypot(to_page.b())).max(0.01),
+        is_filled: false,
     })
 }
 

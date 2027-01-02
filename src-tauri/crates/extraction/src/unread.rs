@@ -46,6 +46,10 @@ const REACH: f32 = 2.0;
 /// A piece of a line is visible if more than this part of it is. Its dashes can be far apart.
 const SHOWN: f32 = 0.1;
 
+/// A digit is covered if less than this part of the text size is left of its height. A whole digit is
+/// about 0.7 high.
+const LEFT_OF_DIGIT: f32 = 0.3;
+
 /// A page with more areas counts as one unread area.
 pub const MOST_AREAS: usize = 100;
 
@@ -154,6 +158,21 @@ impl Drawing {
             top: inner.top + below.top,
         };
         self.has_ink_in(inner, ink)
+    }
+
+    /// Whether the page shows enough of this digit. `changes` shows what the page loses without its
+    /// text.
+    fn shows_digit(&self, digit: &Letter, changes: &[u8]) -> bool {
+        let [columns, rows] = self.pixels(digit.inner_area(), 0.0);
+        let is_left = |x: usize, y: usize| changes[y * self.width + x] > READABLE_INK;
+        let left = if digit.quarter_turns.is_multiple_of(2) {
+            let in_row = |y: &usize| columns.clone().any(|x| is_left(x, *y));
+            rows.clone().filter(in_row).count()
+        } else {
+            let in_column = |x: &usize| rows.clone().any(|y| is_left(*x, y));
+            columns.clone().filter(in_column).count()
+        };
+        left as f32 >= LEFT_OF_DIGIT * digit.size * self.scale
     }
 
     /// Whether some pixels in this area have such a difference.
@@ -435,6 +454,8 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
         .filter(|(_, letter)| holds(page, letter))
         .map(|(at, _)| at)
         .collect();
+    let cut = cut_digits(&drawing, letters, &rules, shown.source, checks_left);
+    missing.extend(cut?);
     let letters_at = LettersByPlace::new(letters);
     let covered_letters = covered_letters(
         &drawing,
@@ -543,6 +564,47 @@ fn find_areas(shown: Shown, covered: &mut Vec<Vec<bool>>) -> Option<Vec<Bounds>>
     }
     areas.extend(unexplained);
     (areas.len() <= MOST_AREAS).then_some(areas)
+}
+
+/// The places of the digits that a box covers, apart from a thin strip. The edge of the box is ink too,
+/// so such a digit looks visible. But without its text, the page hardly changes there. Nothing if that
+/// takes too much work.
+fn cut_digits(
+    drawing: &Drawing,
+    letters: &[Letter],
+    rules: &[Rule],
+    source: Source,
+    checks_left: &mut usize,
+) -> Option<Vec<usize>> {
+    // The squares of the page that the edge of a filled shape touches.
+    let columns = drawing.width.div_ceil(CELL);
+    let squares = |area: Bounds, margin: f32| {
+        let [x, y] = drawing.pixels(area, margin);
+        let [x, y] = [x, y].map(|pixels| pixels.start / CELL..pixels.end.div_ceil(CELL));
+        y.flat_map(move |y| x.clone().map(move |x| y * columns + x))
+    };
+    let mut has_edge = vec![false; columns * drawing.height.div_ceil(CELL)];
+    for edge in rules.iter().filter(|rule| rule.is_filled) {
+        // The border of the shape is ink on both sides of its edge.
+        let margin = edge.width / 2.0 + 1.0 / drawing.scale;
+        spend(checks_left, drawing.work(box_of(edge), margin))?;
+        squares(box_of(edge), margin).for_each(|square| has_edge[square] = true);
+    }
+    let is_at_edge = |letter: &Letter| {
+        letter.value.is_ascii_digit()
+            && holds(drawing.page, letter)
+            && squares(letter.inner_area(), 0.0).any(|square| has_edge[square])
+    };
+    let mut at_edge: Vec<usize> = (0..letters.len())
+        .filter(|at| is_at_edge(&letters[*at]))
+        .collect();
+    if at_edge.is_empty() {
+        return Some(at_edge);
+    }
+    spend(checks_left, drawing.work(drawing.page, 0.0))?;
+    let changes = drawing.changes(&source.page_without_text()?).ok()?;
+    at_edge.retain(|at| !drawing.shows_digit(&letters[*at], &changes));
+    Some(at_edge)
 }
 
 /// The borders of boxes and tables, and lines to write on. They run along the text, which can be
@@ -914,6 +976,7 @@ fn level_pieces(rule: &Rule, scale: f32) -> impl Iterator<Item = Bounds> {
             to: at(step + 1),
             bend: None,
             width: 0.0,
+            is_filled: false,
         })
     })
 }
@@ -941,6 +1004,7 @@ fn point(at: (f32, f32)) -> Rule {
         to: at,
         bend: None,
         width: 0.0,
+        is_filled: false,
     }
 }
 
