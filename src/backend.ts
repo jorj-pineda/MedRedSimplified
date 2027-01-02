@@ -38,8 +38,11 @@ export type Page = {
   // They follow each other and cover every line.
   segments: Segment[];
   hasHiddenText: boolean;
-  // Where the app could not read something, such as a picture.
+  // Places that the reader must check on the page, such as a picture.
   unread: Box[];
+  // How many of the last ones are around text that the app did read, but whose order, columns or
+  // heading may be lost.
+  unordered: number;
   // The app could not read or check any of this page. Then `unreadLines` is empty.
   isUnread: boolean;
   // Lines with words that an unread area covers, counted from zero.

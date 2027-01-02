@@ -42,10 +42,13 @@ export type Strings = {
   hiddenText: string;
   unknownCharacter: string;
   unreadAreas: string;
-  /** Comes after `unreadAreas` when the page image is there. */
+  /** The app read the text, but its order, its columns or its heading may be lost. */
+  unorderedAreas: string;
+  /** Comes after `unreadAreas` and `unorderedAreas` when the page image is there. */
   unreadAreasMarked: string;
   /** Pages are numbers such as "1, 3–5". */
   pagesWithUnreadAreas: (pages: string) => string;
+  pagesWithUnorderedAreas: (pages: string) => string;
   unreadPages: (pages: string) => string;
   unreadPage: string;
   /** Stands below a line with words that an unread area covers. */
@@ -133,9 +136,13 @@ export const strings: Record<Language, Strings> = {
       "The symbol � marks a place where the app could not read the text or left out hidden text. Check the original page.",
     unreadAreas:
       "The app could not read some parts of this page, such as pictures. Check them on the original page.",
+    unorderedAreas:
+      "The app read some parts of this page, but may show the text in the wrong order, in the wrong column, or without its heading. For example, a list may be missing its heading “Do not take”. Check these parts on the original page.",
     unreadAreasMarked: "They have a dashed outline on the page image.",
     pagesWithUnreadAreas: (pages) =>
       `Pages with something that the app could not read: ${pages}. Check each place on the original page: it may be only a logo, or it may be an instruction.`,
+    pagesWithUnorderedAreas: (pages) =>
+      `Pages where the app may show text in the wrong order, in the wrong column, or without its heading, such as “Do not take”: ${pages}. Check each place on the original page before you use this text.`,
     unreadPages: (pages) =>
       `Pages that the app could not read or check: ${pages}. Read the original, or ask your care team.`,
     unreadPage:
@@ -215,9 +222,13 @@ export const strings: Record<Language, Strings> = {
       "El símbolo � marca un lugar donde la aplicación no pudo leer el texto o dejó fuera texto oculto. Revise la página original.",
     unreadAreas:
       "La aplicación no pudo leer algunas partes de esta página, como imágenes. Revíselas en la página original.",
+    unorderedAreas:
+      "La aplicación leyó algunas partes de esta página, pero es posible que muestre el texto en el orden equivocado, en la columna equivocada o sin su título. Por ejemplo, a una lista puede faltarle el título “Do not take” (no tome). Revise estas partes en la página original.",
     unreadAreasMarked: "Tienen un borde de rayas en la imagen de la página.",
     pagesWithUnreadAreas: (pages) =>
       `Páginas con algo que la aplicación no pudo leer: ${pages}. Revise cada lugar en la página original: puede ser solo un logotipo o puede ser una indicación.`,
+    pagesWithUnorderedAreas: (pages) =>
+      `Páginas donde la aplicación puede mostrar texto en el orden equivocado, en la columna equivocada o sin su título, como “Do not take” (no tome): ${pages}. Revise cada lugar en la página original antes de usar este texto.`,
     unreadPages: (pages) =>
       `Páginas que la aplicación no pudo leer o revisar: ${pages}. Lea el original o pregunte a su equipo de atención médica.`,
     unreadPage:

@@ -23,6 +23,7 @@ fn english(pages: &[&[&str]]) -> EnglishText {
             segments,
             has_hidden_text: false,
             unread: Vec::new(),
+            unordered: 0,
             is_unread: false,
             unread_lines: Vec::new(),
             mixed_lines: Vec::new(),

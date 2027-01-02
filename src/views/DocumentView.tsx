@@ -258,12 +258,18 @@ function UnreadPages({ pages, text }: { pages: Page[]; text: Strings }) {
   const partly = pageNumbers(
     pages,
     (page) =>
-      !page.isUnread && (page.unread.length > 0 || hasUnknownCharacter(page)),
+      !page.isUnread &&
+      (page.unread.length > page.unordered || hasUnknownCharacter(page)),
   );
-  if (!whole && !partly) return null;
+  const unordered = pageNumbers(
+    pages,
+    (page) => !page.isUnread && page.unordered > 0,
+  );
+  if (!whole && !partly && !unordered) return null;
   return (
     <div className="note">
       {whole && <p>{text.unreadPages(whole)}</p>}
+      {unordered && <p>{text.pagesWithUnorderedAreas(unordered)}</p>}
       {partly && <p>{text.pagesWithUnreadAreas(partly)}</p>}
     </div>
   );
