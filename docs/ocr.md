@@ -194,7 +194,7 @@ The Windows archive also holds Microsoft's `DirectML.dll`, which is not open sou
 ## Limits
 
 - The crate ran on Windows only in CI, on the fake scans of the fixtures.
-- **Text in two columns joins across the page.** The tester got `Digoxin 88 mcg ... STOP taking Montelukast` as one line. This is dangerous, because an instruction can seem to belong to another medicine. Whoever connects the crate to the app must handle columns first.
+- **Text in two columns joins across the page.** The tester got `Digoxin 88 mcg ... STOP taking Montelukast` as one line. This is dangerous, because an instruction can seem to belong to another medicine. The crate now marks the second piece with `may_be_apart`, and whoever connects it to the app must not read the two pieces together. The lines still go from top to bottom across both columns. The position cannot tell two columns from a table of medicines, and a wrong guess would take a medicine away from its instruction. So some tables of medicines, some lab tables with a long result, and some forms get the mark too. A row without a mark is not proof that its pieces belong together. The crate misses the columns if no row of a page has three words on both sides of the gap, and two of the three must have letters. It also misses short rows whose right side is centered or far indented, and rows where the gap is narrower than the text is high.
 - **Sideways pages give readable nonsense with few marks.** The crate does not notice that a page is sideways.
 - **Missing flags have no mark.** They were 35 of the tester's 39 missing values.
 - The marks miss misspelled words, such as `at bedrime`, and mistakes that look like another real value.

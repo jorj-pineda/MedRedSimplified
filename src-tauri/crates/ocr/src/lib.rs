@@ -73,6 +73,9 @@ pub struct Piece {
     /// From 0 to 1. A high number does not mean that the text is right.
     pub confidence: f32,
     pub care: Care,
+    /// The piece before it on the line may belong to another column of the page. Then "Digoxin 88 mcg"
+    /// and "STOP taking Montelukast" look like one line. The app must not read the two together.
+    pub may_be_apart: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -184,6 +187,7 @@ impl Reader {
                     .iter()
                     .map(|p| (p.x, p.y))
                     .collect(),
+                may_be_apart: false,
             })
             .collect();
 
@@ -200,6 +204,7 @@ impl Reader {
                     top: page_height - top * up,
                 },
                 confidence: found.confidence,
+                may_be_apart: found.may_be_apart,
                 text: found.text,
             }
         };

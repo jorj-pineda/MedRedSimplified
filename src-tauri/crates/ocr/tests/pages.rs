@@ -227,3 +227,44 @@ fn the_reader_can_be_unloaded_and_loaded_again() {
         assert!(reader.read(&white(200, 100), WIDTH, HEIGHT).is_ok());
     }
 }
+
+/// Draws a page of a development document, and reads it. This gives the text of each row with more
+/// than one piece, and whether all pieces after the first one have the mark for another column.
+fn rows_with_gaps(document: &str, page: usize) -> Vec<(String, bool)> {
+    let path = repository().join(format!("tests/development/{document}.pdf"));
+    let image = PDF_READER
+        .draw(&std::fs::read(path).unwrap(), page)
+        .unwrap();
+    let lines = READER.read(&image, WIDTH, HEIGHT).unwrap();
+    let rows = lines.iter().filter(|line| line.pieces.len() > 1);
+    rows.map(|line| {
+        let is_marked = line.pieces[1..].iter().all(|piece| piece.may_be_apart);
+        (line.text(), is_marked)
+    })
+    .collect()
+}
+
+#[test]
+fn marks_rows_that_join_two_columns() {
+    for (document, page, count) in [("summary-columns", 0, 13), ("summary-columns", 1, 6)] {
+        let rows = rows_with_gaps(document, page);
+        assert_eq!(rows.len(), count, "{rows:#?}");
+        assert!(rows.iter().all(|(_, is_marked)| *is_marked), "{rows:#?}");
+    }
+    // Two results stand beside each other.
+    let rows = rows_with_gaps("portal-results", 0);
+    let results = rows.iter().find(|(text, _)| text == "12.9 High 9.8 Low");
+    assert!(
+        results.is_some_and(|(_, is_marked)| *is_marked),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn does_not_mark_the_rows_of_a_lab_table() {
+    for (document, page) in [("lab-table", 0), ("lab-table", 1), ("lab-fixed-width", 0)] {
+        let rows = rows_with_gaps(document, page);
+        assert!(rows.len() > 5, "{rows:#?}");
+        assert!(rows.iter().all(|(_, is_marked)| !is_marked), "{rows:#?}");
+    }
+}

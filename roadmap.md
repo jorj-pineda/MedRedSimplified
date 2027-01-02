@@ -91,7 +91,7 @@ Develop these independently. Leave unqualified controls and processing paths dis
 
 - [x] Read one page image with PP-OCRv5 in the [`ocr` crate](docs/ocr.md), with a telemetry-free runtime. CI checks on both platforms that the library cannot upload data.
 - [ ] Connect the crate to the reader. Ship the models with their licenses, and add the app to the upload check. Turn off ONNX Runtime telemetry at the start of `main`.
-- [ ] Handle text in two columns first, because the crate joins lines across them. Then handle sideways, upside down and rotated pages.
+- [ ] Handle text in two columns first, because the crate joins lines across them. It marks most of these lines now. Left: the app must use the mark, and the order of the lines. Then handle sideways, upside down and rotated pages.
 - [ ] Choose the text layer or OCR per page. Flag handwriting, uncertain characters, strange decimals, fractions and letters in numbers. Confidence alone cannot establish accuracy.
 - [ ] Show the source crop for every OCR value and the whole lab row for each result. Test real scans of invented pages with unfamiliar fonts and mixed PDFs. Apply the [scan criteria](docs/evaluation.md#optional-features).
 
