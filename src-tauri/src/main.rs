@@ -10,6 +10,7 @@ mod document;
 mod doses;
 #[cfg(feature = "translation")]
 mod model;
+mod page_numbers;
 mod page_view;
 mod reader;
 mod segments;

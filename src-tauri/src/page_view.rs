@@ -10,7 +10,9 @@ use locking::{FoundValue, TextLine, ValueKind, find_values};
 use serde::Serialize;
 
 use crate::segments::{self, Segment};
-use crate::{column_tables, side_by_side, time_tables, warning_headings, wrapped_cells};
+use crate::{
+    column_tables, page_numbers, side_by_side, time_tables, warning_headings, wrapped_cells,
+};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +83,9 @@ pub fn page_views(mut pages: Vec<Page>) -> Vec<PageView> {
     // All lines go together, because a value can go on at the top of the next page.
     let lines = pages.iter().flat_map(|page| &page.lines);
     let texts: Vec<TextLine> = lines.map(text_line).collect();
-    let mut found = texts.iter().zip(find_values(&texts));
+    let mut found = texts
+        .iter()
+        .zip(find_values(&without_page_numbers(&pages, &is_unread)));
 
     let mut views = Vec::new();
     let pages = pages.iter().zip(segments).zip(has_hidden_text);
@@ -174,6 +178,56 @@ fn text_line(line: &Line) -> TextLine {
         text: line.text(),
         columns,
     }
+}
+
+/// The same lines, without the page numbers. The text of an unread page is not reliable, so it
+/// cannot prove a page number, and then no page can.
+fn without_page_numbers(pages: &[Page], is_unread: &[bool]) -> Vec<TextLine> {
+    let lines = |page: &Page| page.lines.iter().map(text_line).collect::<Vec<_>>();
+    let mut texts: Vec<Vec<TextLine>> = pages.iter().map(lines).collect();
+    if !is_unread.contains(&true) {
+        let footers: Option<Vec<_>> = pages
+            .iter()
+            .zip(&mut texts)
+            .map(|(page, lines)| lines.get_mut(footer_line(page)?))
+            .collect();
+        if let Some(mut footers) = footers {
+            page_numbers::hide(&mut footers);
+        }
+    }
+    texts.into_iter().flatten().collect()
+}
+
+/// A browser footer stands in the bottom tenth of the page, at least one line
+/// below the other text. The PDF can store it before the rest of the page.
+fn footer_line(page: &Page) -> Option<usize> {
+    let lines = page.lines.iter().enumerate();
+    let (index, bottom) = lines
+        .clone()
+        .flat_map(|(i, line)| line.tokens.iter().map(move |t| (i, t.bounds.bottom)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let line = &page.lines[index];
+    let top = line
+        .tokens
+        .iter()
+        .map(|t| t.bounds.top)
+        .fold(bottom, f32::max);
+    if line.quarter_turns != 0
+        || touches_unread_area(page, line)
+        || top > page.height / 10.0
+        || top <= bottom
+        || line
+            .tokens
+            .iter()
+            .any(|t| t.may_be_apart || !is_on_page(page, t))
+    {
+        return None;
+    }
+    let above = top + (top - bottom);
+    lines
+        .filter(|(i, _)| *i != index)
+        .all(|(_, line)| line.tokens.iter().all(|t| t.bounds.bottom >= above))
+        .then_some(index)
 }
 
 /// Removes lines that the page does not show, and marks hidden text in the others.
@@ -460,6 +514,190 @@ mod tests {
         assert_eq!(text(&view.lines[0]), format!("5 {UNKNOWN_CHARACTER} mg"));
         assert_eq!(values(&view.lines[0]), [("5", "unclear")]);
         assert!(view.has_hidden_text);
+    }
+
+    fn footer(text: &str) -> Line {
+        let mut row = line(text);
+        for token in &mut row.tokens {
+            token.bounds.bottom = 20.0;
+            token.bounds.top = 30.0;
+        }
+        row
+    }
+
+    #[test]
+    fn a_header_cannot_prove_that_a_visit_date_is_a_page_number() {
+        let first = page(vec![
+            line("Page 1 of 2"),
+            line("Follow up with Dr."),
+            footer("Page 1/2"),
+        ]);
+        let second = page(vec![line("Page 2 of 2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[2]), [("1/2", "unclear")]);
+    }
+
+    #[test]
+    fn keeps_visit_counts_after_a_name_on_every_page() {
+        let first = page(vec![line("Infusion with Dr. Page 1 of 2")]);
+        let second = page(vec![line("Infusion with Dr. Page 2 of 2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), [("1", ""), ("2", "")]);
+        assert_eq!(values(&views[1].lines[0]), [("2", ""), ("2", "")]);
+    }
+
+    #[test]
+    fn keeps_dates_in_the_body_even_when_every_page_has_one() {
+        for label in ["https://visit.example.org", "Page"] {
+            let first = page(vec![columns(label, 150.0, "1/2")]);
+            let second = page(vec![columns(label, 150.0, "2/2")]);
+            let views = page_views(vec![first, second]);
+            assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+            assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+        }
+    }
+
+    #[test]
+    fn finds_a_browser_footer_stored_before_the_body() {
+        let browser_page = |number| {
+            let mut row = columns("https://portal.example/print", 200.0, number);
+            for token in &mut row.tokens {
+                token.bounds.bottom = 15.0;
+                token.bounds.top = 21.0;
+            }
+            page(vec![row, line("Take 5 mg daily")])
+        };
+        let views = page_views(vec![browser_page("1/2"), browser_page("2/2")]);
+        for view in views {
+            assert_eq!(values(&view.lines[0]), []);
+            assert_eq!(
+                values(&view.lines[1]),
+                [("5 mg", ""), ("daily", "todos los días")]
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_a_date_close_to_a_line_above_it() {
+        let mut name = footer("Follow up with Dr.");
+        for token in &mut name.tokens {
+            token.bounds.bottom += 12.0;
+            token.bounds.top += 12.0;
+        }
+        let first = page(vec![name, footer("Page 1/2")]);
+        let second = page(vec![footer("Page 2/2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[1]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+    }
+
+    #[test]
+    fn does_not_take_a_page_number_for_a_value() {
+        for (number, last) in [
+            ("Page 1/2", "Page 2/2"),
+            ("Page 1 of 2", "Page 2 of 2"),
+            ("about:blank 1/2", "about:blank 2/2"),
+        ] {
+            let first = page(vec![line("Take 1/2 tablet BID"), footer(number)]);
+            let second = page(vec![
+                line("7/22/2026, 4:15 PM"),
+                line("Take 5 mg daily"),
+                footer(last),
+            ]);
+            let views = page_views(vec![first, second]);
+            assert_eq!(text(&views[0].lines[1]), number);
+            assert_eq!(values(&views[0].lines[1]), []);
+            assert_eq!(values(&views[1].lines[2]), []);
+            // A dose and the next page keep what they say.
+            let dose = [("1/2", ""), ("BID", "dos veces al día")];
+            assert_eq!(values(&views[0].lines[0]), dose);
+            let date = [("7/22/2026", "mes/día/año"), ("4:15 PM", "")];
+            assert_eq!(values(&views[1].lines[0]), date);
+            let daily = [("5 mg", ""), ("daily", "todos los días")];
+            assert_eq!(values(&views[1].lines[1]), daily);
+        }
+    }
+
+    #[test]
+    fn keeps_the_doubt_if_only_one_page_has_the_number() {
+        for start in ["", "Follow up with Dr. Page ", "https://visit.example.org "] {
+            let first = page(vec![line("Take with food"), footer(&format!("{start}1/2"))]);
+            let views = page_views(vec![first, page(vec![line("Rest")])]);
+            assert_eq!(values(&views[0].lines[1]), [("1/2", "unclear")], "{start}");
+        }
+    }
+
+    #[test]
+    fn keeps_the_warning_on_repeated_visit_dates_after_a_name() {
+        let first = page(vec![footer("Follow up with Dr. Page 1/2")]);
+        let second = page(vec![footer("Follow up with Dr. Page 2/2")]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_page_number_keeps_a_frequency_away_from_the_next_page() {
+        for (number, last) in [("Page 1 of 2", "Page 2 of 2"), ("Page 1 / 2", "Page 2 / 2")] {
+            let first = page(vec![line("Take 1 tablet once"), footer(number)]);
+            let second = page(vec![line("Daily blood pressure log"), footer(last)]);
+            let views = page_views(vec![first, second]);
+            assert_eq!(values(&views[0].lines[1]), []);
+            assert_eq!(values(&views[1].lines[0]), [("Daily", "todos los días")]);
+        }
+    }
+
+    #[test]
+    fn an_unread_page_proves_no_page_number() {
+        let first = page(vec![footer("Page 1/2")]);
+        let mut second = page(vec![footer("Page 2/2")]);
+        second.unread = vec![area(0.0, 0.0, second.width, second.height)];
+        let views = page_views(vec![first, second]);
+        assert!(views[1].is_unread);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_divided_row_cannot_prove_a_page_number() {
+        let first = page(vec![footer("https://visit.example.org 1/2")]);
+        let mut second = page(vec![footer("https://visit.example.org 2/2")]);
+        second.lines[0].tokens[1].may_be_apart = true;
+        let views = page_views(vec![first, second]);
+        assert_eq!(views[1].mixed_lines, [0]);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_partly_unread_footer_proves_no_page_number() {
+        let first = page(vec![footer("https://visit.example.org 1/2")]);
+        let mut second = page(vec![footer("https://visit.example.org 2/2")]);
+        second.unread = vec![area(52.0, 22.0, 90.0, 28.0)];
+        let views = page_views(vec![first, second]);
+        assert!(!views[1].is_unread);
+        assert_eq!(views[1].unread_lines, [0]);
+        assert_eq!(values(&views[0].lines[0]), [("1/2", "unclear")]);
+        assert_eq!(values(&views[1].lines[0]), [("2/2", "unclear")]);
+    }
+
+    #[test]
+    fn a_mark_beside_the_footer_does_not_hide_it() {
+        let first = page(vec![footer("Page 1/2")]);
+        let mut second = page(vec![footer("Page 2/2")]);
+        second.unread = vec![area(110.0, 22.0, 150.0, 28.0)];
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), []);
+        assert_eq!(values(&views[1].lines[0]), []);
+    }
+
+    #[test]
+    fn a_web_address_does_not_go_on_in_a_date() {
+        let address = "https://visit.example.org/123";
+        let first = page(vec![footer(&format!("{address} 1/2"))]);
+        let second = page(vec![line("7/22/2026"), footer(&format!("{address} 2/2"))]);
+        let views = page_views(vec![first, second]);
+        assert_eq!(values(&views[0].lines[0]), [("123", "")]);
+        assert_eq!(values(&views[1].lines[0]), [("7/22/2026", "mes/día/año")]);
     }
 
     #[test]

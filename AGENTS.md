@@ -97,7 +97,7 @@ Items marked "planned" do not exist yet.
 │   │                     translation, closing.rs, which asks before the window closes, time_tables.rs, which marks tables that
 │   │                     lose their times as text, wrapped_cells.rs, which marks lab rows where a name or unit goes on after
 │   │                     the row, side_by_side.rs, which marks two lab tables that share their lines, warning_headings.rs,
-│   │                     which marks lists that lose a heading such as "Do not take:", column_tables.rs, which marks tables that the PDF stores by column, and development.rs, a test that reports what the reader finds in the development documents
+│   │                     which marks lists that lose a heading such as "Do not take:", column_tables.rs, which marks tables that the PDF stores by column, page_numbers.rs, which keeps page numbers from being taken for values, and development.rs, a test that reports what the reader finds in the development documents
 │   ├── icons/            Placeholder icon: icon.svg and the files generated from it
 │   ├── tauri.conf.json   Window, bundle, and content security policy settings
 │   ├── tauri.*.conf.json The PDFium library to ship on each platform
