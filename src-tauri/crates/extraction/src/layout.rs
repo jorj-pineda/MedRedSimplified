@@ -10,6 +10,8 @@ use crate::{Bounds, Line, Token};
 #[derive(Clone, Copy)]
 pub struct Glyph {
     pub value: char,
+    /// The bounds of the ink, without the spacing up to the next character.
+    pub ink: Bounds,
     pub area: Bounds,
     /// Where the character starts on the line that it stands on.
     pub origin_x: f32,

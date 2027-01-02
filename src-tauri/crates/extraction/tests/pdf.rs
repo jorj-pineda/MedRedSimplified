@@ -3549,6 +3549,71 @@ fn the_edge_of_a_box_is_not_ink_of_the_digits_below_it() {
 }
 
 #[test]
+fn withholds_a_dose_when_only_the_side_of_a_digit_shows() {
+    let text = "BT /F1 12 Tf 54 600 Td (40 mg) Tj ET";
+    for paint in ["1 g 50 598 8.5 13 re f", "1 g 62.5 598 6 13 re f"] {
+        for rotation in [0, 90, 180, 270] {
+            let pdf = String::from_utf8(small_pdf(&format!("{text} {paint}"))).unwrap();
+            let pdf = pdf.replace("/MediaBox", &format!("/Rotate {rotation}/MediaBox"));
+            let page = &read(pdf.as_bytes())[0];
+            assert_eq!(shown_words(page), "� mg", "{paint}, {rotation}");
+            assert_eq!(page.unread.len(), 1);
+            if rotation == 0 {
+                check_unread(paint, page, &[[54.0, 597.5, 67.4, 611.0]]);
+            }
+        }
+    }
+}
+
+#[test]
+fn keeps_a_visible_dose_with_wide_digit_spacing() {
+    let text = "BT 0 g /F1 10 Tf 54 600 Td (10 mg) Tj ET";
+    for (width, commands, expected) in [
+        (1000, format!(".8 g 51 598 45 16 re f {text}"), "10 mg"),
+        (1500, format!(".8 g 51 598 45 16 re f {text}"), "10 mg"),
+        (500, format!(".8 g 51 598 45 16 re f {text}"), "10 mg"),
+        (1000, format!("{text} .8 g 58 598 6 16 re f"), "10 mg"),
+        (1000, format!("{text} 1 g 65.5 598 8 16 re f"), "� mg"),
+    ] {
+        let widths = format!("{:?}", [width; 10]).replace(',', "");
+        let pdf = String::from_utf8(small_pdf(&commands)).unwrap().replace(
+            "/BaseFont/Helvetica>>",
+            &format!("/BaseFont/Helvetica/FirstChar 48/LastChar 57/Widths{widths}>>"),
+        );
+        for rotation in [0, 90, 180, 270] {
+            let pdf = pdf.replace("/MediaBox", &format!("/Rotate {rotation}/MediaBox"));
+            let page = &read(pdf.as_bytes())[0];
+            assert_eq!(
+                shown_words(page),
+                expected,
+                "{commands}, {width}, {rotation}"
+            );
+            if expected == "10 mg" {
+                check_unread(&commands, page, &[]);
+            } else {
+                assert_eq!(page.unread.len(), 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn keeps_visible_digits_next_to_a_box() {
+    for (size, scale) in [(12, 100), (6, 100), (12, 50)] {
+        let text = format!("BT 0 g /F1 {size} Tf {scale} Tz 54 600 Td (140 mg) Tj ET");
+        for commands in [
+            format!(".8 g 53 599 5 6 re f {text}"),
+            format!("{text} .8 g 51 599 3 6 re f"),
+            format!("{text} 0 g 54 599 .25 6 re f"),
+        ] {
+            let page = &read(&small_pdf(&commands))[0];
+            assert_eq!(shown_words(page), "140 mg", "{commands}");
+            check_unread(&commands, page, &[]);
+        }
+    }
+}
+
+#[test]
 fn checks_every_page_of_a_long_document_with_shaded_cells() {
     let cells: String = (0..70 * 10)
         .map(|cell| (50 * (cell % 10), 10 * (cell / 10)))

@@ -164,15 +164,31 @@ impl Drawing {
     /// text.
     fn shows_digit(&self, digit: &Letter, changes: &[u8]) -> bool {
         let [columns, rows] = self.pixels(digit.inner_area(), 0.0);
-        let is_left = |x: usize, y: usize| changes[y * self.width + x] > READABLE_INK;
-        let left = if digit.quarter_turns.is_multiple_of(2) {
-            let in_row = |y: &usize| columns.clone().any(|x| is_left(x, *y));
-            rows.clone().filter(in_row).count()
+        let sideways = !digit.quarter_turns.is_multiple_of(2);
+        let (across, down) = if sideways {
+            (rows, columns)
         } else {
-            let in_column = |x: &usize| rows.clone().any(|y| is_left(*x, y));
-            columns.clone().filter(in_column).count()
+            (columns, rows)
         };
-        left as f32 >= LEFT_OF_DIGIT * digit.size * self.scale
+        let is_left = |x, y| {
+            let (column, row) = if sideways { (y, x) } else { (x, y) };
+            changes[row * self.width + column] > READABLE_INK
+        };
+        let in_row = |y: &usize| across.clone().any(|x| is_left(x, *y));
+        let height = down.clone().filter(in_row).count();
+        if (height as f32) < LEFT_OF_DIGIT * digit.size * self.scale {
+            return false;
+        }
+
+        // A strip along one side can be as tall as the digit. Find the middle third
+        // of the glyph itself. A wide gap after a narrow digit can have an empty middle.
+        let [columns, rows] = self.pixels(digit.ink, 0.0);
+        let ink = if sideways { rows } else { columns };
+        let side = ink.len() / 3;
+        let [columns, rows] = self.pixels(digit.area, 0.0);
+        let cell = if sideways { rows } else { columns };
+        let mut middle = cell.start.max(ink.start + side)..cell.end.min(ink.end - side);
+        middle.any(|x| down.clone().any(|y| is_left(x, y)))
     }
 
     /// Whether some pixels in this area have such a difference.
@@ -354,6 +370,7 @@ fn whole(width: f32, height: f32) -> Bounds {
 /// A character that the page draws.
 pub struct Letter {
     pub value: char,
+    pub ink: Bounds,
     pub area: Bounds,
     /// Like in `Line`.
     pub quarter_turns: usize,
