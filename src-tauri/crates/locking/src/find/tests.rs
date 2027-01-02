@@ -89,7 +89,26 @@ fn agrees_with_lock_on_every_test_sentence() {
         let has_unclear = found.iter().any(|v| v.explanation == Explanation::Unclear);
         match lock(&line, DateOrder::of_document(&line)) {
             Err(LeaveOriginal::UnknownNumber | LeaveOriginal::UnknownFrequency) => {
-                if !has_unclear {
+                // Only exempt when replacing the explained rate(s) with a plain dose makes `lock`
+                // accept the rest of the sentence.
+                let mut without_rates = String::new();
+                let mut end = 0;
+                let mut had_rate = false;
+                for value in &found {
+                    if matches!(
+                        &value.explanation,
+                        Explanation::Known { english, .. } if english.starts_with("per ")
+                    ) {
+                        without_rates.push_str(&line[end..value.range.start]);
+                        without_rates.push_str("1 mg");
+                        end = value.range.end;
+                        had_rate = true;
+                    }
+                }
+                without_rates.push_str(&line[end..]);
+                let only_rates = had_rate
+                    && lock(&without_rates, DateOrder::of_document(&without_rates)).is_ok();
+                if !has_unclear && !only_rates {
                     wrong.push(format!("not marked: {line}"));
                 }
             }
@@ -104,6 +123,10 @@ fn agrees_with_lock_on_every_test_sentence() {
                     let Explanation::Known { english, spanish } = value.explanation else {
                         continue;
                     };
+                    if english.starts_with("per ") && !spanish.is_empty() {
+                        // `lock` leaves rates unexplained or plain text for the model.
+                        continue;
+                    }
                     let is_same = locked.values.iter().any(|locked| {
                         locked.source.trim_end_matches(" L") == source
                             && locked.english == english
@@ -212,7 +235,7 @@ fn keeps_the_clear_parts_beside_an_unclear_one() {
             &[
                 ("1", ""),
                 ("once every 6 hours", UNCLEAR),
-                ("2 g/day", UNCLEAR),
+                ("2 g/day", "por día"),
             ],
         ),
         (
@@ -764,7 +787,7 @@ fn explains_q_day_as_qd() {
 }
 
 /// Each "|" starts a column.
-fn table(rows: &[&str]) -> Vec<Vec<(String, bool)>> {
+fn column_lines(rows: &[&str]) -> Vec<TextLine> {
     let line = |row: &&str| {
         let mut text = String::new();
         let mut columns = Vec::new();
@@ -777,7 +800,11 @@ fn table(rows: &[&str]) -> Vec<Vec<(String, bool)>> {
         }
         TextLine { text, columns }
     };
-    let lines: Vec<TextLine> = rows.iter().map(line).collect();
+    rows.iter().map(line).collect()
+}
+
+fn table(rows: &[&str]) -> Vec<Vec<(String, bool)>> {
+    let lines = column_lines(rows);
     let of_line = |(line, values): (&TextLine, Vec<FoundValue>)| {
         let is_unclear = |value: &FoundValue| value.explanation == Explanation::Unclear;
         let values = values.iter();
@@ -920,9 +947,8 @@ fn reads_common_lab_units_in_a_column_of_their_own() {
         &["forty thousand/uL"],
         &["Take two thousand units"],
         &["a thousand/day"],
-        // These can be how fast a pump runs.
+        // These can be how fast a pump runs, or are split across cells or lines.
         &["90 | mL/min"],
-        &["90 mL/min"],
         &["Run it at 5 mL/min/ and stop"],
         &["5 | mL/hr/"],
         &["Infuse at 5 mL/min/", "kg"],
@@ -1185,5 +1211,307 @@ fn keeps_the_numbers_of_two_columns_apart() {
         ("5 | /uL", "5 /uL"),
     ] {
         assert_eq!(table(&[row]).concat(), [(result.to_string(), false)]);
+    }
+}
+
+#[test]
+fn explains_rates_in_english_and_spanish() {
+    let both = |line: &str| -> Vec<(String, String, String)> {
+        find_values(&text_lines(&[line.to_string()]))
+            .remove(0)
+            .into_iter()
+            .map(|value| {
+                let source = line[value.range].to_string();
+                match value.explanation {
+                    Explanation::Known { english, spanish } => (source, english, spanish),
+                    Explanation::Unclear => (source, UNCLEAR.to_string(), UNCLEAR.to_string()),
+                }
+            })
+            .collect()
+    };
+
+    for (line, expected) in [
+        ("Give 5 mL/hr.", vec![("5 mL/hr", "per hour", "por hora")]),
+        (
+            "Oxygen 2 L/min.",
+            vec![("2 L/min", "per minute", "por minuto")],
+        ),
+        (
+            "Infuse 10 units/hr.",
+            vec![("10", "", ""), ("units/hr", "per hour", "por hora")],
+        ),
+        ("Infuse 2 U/hr.", vec![("2 U/hr", "per hour", "por hora")]),
+        ("Take 2 g/day.", vec![("2 g/day", "per day", "por día")]),
+        (
+            "Take 1 tablet/day.",
+            vec![("1", "", ""), ("tablet/day", "per day", "por día")],
+        ),
+        (
+            "Take 1 tablet/night.",
+            vec![("1", "", ""), ("tablet/night", "per night", "por noche")],
+        ),
+        (
+            "Use 2 doses/week.",
+            vec![("2", "", ""), ("doses/week", "per week", "por semana")],
+        ),
+        (
+            "Give 1 injection/month.",
+            vec![("1", "", ""), ("injection/month", "per month", "por mes")],
+        ),
+        ("ESR 25 mm/hr.", vec![("25 mm/hr", "per hour", "por hora")]),
+        (
+            "Give 5 mcg/kg/min.",
+            vec![(
+                "5 mcg/kg/min",
+                "per kilogram per minute",
+                "por kilogramo por minuto",
+            )],
+        ),
+        (
+            "Infuse 0.1 units/kg/hr.",
+            vec![(
+                "0.1 units/kg/hr",
+                "per kilogram per hour",
+                "por kilogramo por hora",
+            )],
+        ),
+        (
+            "Run 10 mg/kg / hr.",
+            vec![(
+                "10 mg/kg / hr",
+                "per kilogram per hour",
+                "por kilogramo por hora",
+            )],
+        ),
+        (
+            "Give 5 mg/kg/24 hr.",
+            vec![(
+                "5 mg/kg/24 hr",
+                "per kilogram per 24 hours",
+                "por kilogramo por 24 horas",
+            )],
+        ),
+        (
+            "Infuse 5 mL/24 hours.",
+            vec![("5 mL/24 hours", "per 24 hours", "por 24 horas")],
+        ),
+        (
+            "Give 5 mg/kg/24 hours.",
+            vec![(
+                "5 mg/kg/24 hours",
+                "per kilogram per 24 hours",
+                "por kilogramo por 24 horas",
+            )],
+        ),
+        (
+            "Give up to 5 mL/24 hours.",
+            vec![(
+                "up to 5 mL/24 hours",
+                "per 24 hours",
+                "hasta 5 mL, por 24 horas",
+            )],
+        ),
+        (
+            "Total units/24 hours.",
+            vec![("units/24 hours", "per 24 hours", "por 24 horas")],
+        ),
+        (
+            "Give 1/2 mL/hr.",
+            vec![("1/2 mL/hr", "per hour", "por hora")],
+        ),
+        (
+            "Limit to 4 g/day.",
+            vec![("Limit to 4 g/day", "per day", "no más de 4 g, por día")],
+        ),
+        (
+            "Give up to 5 mL/hr.",
+            vec![("up to 5 mL/hr", "per hour", "hasta 5 mL, por hora")],
+        ),
+        (
+            "Give 5 to 10 mL/hr.",
+            vec![("5 to 10 mL/hr", "per hour", "5 a 10 mL, por hora")],
+        ),
+        (
+            "eGFR >60 mL/min/1.73 m2 >59",
+            vec![(">60 mL/min/1.73 m2", "", ""), (">59", "", "")],
+        ),
+        (
+            "Insulin 100 units/mL.",
+            vec![("Insulin", "", ""), ("100 units/mL", "", "")],
+        ),
+        ("Glucose 100 mg/dL.", vec![("100 mg/dL", "", "")]),
+        (
+            "Run 5 mL/hr for 8 hours.",
+            vec![("5 mL/hr", "per hour", "por hora"), ("8", "", "")],
+        ),
+        (
+            "ESR 22 mm/hr 0-20",
+            vec![("22 mm/hr", "per hour", "por hora"), ("0-20", "", "")],
+        ),
+        (
+            "Amoxicillin 80 mg/kg/day divided BID",
+            vec![
+                ("Amoxicillin", "", ""),
+                (
+                    "80 mg/kg/day",
+                    "per kilogram per day",
+                    "por kilogramo por día",
+                ),
+                ("BID", "twice a day", "dos veces al día"),
+            ],
+        ),
+        (
+            "Take 2 g/day with food.",
+            vec![("2 g/day", "per day", "por día")],
+        ),
+    ] {
+        let actual = both(line);
+        let expected: Vec<_> = expected
+            .into_iter()
+            .map(|(s, en, es)| (s.to_string(), en.to_string(), es.to_string()))
+            .collect();
+        assert_eq!(actual, expected, "{line}");
+    }
+
+    // Unrecognized or unsafe rates must stay unclear.
+    for line in [
+        "Give 5 mg/m2/min.",
+        "Give 5 mg/L/hr.",
+        "Give 100 mg/5 mL/hr.",
+        "Infuse 100 units/5 mL/hr.",
+        "Give 100 units/5 mL/day.",
+        "Give 5 mL/0 hr.",
+        "Give 5 mL/0 hours.",
+        "Give 5 mL/08 hr.",
+        "Give 5 mL/08 hours.",
+        "Give 5 mL/0 days.",
+        "Give 5 mL/1.5 hr.",
+        "Give 5 mL/1.5 hours.",
+        "Give 5 mL/4-6 hr.",
+        "Give 5 mL/hr/kg.",
+        "Give 5 kg/kg/hr.",
+        "Give 5/24 hr.",
+        "Take 2/day.",
+        "Take twice/day.",
+        "Give 5 mL/day/week.",
+        "Take 1 tablet/day/kg.",
+        "Take 1 tablet/hr/kg.",
+        "Take 1 tablet/day/week.",
+        "Take 500 mg/1 hour before meals.",
+        "Take 500 mg/30 minutes before food.",
+        "Take 1 tablet/2 hours after meals.",
+        "Take 2 tablets/2 hours apart.",
+        "Give 20 mg/30 days supply.",
+        "Give 10 units/h s.",
+        "Take 1 tablet/hour of sleep.",
+        "Infuse 5 mL/8 hr.",
+        "Infuse 5 mL/hours",
+        "Take 1 tablet/30 min. before breakfast",
+        "Take 1 tablet/1 hr. after meals",
+        "Take 500 mg/1 hour (before meals)",
+        "Take 1 tablet/1 hour or 2 before meals",
+        "Take 1 tablet/2 hrs pc",
+        "Take 1 tablet/hour before bed",
+        "Take 500 mg/hour before meals",
+        "Take 500 mg/hour, before meals",
+        "Take 500 mg/hr. before meals",
+        "Take 10 units/h. s.",
+        "Azithromycin 500 mg/day 1, 250 mg/days 2-5",
+        "Take 25 mg/week 1, 50 mg/week 2",
+        "Take 10 mg/3 days a week",
+        "Take 10 mg/5 days per week",
+        "Lidocaine 1 patch/12 hours on, 12 hours off",
+        "Lidocaine 1 patch/24 hours on, 12 hours off",
+        "Take 10 mg/21 days on, 7 days off",
+        "Prednisone 40 mg/5 days, then 20 mg/5 days, then stop",
+        "Amoxicillin 500 mg/10 day course",
+        "Amoxicillin 500 mg/10 days",
+        "Dispense 90 tabs/90 days' supply",
+        "Lisinopril 10 mg/30 days refills 3",
+        "Take 20 mg/day every other day",
+        "Take 20 mg/day, every other day",
+        "Azithromycin 500 mg/day: 1, 250 mg/day: 2-5",
+        "Prednisone 60 mg/day; 1-5",
+        "Prednisone 60 mg/day. 1-5",
+        "Prednisone 60 mg/days: 1-5",
+        "Take (500 mg/hour) before meals",
+        "Lorazepam 1 mg/hour PRN before MRI",
+        "Take 1 g/24 hours by mouth before surgery",
+        "Infuse 5 mL/hr IV after the test",
+        "Insulin 10 units/h at bedtime",
+    ] {
+        let found = both(line);
+        assert!(
+            found
+                .iter()
+                .any(|(_, en, es)| en == UNCLEAR && es == UNCLEAR),
+            "expected unclear for {line}, got {found:?}"
+        );
+        assert!(
+            !found.iter().any(|(_, en, _)| en.starts_with("per ")),
+            "{line}, got {found:?}"
+        );
+    }
+
+    // "L/D", "u/d", "mg/w food", and a split "g/dL" are not rates.
+    for line in [
+        "Transferred from L/D to postpartum.",
+        "Apply cream u/d.",
+        "Check G/D and L/W.",
+        "Take 500 mg/w food.",
+        "Take 1 tablet/w food.",
+        "Hemoglobin 12.1 g/d L",
+        "Glucose 101 mg/d L 70-99",
+        "Potassium 20 mEq/D 5 W",
+    ] {
+        let found = both(line);
+        assert!(
+            !found.iter().any(|(_, en, _)| en.starts_with("per ")),
+            "did not expect a rate explanation for {line}, got {found:?}"
+        );
+    }
+}
+
+#[test]
+fn leaves_rates_that_go_on_in_the_next_line_or_column_unclear() {
+    for lines in [
+        &["Azithromycin 500 mg/day", "1, then 250 mg/day", "2-5"][..],
+        &[
+            "Lamotrigine 25 mg/week",
+            "1 and 2, then 50 mg/week",
+            "3 and 4",
+        ],
+        &["Prednisone 60 mg/day | 1 | 40 mg/day | 2"],
+        &["Infuse 5 mL/hr", "(before MRI)"],
+        &["Contrast 450 mL/hour", "Prior to CT"],
+        &["Take 20 mg/day", "Every other day"],
+        &["Infuse 5 mL/hr | before the visit"],
+        &["Take 1 g/24 hours by mouth", "before surgery"],
+    ] {
+        let found = find_values(&column_lines(lines)).concat();
+        assert!(!found.iter().any(FoundValue::is_rate), "{lines:?}");
+    }
+    for lines in [
+        &["ESR | 22 mm/hr | 0-20"][..],
+        &["Take 2 g/day", "Call if you feel ill."],
+    ] {
+        let found = find_values(&column_lines(lines)).concat();
+        assert!(found.iter().any(FoundValue::is_rate), "{lines:?}");
+    }
+    // A lab unit is not a rate, also in brackets.
+    for line in [
+        "eGFR (mL/min/1.73 m2) | 75 | >60",
+        "Units:mL/min/1.73m2",
+        "eGFR 75 (mL/minute/1.73 m2)",
+        "Cardiac index 2.5 L/min/m2",
+        "Cardiac index (L/min/m2) | 2.5",
+        "DLCO 18 mL/min/mmHg",
+        "DLCO | 18 | mL/min/mmHg",
+        "TPMT activity 20 nmol/hr/mL",
+        "GFR (mL/min/BSA) | 75",
+    ] {
+        let found = find_values(&column_lines(&[line])).concat();
+        let is_unclear = |value: &FoundValue| value.explanation == Explanation::Unclear;
+        assert!(!found.iter().any(is_unclear), "{line}");
     }
 }

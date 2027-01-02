@@ -10,8 +10,8 @@ use regex::{Captures, Regex};
 
 use super::patterns::{
     ABOUT_A_LINE, CLOCK_TIME, COUNT_BEFORE_TERM, DAYS_A_WEEK_NEXT, KIDNEY_RESULT, NOT_HOW_OFTEN,
-    ONCE_AS_WHEN, Q_WORD, RATE, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT, TIME_BEFORE_VALUE,
-    TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
+    ONCE_AS_WHEN, Q_WORD, RATE, REST_OF_LAB_UNIT, RUN_ON, SENTENCE_BREAK, SL, THOUSAND_IN_UNIT,
+    TIME_BEFORE_VALUE, TIME_LABEL, UNCLEAR_TIME, UNEXPLAINED, UNKNOWN_SHORT_FORM, X_AFTER_VALUE,
 };
 use super::{Explanation, FoundValue, ValueKind, overlap};
 use crate::patterns::{
@@ -192,22 +192,58 @@ fn not_every_day(reading: &Reading) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// "5 mL/hr" and "2 L/min", which are one value for `lock`.
+/// Unexplained rates inside a value that `lock` matched as one amount (such as "5 mg/m2/min" or
+/// "5 mL/hr/kg"), or split across an amount ending in "/<count>" and a following period word (such
+/// as "5 mL/0 hours" or "5 mL/1.5 hours").
 fn rates_of_values(reading: &Reading) -> Vec<Range<usize>> {
-    let amounts = reading.values.iter().filter(|value| is_amount(value));
-    let ranges = amounts.map(|value| value.range.clone());
-    ranges
-        .filter(|range| {
-            !KIDNEY_RESULT.is_match(reading.text)
-                && rates(&reading.text[range.clone()]).next().is_some()
-        })
-        .collect()
+    let amounts = reading.values.iter().filter(|value| {
+        is_amount(value)
+            && matches!(
+                &value.explanation,
+                Explanation::Known { english, .. } if english.is_empty()
+            )
+    });
+    let mut found = Vec::new();
+    for value in amounts {
+        if KIDNEY_RESULT.is_match(reading.text) {
+            continue;
+        }
+        let slice = &reading.text[value.range.start..];
+        let value_len = value.range.end - value.range.start;
+        for rate in RATE.find_iter(slice) {
+            if rate.start() >= value_len {
+                break;
+            }
+            let is_lab_unit = REST_OF_LAB_UNIT.is_match(&slice[rate.end()..]);
+            // Do not treat a fraction before a length of time (such as "10 1/2 minutes") as a rate.
+            let is_fraction_before_period = rate.end() > value_len
+                && slice[rate.start()..rate.end()]
+                    .split_once('/')
+                    .is_some_and(|(before, _)| !before.contains(char::is_alphabetic));
+            if !is_lab_unit && !is_fraction_before_period {
+                let end = value.range.end.max(value.range.start + rate.end());
+                found.push(value.range.start..end);
+                break;
+            }
+        }
+    }
+    found
 }
 
-/// Not the "mL/min" in "mL/min/1.73 m2", which is a lab unit.
+/// Not the "L/min" in "L/min/m2", and not "mL/min/" alone, which is the first part of an eGFR unit.
 fn rates(text: &str) -> impl Iterator<Item = Range<usize>> {
     let found = RATE.find_iter(text).map(|rate| rate.range());
-    found.filter(|rate| !text[rate.end..].trim_start().starts_with('/'))
+    found.filter(|rate| {
+        let after = &text[rate.end..];
+        // The match can start with other marks, as in "(mL/min/". A placeholder can hold "1.73" or "m2".
+        let unit = text[rate.clone()].to_lowercase();
+        let is_first_part = (unit.ends_with("l/min") || unit.ends_with("l/minute"))
+            && after.trim_start().strip_prefix('/').is_some_and(|after| {
+                let after = after.trim_start();
+                after.is_empty() || after.starts_with(['{', '<', '>'])
+            });
+        !is_first_part && !REST_OF_LAB_UNIT.is_match(after)
+    })
 }
 
 /// "Saline lock SL", where "SL" is not "under the tongue".

@@ -131,6 +131,22 @@ pub const PERIODS: &[Period] = &[
 /// "X 7 days" becomes "for 7 days".
 pub const FOR_A_TIME: (&str, &str) = ("for", "por");
 
+/// The first letters of the period in "5 mL/hr" and "2 g/day", with the explanation.
+///
+/// "d" and "w" alone are not read as periods. "500 mg/w food" is "with food", and "12.1 g/d L" is a
+/// split "g/dL".
+pub const RATES: &[(&str, &str, &str)] = &[
+    ("h", "per hour", "por hora"),
+    ("mi", "per minute", "por minuto"),
+    ("d", "per day", "por día"),
+    ("n", "per night", "por noche"),
+    ("w", "per week", "por semana"),
+    ("mo", "per month", "por mes"),
+];
+pub const PER_24_HOURS: (&str, &str) = ("per 24 hours", "por 24 horas");
+/// "5 mcg/kg/min" becomes "per kilogram per minute".
+pub const PER_KILOGRAM: (&str, &str) = ("per kilogram", "por kilogramo");
+
 /// "3 times a day" and "3x weekly" become "3 veces al día" and "3 veces a la semana".
 pub const TIMES: (&str, &str) = ("vez", "veces");
 pub const TIMES_PER: &[(&str, &str)] = &[
