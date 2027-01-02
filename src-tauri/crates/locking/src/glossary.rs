@@ -291,7 +291,7 @@ pub const OTHER_FLUIDS: &str = r"\b(?:urin\w*|pee\w*|bladder|incontinen\w*|leak\
 pub const SAFE_HOLDS: &str = r"\bhold (?:firm |steady )?(?:pressure (?:on|over|for|to|until)|your breath|(?:on to |onto )?(?:the|a) (?:hand)?rail(?:ing)?)\b";
 
 /// Words that show that "hold" keeps something in place, such as a medicine in the mouth.
-pub const IN_PLACE: &str = r"\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|spit\w*|swish\w*|rins\w*|chew\w*|dissolv\w*|secs?|seconds?|mins?|minutes?|still|upright|in place|against)\b|\d ?(?:s|secs?|mins?)\b";
+pub const IN_PLACE: &str = r"\b(?:mouth|tongue|cheeks?|gums?|lips?|nose|skin|lungs?|breath|swallow\w*|spit\w*|swish\w*|rins\w*|chew\w*|dissolv\w*|secs?|seconds?|mins?|minutes?|still|upright|in place|against|click\w*|shake|inhal\w*|sprays?|before use)\b|\d ?(?:s|secs?|mins?)\b";
 
 /// If one of these is still in the text after the rewording, only the original is safe to show.
 /// "D/C" can mean "discharge" or "discontinue". "AC" can mean "before meals" or a joint in the
